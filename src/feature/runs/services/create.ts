@@ -147,7 +147,7 @@ export function createRunsServices(dependencies: RunsDependencies): RunsServices
     now,
     stats: dependencies.stats,
     admissions,
-    probeRuns: () => runs.probes(),
+    probeRuns: () => admissions.repository.probes(),
   });
   engine.attachProbes(probes);
   return {

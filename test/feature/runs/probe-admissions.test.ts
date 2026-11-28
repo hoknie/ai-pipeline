@@ -5,12 +5,38 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { Database } from '../../../src/platform/sqlite/index.ts';
-import { ProbeAdmissionRepository } from '../../../src/feature/runs/repositories/index.ts';
+import {
+  ProbeAdmissionRepository,
+  RunRepository,
+} from '../../../src/feature/runs/repositories/index.ts';
 import { PROBE_LIMITS } from '../../../src/feature/runs/types/index.ts';
+import { run } from './helpers.ts';
 
 const HOUR = 60 * 60 * 1000;
 
 describe('the admissions of the probe budget', () => {
+  it('reads only stored probes for restoring admissions, including probes of probes', () => {
+    const database = new Database(':memory:');
+    try {
+      const runs = new RunRepository(database);
+      const admissions = new ProbeAdmissionRepository(database, PROBE_LIMITS);
+      expect(admissions.probes()).toEqual([]);
+      const ordinary = run(1, { id: 'ordinary' });
+      const probe = run(1, { id: 'probe', probeOf: ordinary.run.id, now: 2000 });
+      const nested = run(1, { id: 'nested', probeOf: probe.run.id, now: 3000 });
+      for (const state of [ordinary, probe, nested]) runs.saveRun(state);
+      const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+      expect(admissions.probes().sort(byId)).toEqual(
+        [
+          { id: probe.run.id, probeOf: ordinary.run.id, createdAt: probe.run.createdAt },
+          { id: nested.run.id, probeOf: probe.run.id, createdAt: nested.run.createdAt },
+        ].sort(byId),
+      );
+    } finally {
+      database.close();
+    }
+  });
+
   it('takes the places of a task and refuses the rest with the reason, writing nothing', () => {
     const database = new Database(':memory:');
     const admissions = new ProbeAdmissionRepository(database, PROBE_LIMITS);
