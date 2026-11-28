@@ -15,7 +15,7 @@ import type {
 import { useCommonProviders } from '../../providers/index.ts';
 import { emptyDraft, retarget, type QueueDraft } from '../draft.ts';
 import { useOpenTarget, usePresetDraft } from './usePresetDraft.ts';
-import { useTargetQueue, useTargetQueues } from './useTargetQueue.ts';
+import { useGlobalDeliveryDefaults, useTargetQueue, useTargetQueues } from './useTargetQueue.ts';
 import { commonPipelines, defaultSharedTag, projectsFields } from './sharedTag.ts';
 
 function stepIds(pipeline: { steps: { id: string }[] } | undefined): string[] {
@@ -277,6 +277,7 @@ export function useNewTaskState(props: {
   const { targetPipelines, common } = useRegistryViews(api, loaded, multi, target);
   const pipelines = multi.on ? common : targetPipelines;
   useCommonDraft({ draft: multi.on ? draft : undefined, common, onDraft });
+  const defaults = useGlobalDeliveryDefaults(scoped, target, globalQueue !== null && open);
   const queue = queues.get(target);
   const mode = useRef<'task' | 'groups'>('task');
   mode.current = current.mode;
@@ -312,7 +313,7 @@ export function useNewTaskState(props: {
     setTarget,
     scoped,
     pipelines,
-    queue,
+    queue: queue && defaults ? { ...queue, ...defaults } : queue,
     queues,
     current,
     mode,
