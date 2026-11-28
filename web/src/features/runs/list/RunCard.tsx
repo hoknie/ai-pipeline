@@ -11,7 +11,11 @@ import { orderEntries } from '../../../shared/lib/order.ts';
 import { StatusBadge } from '../../../shared/ui/feedback/StatusBadge.tsx';
 import { TagChips } from '../../../shared/ui/feedback/TagChip.tsx';
 import { PipelineBadge } from '../../../shared/ui/feedback/PipelineBadge.tsx';
-import { AuthorBadge, VariantBadge } from '../../../shared/ui/feedback/VariantBadge.tsx';
+import {
+  AuthorBadge,
+  ProviderBadge,
+  VariantBadge,
+} from '../../../shared/ui/feedback/VariantBadge.tsx';
 import { ProjectDot } from '../../../shared/ui/feedback/ProjectDot.tsx';
 import { undeliveredMark } from '../header/delivery.ts';
 import { RunDecisions } from './RunDecisions.tsx';
@@ -92,6 +96,18 @@ function GroupButtons({
   );
 }
 
+function CardTitle({ run }: { run: RunView }) {
+  return (
+    <span className="flex w-full items-start justify-between gap-2">
+      <span className="min-w-0 text-sm font-medium break-words [overflow-wrap:anywhere]">
+        <span className="font-mono text-xs text-muted-foreground">{taskNumber(run.number)}</span>{' '}
+        {runTitle(run)}
+      </span>
+      <ProviderBadge provider={run.provider} name={run.providerName} colored />
+    </span>
+  );
+}
+
 /** One run of the list: its summary as a button and, when open, the buttons of its groups. */
 export function RunCard(props: RunCardProps) {
   const { run, open, now, scope, onSelect } = props;
@@ -122,10 +138,7 @@ export function RunCard(props: RunCardProps) {
         title={`${runTitle(run)}\n${run.id}`}
         onClick={() => onSelect(run.id, null)}
       >
-        <span className="block min-w-0 text-sm font-medium break-words [overflow-wrap:anywhere]">
-          <span className="font-mono text-xs text-muted-foreground">{taskNumber(run.number)}</span>{' '}
-          {runTitle(run)}
-        </span>
+        <CardTitle run={run} />
         <span className="truncate font-mono text-xs text-muted-foreground">{run.name ?? '—'}</span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           {scope === 'all' ? (

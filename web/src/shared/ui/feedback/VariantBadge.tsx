@@ -50,18 +50,20 @@ export function VariantBadge({
 export function ProviderBadge({
   provider,
   name,
+  colored = false,
 }: {
   provider: string | null | undefined;
   /** The human name of the provider; without it (a removed provider, an old snapshot) the slug is shown. */
   name?: string | null | undefined;
+  colored?: boolean;
 }) {
   const { t } = useTranslation();
   if (!provider) return null;
   const named = name?.trim() ? name.trim() : null;
   return (
     <Badge
-      variant="outline"
-      className="max-w-32 rounded-md"
+      variant={colored ? 'run' : 'outline'}
+      className="max-w-32 shrink-0 rounded-md"
       aria-label={
         named
           ? t('providerBadge.named', { name: named, id: provider })
