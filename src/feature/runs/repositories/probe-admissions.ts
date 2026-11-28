@@ -60,6 +60,18 @@ export class ProbeAdmissionRepository {
       .run(reservation.id, reservation.rootRunId, reservation.now, reservation.runs);
   }
 
+  /** Every run that is a probe in the table of runs: the restore of the places its admission took. */
+  probes(): { id: string; probeOf: string; createdAt: number }[] {
+    const rows = this.database
+      .prepare('SELECT id, probe_of, created_at FROM runs WHERE probe_of IS NOT NULL')
+      .all() as Row[];
+    return rows.map((row) => ({
+      id: String(row.id),
+      probeOf: String(row.probe_of),
+      createdAt: Number(row.created_at),
+    }));
+  }
+
   /**
    * The places the task has taken over its whole life and the places the window holds. The SQL
    * cuts the rows the window cannot hold any more; the rule itself is the one in `inWindow`.
