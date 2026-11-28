@@ -12,6 +12,7 @@ import {
   type StreamEvent,
 } from '../../src/presentation/ipc/contract/index.ts';
 import { subscribe } from '../../src/presentation/ipc/client/index.ts';
+import { startWebServer } from '../../src/presentation/web/server.ts';
 
 import {
   CODE_ONLY_CONFIG,
@@ -37,8 +38,8 @@ afterEach(async () => {
 const FAIL = { exitCode: 1, noReport: true };
 const GROUPS = [{ title: 'Login', task: 'login' }];
 
-/** How long a task waits before an observer takes its incident again after a failed repair. */
-const REPAIR_PAUSE_MS = 300_000;
+/** The pause between the attempts of a series: the default `repairIntervalSeconds` of the settings. */
+const REPAIR_INTERVAL_MS = 60_000;
 
 async function start(config = CODE_ONLY_CONFIG): Promise<Harness> {
   current = await harness(config);
@@ -101,6 +102,41 @@ function listen(h: Harness): StreamEvent[] {
 const incidents = (events: StreamEvent[]) => events.filter((event) => event.event === 'incident');
 
 describe('Repair status', () => {
+  it('spends five attempts within a window and starts a fresh series after HTTP return', async () => {
+    const h = await startTimed();
+    h.script({ code: [FAIL, {}], repair: [FAIL, FAIL, FAIL, FAIL, FAIL, retry()] });
+    await configure(h);
+    const runId = await launch(h);
+    const calls = () => fakeLines(h, 'calls.jsonl').filter((call) => call.step === 'repair');
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await h.waitFor(
+        runId,
+        (view) => view.repair?.repairs === attempt && view.repair.incident === null,
+      );
+      await settle(h);
+      expect(calls()).toHaveLength(attempt);
+      skewMs += REPAIR_INTERVAL_MS;
+      await wake(h);
+    }
+    await h.waitFor(runId, (view) => view.repair?.exhausted === true && !view.repair.active);
+    await settle(h);
+    expect(calls()).toHaveLength(5);
+    const web = await startWebServer({ socket: h.socket, port: 0, repository: h.repo });
+    try {
+      const response = await fetch(`http://127.0.0.1:${web.port}/api/runs/${runId}/observer`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-aip-token': web.token ?? '' },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(response.status).toBe(200);
+      const done = await h.waitFor(runId, (view) => view.finished && view.state === 'finished');
+      expect(done.repair).toMatchObject({ repairs: 1, exhausted: false });
+      expect(calls()).toHaveLength(6);
+    } finally {
+      await web.close();
+    }
+  });
+
   it('shows a failed run as repair while the observer works, then as it was', async () => {
     const h = await start();
     h.script({ code: [FAIL, {}], repair: [{ waitFor: h.gate('repair'), ...retry() }] });
@@ -152,15 +188,16 @@ describe('Repair status', () => {
     expect(repaired.repair?.repairs).toBe(1);
   });
 
-  it('stops after maxRepairs and leaves the incident to a person', async () => {
+  it('stops after maxRepairs and gives the task up to a person', async () => {
     const h = await start();
     h.script({ code: [FAIL], repair: [retry()] });
     await configure(h, { maxRepairs: 2 });
     const runId = await launch(h);
-    await h.waitFor(runId, (view) => view.repair?.repairs === 2 && view.finished);
+    await h.waitFor(runId, (view) => view.repair?.exhausted === true && view.finished);
     await settle(h);
     const view = await h.status(runId);
-    expect(view.repair).toMatchObject({ repairs: 2, active: false });
+    // The spent window gave the task up: the count is gone, the mark is what waits for a person.
+    expect(view.repair).toMatchObject({ repairs: 0, active: false, exhausted: true });
     expect(view.state).toBe('failed');
     expect(fakeLines(h, 'calls.jsonl').filter((call) => call.step === 'repair')).toHaveLength(2);
   });
@@ -175,19 +212,19 @@ describe('Repair status', () => {
     );
     const crashed = await h.waitFor(
       runId,
-      (view) => view.repair?.incident === null && view.repair?.repairs === 0,
+      (view) => view.repair?.incident === null && view.repair?.repairs === 1,
     );
-    expect(crashed.repair).toMatchObject({ repairs: 0, incident: null });
+    expect(crashed.repair).toMatchObject({ repairs: 1, incident: null });
     await settle(h);
     expect(fakeLines(h, 'calls.jsonl').filter((call) => call.step === 'repair')).toHaveLength(1);
     expect(h.running.application.services.runs.engine.hasWakeTimer()).toBe(true);
     // Restarting the daemon restores the wake-up timer for the paused finished run.
     await h.restart();
     expect(h.running.application.services.runs.engine.hasWakeTimer()).toBe(true);
-    skewMs += REPAIR_PAUSE_MS + 60_000;
+    skewMs += REPAIR_INTERVAL_MS + 60_000;
     await wake(h);
     const view = await h.waitFor(runId, (run) => run.finished && run.state === 'finished');
-    expect(view.repair?.repairs).toBe(1);
+    expect(view.repair?.repairs).toBe(2);
   });
 });
 
@@ -210,7 +247,7 @@ describe('Unavailable runtime', () => {
     });
     const waiting = await h.status(runId);
     expect(waiting.state).toBe('failed');
-    expect(waiting.repair).toMatchObject({ active: false, repairs: 0, incident: null });
+    expect(waiting.repair).toMatchObject({ active: false, repairs: 1, incident: null });
     expect((await h.group(runId, 'login')).attempts).toHaveLength(1);
     expect(callsOf(h, 'repair')).toHaveLength(0);
     expect(((await h.call('observers', {})) as ObserversView).workers.waiting).toBe(0);
@@ -263,9 +300,9 @@ describe('Pause after an observer timeout', () => {
     // The agent hangs until the low timeout of the profile (long enough for the fake to start): the repair is given back and paused.
     const failed = await h.waitFor(
       runId,
-      (view) => view.repair?.incident === null && view.repair?.repairs === 0,
+      (view) => view.repair?.incident === null && view.repair?.repairs === 1,
     );
-    expect(failed.repair).toMatchObject({ repairs: 0, incident: null });
+    expect(failed.repair).toMatchObject({ repairs: 1, incident: null });
     await settle(h);
     expect((await h.status(runId)).state).toBe('repair');
     expect(callsOf(h)).toHaveLength(1);
@@ -274,10 +311,10 @@ describe('Pause after an observer timeout', () => {
     // call starts only after it, so the low timeout of the first failure stays alone in the run.
     await configure(h, { specialist: { timeout: '30s' } });
     expect(callsOf(h)).toHaveLength(1);
-    skewMs += REPAIR_PAUSE_MS + 60_000;
+    skewMs += REPAIR_INTERVAL_MS + 60_000;
     await wake(h);
     const done = await h.waitFor(runId, (run) => run.finished && run.state === 'finished', 30_000);
-    expect(done.repair).toMatchObject({ repairs: 1, incident: null });
+    expect(done.repair).toMatchObject({ repairs: 2, incident: null });
     expect(callsOf(h)).toHaveLength(2);
   });
 
@@ -296,7 +333,7 @@ describe('Pause after an observer timeout', () => {
     await until('the run', async () => ((await h.call('status', {})) as RunView[]).length > 0);
     const runId = ((await h.call('status', {})) as RunView[])[0]!.id;
     await until('the repair call', () => callsOf(h).length === 1);
-    await h.waitFor(runId, (view) => view.repair?.incident === null && view.repair?.repairs === 0);
+    await h.waitFor(runId, (view) => view.repair?.incident === null && view.repair?.repairs === 1);
     await settle(h);
     // The pause is invisible to the queue: as while the agent works, the failed run waits
     // off the places under `skipFailed`, the queue does not stop for it, and the run is
@@ -309,7 +346,7 @@ describe('Pause after an observer timeout', () => {
     // A timeout the agent can work under while the pause still holds, so the next call finishes.
     await configure(h, { specialist: { timeout: '30s' } });
     expect(callsOf(h)).toHaveLength(1);
-    skewMs += REPAIR_PAUSE_MS + 60_000;
+    skewMs += REPAIR_INTERVAL_MS + 60_000;
     await wake(h);
     await h.waitFor(runId, (run) => run.finished && run.state === 'finished', 30_000);
     expect(callsOf(h)).toHaveLength(2);
@@ -1089,20 +1126,20 @@ describe('Delivery resolution by the observer', () => {
     await h.waitFor(
       runId,
       (run) =>
-        run.repair?.repairs === 0 && run.delivery.failed === 1 && run.repair.incident === null,
+        run.repair?.repairs === 1 && run.delivery.failed === 1 && run.repair.incident === null,
       30_000,
     );
     await settle(h);
     expect(repairCalls(h)).toHaveLength(1);
     expect(h.running.application.services.runs.engine.hasWakeTimer()).toBe(true);
-    skewMs += REPAIR_PAUSE_MS + 60_000;
+    skewMs += REPAIR_INTERVAL_MS + 60_000;
     await wake(h);
     const view = await h.waitFor(
       runId,
       (run) => run.finished && run.delivery.applied === 1 && run.repair?.incident === null,
       30_000,
     );
-    expect(view.repair?.repairs).toBe(1);
+    expect(view.repair?.repairs).toBe(2);
     expect(repairCalls(h)).toHaveLength(2);
   });
 

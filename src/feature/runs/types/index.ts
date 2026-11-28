@@ -13,6 +13,7 @@ export * from './limits.ts';
 export * from './probe/index.ts';
 export * from './pools/pools.ts';
 export * from './problems.ts';
+export * from './repairs/repair.ts';
 export * from './run.ts';
 export * from './skip.ts';
 export * from './stage-status.ts';

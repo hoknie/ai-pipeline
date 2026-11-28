@@ -17,6 +17,8 @@ export interface Form {
   enabled: boolean;
   workers: string;
   maxRepairs: string;
+  repairWindowSeconds: string;
+  repairIntervalSeconds: string;
   specialist: Draft;
   projects: Record<string, ProjectDraft>;
 }
@@ -33,6 +35,8 @@ export function formOf(settings: ObserverSettings): Form {
     enabled: settings.enabled,
     workers: String(settings.workers),
     maxRepairs: String(settings.maxRepairs),
+    repairWindowSeconds: String(settings.repairWindowSeconds),
+    repairIntervalSeconds: String(settings.repairIntervalSeconds),
     specialist: draftOf(settings.specialist),
     projects,
   };
@@ -71,6 +75,8 @@ export function settingsOf(
     enabled: form.enabled,
     workers: numberOf(form.workers),
     maxRepairs: numberOf(form.maxRepairs),
+    repairWindowSeconds: numberOf(form.repairWindowSeconds),
+    repairIntervalSeconds: numberOf(form.repairIntervalSeconds),
     projects: repositories.flatMap((repository) => {
       const project = form.projects[repository];
       if (!project?.connected) return [];
@@ -99,6 +105,8 @@ export function groupErrors(errors: FieldError[], sent: string[], order: string[
   const known = (error: FieldError) =>
     error.path === 'workers' ||
     error.path === 'maxRepairs' ||
+    error.path === 'repairWindowSeconds' ||
+    error.path === 'repairIntervalSeconds' ||
     projectOf(error.path) !== null ||
     (error.path.startsWith(SPECIALIST_PREFIX) && fieldOf(error.path, SPECIALIST_PREFIX) !== null);
   return {
@@ -108,7 +116,11 @@ export function groupErrors(errors: FieldError[], sent: string[], order: string[
     other: errors.filter((error) => !known(error)),
     tabHasErrors: (key: ObserverTab) =>
       key === 'general'
-        ? at('workers').length + at('maxRepairs').length > 0
+        ? at('workers').length +
+            at('maxRepairs').length +
+            at('repairWindowSeconds').length +
+            at('repairIntervalSeconds').length >
+          0
         : key === 'specialist'
           ? specialist.length > 0
           : errors.some((error) => projectOf(error.path) !== null),

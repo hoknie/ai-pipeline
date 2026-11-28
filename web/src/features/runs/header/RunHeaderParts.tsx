@@ -30,6 +30,9 @@ export function RunWarnings({ run, repair }: { run: RunView; repair: Repair }) {
           {t('runs.header.observerForbidden')}
         </Alert>
       ) : null}
+      {repair?.exhausted ? (
+        <Alert data-testid="observer-exhausted">{t('runs.header.observerExhausted')}</Alert>
+      ) : null}
       {repair?.cancelReason ? (
         <Alert variant="warn" data-testid="observer-cancel-reason">
           {t('runs.header.observerCancelReason', { reason: repair.cancelReason })}
@@ -63,7 +66,7 @@ export function RunButtons({
           {t('runs.header.observerCancel')}
         </Button>
       ) : null}
-      {repair && !repair.allowed ? (
+      {repair && !repair.active && (!repair.allowed || repair.exhausted) ? (
         <Button variant="outline" loading={observing} onClick={() => void setObserver(true)}>
           {t('runs.header.observerGiveBack')}
         </Button>

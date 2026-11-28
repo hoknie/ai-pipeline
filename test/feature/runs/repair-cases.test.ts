@@ -5,7 +5,6 @@ import {
   type Incident,
   type RunState,
   REPAIR_GROUP,
-  REPAIR_RETRY_MS,
   limitHolds,
 } from '../../../src/feature/runs/types/index.ts';
 import {
@@ -34,6 +33,9 @@ const SETTINGS = {
 
 /** After every pause: the tests here care about the pool and the queue, not about pacing. */
 const NOW = Number.POSITIVE_INFINITY;
+
+/** The pacing the tests send with `repair_start`: a window of 10 minutes, a pause of 1 minute. */
+const PACING = { windowMs: 600_000, intervalMs: 60_000 };
 
 const applied = { kind: 'applied' as const, files: ['src/app.ts'], conflicts: [], commit: null };
 const refused = {
@@ -67,7 +69,11 @@ function incidentOf(state: RunState): Incident {
 
 function startRepair(state: RunState, now = 2000): Incident {
   const incident = incidentOf(state);
-  transition(state, { kind: 'repair_start', incident, specialist: profile(state) }, now);
+  transition(
+    state,
+    { kind: 'repair_start', incident, specialist: profile(state), pacing: PACING },
+    now,
+  );
   return incident;
 }
 
@@ -93,7 +99,11 @@ function refusedDelivery(): RunState {
 function startDeliveryRepair(state: RunState): Incident {
   const incident = repairIncidents(state).find((item) => item.kind === 'delivery');
   if (!incident) throw new Error('no delivery incident');
-  transition(state, { kind: 'repair_start', incident, specialist: profile(state) }, 7000);
+  transition(
+    state,
+    { kind: 'repair_start', incident, specialist: profile(state), pacing: PACING },
+    7000,
+  );
   return incident;
 }
 
@@ -259,7 +269,7 @@ describe('skipped task under repair', () => {
 });
 
 describe('restart during a repair', () => {
-  it('fails the running group, gives the incident back and pauses the next taking', () => {
+  it('fails the running group, keeps the attempt spent and pauses the next taking', () => {
     const state = failedRun();
     startRepair(state);
     dispatch([state], 2100);
@@ -267,8 +277,8 @@ describe('restart during a repair', () => {
     expect(state.repair?.status).toBe('failed');
     expect(state.run.repair.incident).toBeNull();
     expect(state.run.repair.taken).toEqual([]);
-    expect(state.run.repair.repairs).toBe(0);
-    expect(state.run.repair.retryAt).toBe(3000 + REPAIR_RETRY_MS);
+    expect(state.run.repair.repairs).toBe(1);
+    expect(state.run.repair.retryAt).toBe(3000 + PACING.intervalMs);
     expect(repairIncidents(state)).toHaveLength(1);
   });
 

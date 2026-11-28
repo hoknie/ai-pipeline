@@ -140,7 +140,15 @@ const SAMPLES: Record<Method, unknown> = {
   observers_history: {},
   stats_report: {},
   stats_clear: { repository: '/work/app' },
-  observers_set: { settings: {} },
+  observers_set: {
+    settings: {
+      enabled: true,
+      workers: 2,
+      maxRepairs: 5,
+      repairWindowSeconds: 300,
+      repairIntervalSeconds: 120,
+    },
+  },
   run_observer: { ...run, enabled: true },
   repair_action: { action: 'retry', token: 't', group: 'g' },
   processes: {},

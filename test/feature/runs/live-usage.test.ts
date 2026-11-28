@@ -8,6 +8,10 @@ import type { Usage } from '../../../src/feature/agents/types/index.ts';
 import { group, run, runningAttempt, step } from './helpers.ts';
 
 const live: Usage = { inputTokens: 1200, outputTokens: 300 };
+
+/** The pacing the tests send with `repair_start`: a window of 10 minutes, a pause of 1 minute. */
+const PACING = { windowMs: 600_000, intervalMs: 60_000 };
+
 const exitOf = (usage: Usage | null, failure = null) => ({
   sessionId: null,
   usage,
@@ -166,6 +170,7 @@ describe('sums with a running attempt', () => {
         kind: 'repair_start',
         incident: { key: 'k', kind: 'failed', group: 'group-1', detail: 'no report' },
         specialist: state.run.config.specialists[0]!,
+        pacing: PACING,
       },
       20,
     );

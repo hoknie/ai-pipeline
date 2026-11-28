@@ -20,6 +20,8 @@ export class ObserverRepository {
         enabled: saved.enabled ?? defaults.enabled,
         workers: saved.workers ?? defaults.workers,
         maxRepairs: saved.maxRepairs ?? defaults.maxRepairs,
+        repairWindowSeconds: saved.repairWindowSeconds ?? defaults.repairWindowSeconds,
+        repairIntervalSeconds: saved.repairIntervalSeconds ?? defaults.repairIntervalSeconds,
         projects: saved.projects ?? defaults.projects,
         specialist: saved.specialist ?? defaults.specialist,
       };

@@ -18,10 +18,13 @@ import type { ObserversPublishPort } from '../ports/index.ts';
 import type { ObserverRepository } from '../repositories/index.ts';
 import {
   defaultObserverSettings,
+  openIncidents,
+  observersMayWork,
   personQuestions,
   planRepairs,
   repairIncidents,
   repairPolicy,
+  seriesEnd,
   type ObserverSettings,
   type RepairAction,
   type RepairPolicy,
@@ -129,19 +132,40 @@ export class ObserverService {
     }
     const profile = validateObserverProfile(settings.specialist);
     const specialist = profile.errors.length === 0 ? profile.specialist : null;
+    const unavailable = this.unavailability();
+    // The series of repairs end before the planning: spent attempts give the task up to a person,
+    // an expired window is forgotten. Runs of a pending queue are not judged, like their starts.
+    for (const state of all.filter((candidate) => !pending(candidate))) {
+      const { repair } = state.run;
+      const end = seriesEnd(
+        repair,
+        settings,
+        now(),
+        openIncidents(state, unavailable),
+        observersMayWork(state, settings, unavailable),
+      );
+      if (end === null) continue;
+      try {
+        await runs.engine.apply(state, { kind: 'repair_series_ended', giveUp: end });
+      } catch (error) {
+        if (!isRejected(error)) throw error;
+      }
+    }
     if (specialist) {
       // Over all runs, so the repairs of the waiting repositories count against the workers.
       const holds = limitHolds(all, now());
-      for (const { state, incident } of planRepairs(
-        settings,
-        all,
-        holds,
-        now(),
-        this.unavailability(),
-      )) {
+      for (const { state, incident } of planRepairs(settings, all, holds, now(), unavailable)) {
         if (pending(state)) continue;
         try {
-          await runs.engine.apply(state, { kind: 'repair_start', incident, specialist });
+          await runs.engine.apply(state, {
+            kind: 'repair_start',
+            incident,
+            specialist,
+            pacing: {
+              windowMs: settings.repairWindowSeconds * 1_000,
+              intervalMs: settings.repairIntervalSeconds * 1_000,
+            },
+          });
         } catch (error) {
           if (!isRejected(error)) throw error;
         }

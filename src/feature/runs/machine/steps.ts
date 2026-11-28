@@ -145,8 +145,8 @@ export function failGroup(m: Ctx, group: Group, reason: FailReason): void {
   group.reason = describeFailReason(reason);
   if (isMessageGroup(group)) finishMessageGroup(m, group, null);
   if (isRepairGroup(group)) {
-    // Nobody's fault (a timeout, no report, a crash of the daemon, a spawn or network error) and
-    // the obstacles of the runtime give the repair back; the first ones also pause the next taking.
+    // A failed attempt spends one attempt of the open series; only the obstacles that kept the
+    // agent from working at all give it back. A failure without a report pauses the next taking.
     group.pending = null;
     failRepair(m, reason);
   }

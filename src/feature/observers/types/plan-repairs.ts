@@ -9,6 +9,7 @@ import {
   runProblems,
 } from '../../runs/types/index.ts';
 import type { ObserverSettings } from './settings.ts';
+import { attemptsLeft } from './repair-series.ts';
 
 /** The runtime whose usage limit holds repairs when the profile names none. */
 const DEFAULT_OBSERVER_RUNTIME = 'claude';
@@ -66,18 +67,18 @@ function waitsForRuntime(group: Group, repository: string, unavailable: RuntimeU
 }
 
 /**
- * Incidents of a task an observer may repair: the problems of the run without the ones a person
- * caused (`cancelled`) or time solves (`usage_limit`), without questions for a person only, and without the incidents the observer already reported on.
+ * Incidents of a task an observer may take: the problems of the run without the ones a person
+ * caused (`cancelled`) or time solves (`usage_limit`), without questions for a person only and
+ * without the incidents that wait for the runtime of the observer.
  */
-export function repairIncidents(
+export function openIncidents(
   state: RunState,
   unavailable: RuntimeUnavailable = ALL_AVAILABLE,
 ): Incident[] {
-  const taken = new Set(state.run.repair.taken);
   const incidents: Incident[] = [];
   for (const problem of runProblems(state)) {
     const kind = KINDS[problem.reason];
-    if (kind === undefined || problem.group === null || taken.has(problem.key)) continue;
+    if (kind === undefined || problem.group === null) continue;
     const group = findGroup(state, problem.group);
     if (!group) continue;
     if (kind === 'question' && group.humanOnly !== null) continue;
@@ -88,11 +89,23 @@ export function repairIncidents(
 }
 
 /**
- * Whether an observer may take the incidents of a task: observers are on, the project is
- * connected, the task is not forbidden to them, it has no hold, its repairs are not used up and
- * the runtime of the observer is available in the project.
+ * The incidents of a task an observer has not reported on yet: `openIncidents` without the ones
+ * the observer already took.
  */
-export function repairAdmitted(
+export function repairIncidents(
+  state: RunState,
+  unavailable: RuntimeUnavailable = ALL_AVAILABLE,
+): Incident[] {
+  const taken = new Set(state.run.repair.taken);
+  return openIncidents(state, unavailable).filter((incident) => !taken.has(incident.key));
+}
+
+/**
+ * Whether an observer may work with the incidents of a task: observers are on, the project is
+ * connected, the task is not forbidden to them, it has no hold and the runtime of the observer is
+ * available in the project.
+ */
+export function observersMayWork(
   state: RunState,
   settings: ObserverSettings,
   unavailable: RuntimeUnavailable = ALL_AVAILABLE,
@@ -103,8 +116,24 @@ export function repairAdmitted(
     settings.projects.some((project) => project.repository === run.repository) &&
     run.repair.allowed &&
     run.hold === null &&
-    run.repair.repairs < settings.maxRepairs &&
     !unavailable(run.repository, observerRuntime(settings))
+  );
+}
+
+/**
+ * Whether an observer may take the incidents of a task: it may work with them, the task is not
+ * given up to a person and its open series has attempts left (`maxRepairs` from the live settings).
+ */
+export function repairAdmitted(
+  state: RunState,
+  settings: ObserverSettings,
+  unavailable: RuntimeUnavailable = ALL_AVAILABLE,
+): boolean {
+  const { repair } = state.run;
+  return (
+    observersMayWork(state, settings, unavailable) &&
+    !repair.givenUp &&
+    attemptsLeft(repair, settings.maxRepairs) > 0
   );
 }
 
@@ -114,6 +143,11 @@ export interface RepairPolicy {
   takesIncident(state: RunState): boolean;
   /** An observer may take incidents of the task. */
   admitted(state: RunState): boolean;
+  /**
+   * The window of the task is spent in vain or the task is given up, and an open incident waits:
+   * a person must return the task to the observers. Tasks an observer may not work on stay quiet.
+   */
+  exhausted(state: RunState): boolean;
 }
 
 /** The policy of the settings under the availability of runtimes. */
@@ -126,6 +160,10 @@ export function repairPolicy(
       repairIncidents(state, unavailable).length > 0 &&
       repairAdmitted(state, settings, unavailable),
     admitted: (state) => repairAdmitted(state, settings, unavailable),
+    exhausted: (state) =>
+      state.run.repair.incident === null &&
+      (state.run.repair.givenUp || state.run.repair.repairs >= settings.maxRepairs) &&
+      openIncidents(state, unavailable).length > 0,
   };
 }
 

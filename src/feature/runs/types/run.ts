@@ -10,7 +10,6 @@ import {
   stepSpecialist,
 } from '../../swarm-config/types/index.ts';
 import {
-  type IncidentKind,
   type RefStyle,
   type RunHold,
   ACTION_GROUP_PREFIX,
@@ -21,6 +20,7 @@ import {
   isTerminal,
 } from './constants.ts';
 import { type Group, actionOf, actionPointOf, isRepairGroup } from './group.ts';
+import type { RunRepair } from './repairs/repair.ts';
 import type { Harness } from './probe/harness.ts';
 import type { DeliveryBranch } from './delivery/target.ts';
 
@@ -110,43 +110,6 @@ export interface Run {
    * that needs a skill and never changed. Absent in a run from before registry skills.
    */
   pinnedSkills?: Record<string, PinnedSkill>;
-}
-
-/** A state of a group an observer repairs; `key` includes the attempts of the group. */
-export interface Incident {
-  key: string;
-  kind: IncidentKind;
-  group: string;
-  detail: string;
-}
-
-export interface RunRepair {
-  /** An observer may take the incidents of the run. */
-  allowed: boolean;
-  /** Repairs started for the run. */
-  repairs: number;
-  /** Keys of incidents the observer reported on. */
-  taken: string[];
-  /** The incident being repaired; set from the start of a repair to its end. */
-  incident: Incident | null;
-  /** Profile of the observer when the repair started. */
-  specialist: Specialist | null;
-  /** Why the observer cancelled the whole run. */
-  cancelReason: string | null;
-  /** Until this moment (ms) a new repair does not start; null when there is no pause. */
-  retryAt: number | null;
-}
-
-export function emptyRepair(): RunRepair {
-  return {
-    allowed: true,
-    repairs: 0,
-    taken: [],
-    incident: null,
-    specialist: null,
-    cancelReason: null,
-    retryAt: null,
-  };
 }
 
 export interface PendingDelivery {

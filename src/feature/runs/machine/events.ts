@@ -147,10 +147,17 @@ export type Event =
   /** The provider of the run changes; null: none. The service has checked that it is known. */
   | { kind: 'provider_set'; provider: string | null }
   | { kind: 'hold'; hold: RunHold | null }
-  /** An observer takes the incident; `specialist` is its profile at this moment. */
-  | { kind: 'repair_start'; incident: Incident; specialist: Specialist }
+  /** An observer takes the incident; `specialist` is its profile and `pacing` the settings of the window at this moment. */
+  | {
+      kind: 'repair_start';
+      incident: Incident;
+      specialist: Specialist;
+      pacing: { windowMs: number; intervalMs: number };
+    }
   /** The user lets observers take the task (true) or forbids it (false). */
   | { kind: 'repair_allowed'; allowed: boolean }
+  /** The open series of repairs of the task ends: `giveUp` hands the task to a person. */
+  | { kind: 'repair_series_ended'; giveUp: boolean }
   /** Versions of registry skills chosen for an attempt; a name the run already has keeps its first version. */
   | { kind: 'skills_pinned'; pins: Record<string, PinnedSkill> }
   /** The worktrees and service refs of a finished run are removed; the machine only marks the run. */

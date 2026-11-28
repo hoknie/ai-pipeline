@@ -62,7 +62,7 @@ A reverse proxy in front of the panel must pass WebSocket upgrades. `aip events 
 - `POST /api/runs/<id>/title` takes `{"title": "<new title>"}` (trimmed, 1 to 60 characters) and returns the run. The short `name` stays, and a later answer of the naming model does not replace the title. An empty or too long title comes back with code 400, an unknown run with code 404.
 - `POST /api/runs/<id>/clean` takes no body and returns `{run, removed}`: the run (with `cleanedAt` set) and the list of removed directories, refs and branches. It keeps the visible branch `aip/<id>`. A second call is accepted and keeps the time. An active run and a run whose task stands in the queue come back with code 400, an unknown one with code 404.
 - `POST /api/runs/<id>/skip` takes `{"step": "<step id>", "skip": true}` (`false` brings it back) and returns the run. A refusal (unknown step, a step every group has passed) comes back with code 400.
-- `POST /api/runs/<id>/observer` takes `{"enabled": <boolean>}` and returns the run. `false` stops the repair in progress and forbids observers in this task; `true` gives it back and resets the repair count. A wrong body comes back with code 400, an unknown run with code 404.
+- `POST /api/runs/<id>/observer` takes `{"enabled": <boolean>}` and returns the run. `false` stops the repair in progress and forbids observers in this task; `true` gives it back and opens a fresh window: the repair count, the series and the mark of a spent window go. A wrong body comes back with code 400, an unknown run with code 404.
 
 ### The patch of a run
 

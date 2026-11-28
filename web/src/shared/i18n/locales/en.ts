@@ -731,6 +731,7 @@ export const en = {
       observerCancel: 'Cancel the observer',
       observerGiveBack: 'Give back to the observer',
       observerForbidden: 'The observer is forbidden in this task.',
+      observerExhausted: 'The repair window of the task is used up: it waits for a person.',
       observerCancelReason: 'The observer cancelled the task: {{reason}}',
       returned: 'The run will return to the queue',
       pause: 'Pause',
@@ -2457,8 +2458,17 @@ export const en = {
       hint: 'How many observers work at once, 1 to 20.',
     },
     maxRepairs: {
-      label: 'Repairs per task',
-      hint: 'How many times an observer may repair one task, 1 to 50.',
+      label: 'Repairs per window',
+      hint: 'How many repairs of one task fit in its window, 1 to 50.',
+    },
+    repairWindow: {
+      label: 'Repair window',
+      hint: 'How many seconds the repair window of a task lasts, 1 to 86400.',
+      note: 'The attempts of a task live in one window: the first repair opens it, there are at most "Repairs per window" of them, with the interval between the attempts. When the attempts are spent in vain and the problem stays, the observer gives the task up to a person; only a person gives it back to the observers.',
+    },
+    repairInterval: {
+      label: 'Interval between attempts',
+      hint: 'How many seconds a task waits between repairs after a failed attempt, 1 to 3600.',
     },
     humanOnly: {
       note: 'Observers do not take questions with human review or marked Human needed: they always wait for a person.',

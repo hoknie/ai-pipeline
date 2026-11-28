@@ -9,6 +9,7 @@ import { SCHEMA_VERSION } from '../../../src/platform/sqlite/index.ts';
 import { recoverRuns } from '../../../src/feature/runs/services/index.ts';
 import { maxTaskNumber, openStorage, temporaryStorage, renameBack } from '../../feature/storage.ts';
 import { finish, run, step } from '../../feature/runs/helpers.ts';
+import { emptyRepair } from '../../../src/feature/runs/types/index.ts';
 import { addItem, emptyQueue } from '../../../src/feature/queue/types/index.ts';
 import { dispatch, transition } from '../../../src/feature/runs/machine/index.ts';
 
@@ -63,7 +64,32 @@ describe('repair state of a run', () => {
       .prepare('UPDATE runs SET repair_json = ? WHERE id = ?')
       .run(JSON.stringify(old), state.run.id);
     const loaded = store.runs.loadRun(state.run.id)!;
-    expect(loaded.run.repair).toEqual({ ...old, retryAt: null });
+    // The series fields of the window: an old snapshot has no series and no mark of a give-up.
+    expect(loaded.run.repair).toEqual({ ...old, retryAt: null, series: null, givenUp: false });
+    store.database.close();
+  });
+
+  it('keeps the series and the mark of a give-up across a save and a load', () => {
+    const store = temporaryStorage();
+    const state = run(1);
+    state.run.repair = {
+      ...emptyRepair(),
+      repairs: 2,
+      givenUp: true,
+      series: {
+        windowAt: 5000,
+        intervalMs: 60_000,
+        last: { key: 'k', kind: 'failed', group: 'group-1', detail: 'boom' },
+      },
+    };
+    store.runs.saveRun(state);
+    const repair = store.runs.loadRun(state.run.id)!.run.repair;
+    expect(repair.givenUp).toBe(true);
+    expect(repair.series).toEqual({
+      windowAt: 5000,
+      intervalMs: 60_000,
+      last: { key: 'k', kind: 'failed', group: 'group-1', detail: 'boom' },
+    });
     store.database.close();
   });
 });

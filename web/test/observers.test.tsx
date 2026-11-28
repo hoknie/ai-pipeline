@@ -148,7 +148,7 @@ describe('settings of the observers', () => {
       ).getAttribute('aria-checked'),
     ).toBe('true');
     expect(screen.getByLabelText<HTMLInputElement>('Workers').value).toBe('3');
-    expect(screen.getByLabelText('Repairs per task')).toBeTruthy();
+    expect(screen.getByLabelText('Repairs per window')).toBeTruthy();
     expect(screen.getByTestId('observers-human-only-note')).toBeTruthy();
     const running = within(screen.getByTestId('observers-running'));
     expect(running.getByText(/run7/)).toBeTruthy();

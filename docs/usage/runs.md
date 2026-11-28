@@ -226,14 +226,21 @@ The daemon applies the rules a person has: a retry of a group a person cancelled
   The group never changes the result of the run.
 - A delivery incident is repaired in a separate copy where the changes of the task lie over your working tree with conflict markers. When the observer reports `done`, the daemon checks that no marker is left and delivers without force; your edits are never lost. A failed delivery leaves `apply_failed`.
 - `done` ends the repair. `rejected` and `needs_human` end it as unsuccessful: the incident stays for a person, and the text of the report is shown in the task. An incident the observer reported on is not taken again.
-- A failure of the observer agent that is nobody's fault — a timeout, a crash without a report, an
-  interruption by a daemon restart, a spawn error or a network problem — does not use up a repair:
-  the incident can be taken again, and the failed attempt only shows in the history of the
-  observers. Before an observer takes the incident again, the task waits five minutes; until the
-  pause ends no new call of the agent starts, while the queue and the views keep treating the task
-  as waiting for an observer. A new repair or giving the task back to the observers clears the
-  pause. A task has at most `maxRepairs` repairs; after that it waits for a person. An incident a
+- Every started repair uses up one attempt of the window of the task: a failure of the observer
+  agent — a timeout, a crash without a report, an interruption by a daemon restart, a spawn error
+  or a network problem — spends the attempt too, and the failed attempt only shows in the history
+  of the observers. Before an observer takes the incident again, the task pauses for the interval
+  of the series (`repairIntervalSeconds`, 60 seconds by default); until the pause ends no new call
+  of the agent starts, while the queue and the views keep treating the task as waiting for an
+  observer. A new repair or giving the task back to the observers clears the pause. An incident a
   person resolves while it waits for a worker is not repaired.
+- The first repair of a task opens its window of repairs: at most `maxRepairs` repairs (5 by
+  default) start within `repairWindowSeconds` (10 minutes by default), with the pause between the
+  attempts. The window and the interval are fixed when the window opens; the limit is read from
+  the settings each time. When the attempts are spent in vain and the problem stays, the daemon
+  gives the task up to a person: the repairs stop, the mark survives daemon restarts, and only
+  giving the task back to the observers opens a new window. An expired window is forgotten
+  without a mark, and the next repair opens a new one.
 - A usage limit of the observer agent ends the attempt without waiting, does not use up a repair
   and does not stop the queue. The incident is taken again after the reset, without an extra pause.
 - A runtime that is off or whose command is not found (`runtime disabled`, `runtime not found`) is unavailable.
@@ -244,7 +251,7 @@ The daemon applies the rules a person has: a retry of a group a person cancelled
 - A task the observer cancelled shows the reason as `Observer cancelled: <reason>`. A cancelled group shows the reason as its `reason`, without the prefix.
 - `aip run cancel <run-id>` also stops a repair that is in progress.
 
-Switching observers off, or off for a project, does not interrupt repairs in progress; new incidents wait for a person. In the panel a person can forbid observers in one task, which stops its repair, and give the task back, which clears the ban and resets the repair count. The ban survives a daemon restart.
+Switching observers off, or off for a project, does not interrupt repairs in progress; new incidents wait for a person. In the panel a person can forbid observers in one task, which stops its repair, and give the task back, which clears the ban and opens a fresh window: the repair count, the series and the mark of a spent window go. The ban and the mark survive a daemon restart.
 The request for the ban is in the [HTTP API](../web/http-api.md#runs); the settings are in [Observers](../web/http-api.md#observers).
 
 Ordinary review cycles also pass the newest structured finding list to the next specialist,
@@ -289,14 +296,14 @@ guarantee that a CLI can resume its history or that input token usage decreases.
 
 A run with a `hold` (`paused`, `frozen`) never shows `repair`; its state follows the usual rules, so a `hold` with a question gives `needs_human`. Without a `hold`, `repair` takes precedence over `needs_human`.
 
-An incident that is repaired keeps the run in `repair`, also when observers are switched off meanwhile or the last allowed repair is running. An incident that waits for a worker counts only if an observer can take it: observers are on, the project is connected, the task is not forbidden, it has no `hold` and `maxRepairs` is not used up.
+An incident that is repaired keeps the run in `repair`, also when observers are switched off meanwhile or the last allowed repair is running. An incident that waits for a worker counts only if an observer can take it: observers are on, the project is connected, the task is not forbidden, it has no `hold`, its window of repairs has attempts left and the task is not given up.
 
 A returned run keeps the statuses of its groups, and `finished` stays `true`, until the queue takes the task; then the state follows the groups again. A run that still has working groups keeps `active` or `needs_human`.
 
 Other fields of a run in JSON:
 
 - `finished`: use it to tell whether a run is unfinished; a run waiting for an answer is not `active`, and it is not finished either.
-- `repair`: `allowed` (observers may take the task), `active` (the state is `repair`), `repairs` (how many repairs were made), `incident` (the incident being repaired, or `null`) and `cancelReason` (why an observer cancelled the task, or `null`).
+- `repair`: `allowed` (observers may take the task), `active` (the state is `repair`), `repairs` (how many repairs the open window used), `exhausted` (the window is spent in vain or the task is given up to a person), `incident` (the incident being repaired, or `null`) and `cancelReason` (why an observer cancelled the task, or `null`).
 - `waiting`: the number of waiting groups.
 - `queueItem`: the id of the queue task that retries the run, or `null`.
 - `deliveryStage`: `null` or an object with `status` (`pending`, `delivering`, `applied`, `apply_failed`). With `apply_failed` it also has the `reason` of the first failed group and their slugs in `groups`.

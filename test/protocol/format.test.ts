@@ -1193,6 +1193,20 @@ describe('observer in the text output', () => {
     delete view.repair;
     expect(formatRun(view as ReturnType<typeof runView>, 2000)).not.toContain('Observer');
   });
+
+  it('marks a task whose window of repairs is used up', () => {
+    const state = run(1);
+    step(state, 1000);
+    state.groups[0]!.status = 'failed';
+    const view = runView(state, 2000);
+    expect(formatRun(view, 2000)).not.toContain('the repairs of its window are used up');
+    state.run.repair.givenUp = true;
+    const spent = runView(state, 2000);
+    expect(spent.repair?.exhausted).toBe(true);
+    const text = formatRun(spent, 2000);
+    expect(text).toContain('Observer: the repairs of its window are used up');
+    expect(text).not.toContain('Observer cancelled');
+  });
 });
 
 describe('the provider in text', () => {

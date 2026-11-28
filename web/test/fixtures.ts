@@ -50,6 +50,8 @@ export function observersView(
       enabled: false,
       workers: 1,
       maxRepairs: 3,
+      repairWindowSeconds: 600,
+      repairIntervalSeconds: 60,
       projects: [],
       specialist: {},
       ...overrides.settings,

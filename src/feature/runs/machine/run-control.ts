@@ -9,7 +9,6 @@ import {
   type PendingDelivery,
   type RunHold,
   REPAIR_GROUP,
-  REPAIR_RETRY_MS,
   actionGroupsOf,
   allGroups,
   attemptVerdict,
@@ -147,7 +146,7 @@ function interruptGroup(m: Ctx, group: Group): void {
   if (wasRunning) failGroup(m, group, { kind: 'interrupted' });
 }
 
-/** A repair delivery is not resumed: the incident is taken again. */
+/** A repair delivery is not resumed: the incident is taken again, and the attempt is spent. */
 function dropRepairDelivery(m: Ctx): void {
   const group = m.state.repair;
   if (group && !isTerminal(group.status)) {
@@ -156,10 +155,11 @@ function dropRepairDelivery(m: Ctx): void {
     group.pending = null;
   }
   if (m.state.run.repair.incident !== null) {
+    const { series } = m.state.run.repair;
     closeRepair(m.state, {
       taken: [],
-      refund: true,
-      retryAt: m.now + REPAIR_RETRY_MS,
+      refund: false,
+      retryAt: series !== null ? m.now + series.intervalMs : null,
     });
   }
 }

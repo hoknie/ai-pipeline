@@ -30,7 +30,7 @@ import {
 import { pushed, pushFailed, retryPush } from './push/index.ts';
 import type { Ctx, Effect, Event } from './events.ts';
 import { attemptExited, commitSucceeded } from './exits.ts';
-import { repairAllowed, repairStart } from './repair.ts';
+import { repairAllowed, repairSeriesEnded, repairStart } from './repair.ts';
 import {
   cancelAfterSplit,
   cancelGroups,
@@ -150,8 +150,9 @@ const HANDLERS: Handlers = {
   variant_set: (m, e) => setVariant(m, e.variant, e.config),
   provider_set: (m, e) => setProvider(m, e.provider),
   hold: (m, e) => holdRun(m, e.hold),
-  repair_start: (m, e) => repairStart(m, e.incident, e.specialist),
+  repair_start: (m, e) => repairStart(m, e.incident, e.specialist, e.pacing),
   repair_allowed: (m, e) => repairAllowed(m, e.allowed),
+  repair_series_ended: (m, e) => repairSeriesEnded(m, e.giveUp),
   skills_pinned: (m, e) => pinSkills(m, e.pins),
   clean: cleanRunMark,
   interrupted: (m) => interrupted(m),
