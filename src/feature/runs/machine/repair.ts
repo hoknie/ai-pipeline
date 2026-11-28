@@ -5,7 +5,6 @@ import {
   type Incident,
   type RunState,
   REPAIR_GROUP,
-  REPAIR_RETRY_MS,
   freshPending,
   isTerminal,
   newGroup,
@@ -88,13 +87,14 @@ export function deliveryKeys(state: RunState, groups: readonly string[]): string
     .map((problem) => problem.key);
 }
 
-/** The repair group failed: the incident is taken again; nobody's fault gives the repair back. */
+/** The repair group failed: the incident is taken again; only a fault of the runtime gives it back. */
 export function failRepair(m: Ctx, reason: FailReason): void {
+  const { series } = m.state.run.repair;
   closeRepair(m.state, {
     taken: [],
     refund: refundsRepair(reason),
-    // The agent could not run to a report: the observers wait before taking the incident again.
-    retryAt: pacesRepair(reason) ? m.now + REPAIR_RETRY_MS : null,
+    // The agent could not run to a report: the series waits its interval before taking it again.
+    retryAt: pacesRepair(reason) && series !== null ? m.now + series.intervalMs : null,
   });
 }
 
@@ -118,12 +118,29 @@ export function closeRepair(
   if (state.run.pendingDelivery?.repair) state.run.pendingDelivery = null;
 }
 
-export function repairStart(m: Ctx, incident: Incident, specialist: Specialist): void {
+/** The window of repairs a repair opens: the length of the window and the pause between attempts. */
+export type RepairPacing = { windowMs: number; intervalMs: number };
+
+export function repairStart(
+  m: Ctx,
+  incident: Incident,
+  specialist: Specialist,
+  pacing: RepairPacing,
+): void {
   const { run } = m.state;
   if (run.repair.incident !== null) throw rejected('a repair of this run is already going');
+  if (run.repair.givenUp) {
+    throw rejected('the repairs of this run are used up; a person must return it to observers');
+  }
   if (run.hold !== null) throw rejected(`run is ${run.hold}; observers do not take it`);
   // A new repair may start at once, whatever pause an earlier failure left.
   run.repair.retryAt = null;
+  // A spent window opens again: the series lives on only while its window lasts.
+  const { series } = run.repair;
+  run.repair.series =
+    series === null || m.now >= series.windowAt
+      ? { windowAt: m.now + pacing.windowMs, intervalMs: pacing.intervalMs, last: incident }
+      : { ...series, last: incident };
   if (incident.kind === 'delivery') {
     if (run.pendingDelivery !== null) {
       throw rejected(`a delivery of run ${run.id} is already in progress`);
@@ -165,10 +182,29 @@ export function repairAllowed(m: Ctx, allowed: boolean): void {
     stopRepair(m, { reason: null, refund: false });
     return;
   }
-  // Returning the task to observers starts its count and its pauses again.
+  // Returning the task to observers opens a fresh window: the count, the series and the mark of
+  // a spent window go, and the task may be taken at once.
+  repair.givenUp = false;
   repair.repairs = 0;
+  repair.series = null;
   repair.taken = [];
   repair.retryAt = null;
+}
+
+/**
+ * The open series of repairs ends: the count and the window go. With `giveUp` the task is handed
+ * to a person and only a person returns it. Nothing happens without a series or while a repair
+ * goes on.
+ */
+export function repairSeriesEnded(m: Ctx, giveUp: boolean): void {
+  const { repair } = m.state.run;
+  if (repair.series === null || repair.incident !== null) return;
+  repair.repairs = 0;
+  repair.series = null;
+  if (giveUp) {
+    repair.givenUp = true;
+    repair.retryAt = null;
+  }
 }
 
 /**

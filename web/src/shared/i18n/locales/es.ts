@@ -744,6 +744,8 @@ export const es: Dictionary = {
       observerCancel: 'Cancelar al observador',
       observerGiveBack: 'Devolver al observador',
       observerForbidden: 'El observador está prohibido en esta tarea.',
+      observerExhausted:
+        'La ventana de reparaciones de la tarea está gastada: espera a una persona.',
       observerCancelReason: 'El observador canceló la tarea: {{reason}}',
       returned: 'La ejecución volverá a la cola',
       pause: 'Pausar',
@@ -2516,8 +2518,17 @@ export const es: Dictionary = {
       hint: 'Cuántos observadores trabajan a la vez, de 1 a 20.',
     },
     maxRepairs: {
-      label: 'Reparaciones por tarea',
-      hint: 'Cuántas veces puede un observador reparar una tarea, de 1 a 50.',
+      label: 'Reparaciones por ventana',
+      hint: 'Cuántas reparaciones de una tarea caben en su ventana, de 1 a 50.',
+    },
+    repairWindow: {
+      label: 'Ventana de reparaciones',
+      hint: 'Cuántos segundos dura la ventana de reparaciones de una tarea, de 1 a 86400.',
+      note: 'Los intentos de una tarea viven en una sola ventana: la primera reparación la abre, hay como máximo tantas como «Reparaciones por ventana», con el intervalo entre los intentos. Cuando los intentos se gastan en balde y el problema sigue, el observador entrega la tarea a una persona; solo una persona la devuelve a los observadores.',
+    },
+    repairInterval: {
+      label: 'Intervalo entre intentos',
+      hint: 'Cuántos segundos espera una tarea entre reparaciones tras un intento fallido, de 1 a 3600.',
     },
     humanOnly: {
       note: 'Los observadores no toman las preguntas con revisión humana ni las marcadas «Se necesita una persona»: siempre esperan a una persona.',

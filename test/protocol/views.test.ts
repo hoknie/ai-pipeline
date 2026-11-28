@@ -1607,6 +1607,19 @@ describe('observers in views', () => {
     expect(runView(state, 1000).repair?.cancelReason).toBe('the task is impossible');
   });
 
+  it('shows when the window of repairs is spent or the task is given up', () => {
+    const state = failedRun();
+    expect(runView(state, 1000).repair?.exhausted).toBe(false);
+    state.run.repair.repairs = 5;
+    expect(
+      runView(state, 1000, undefined, [], undefined, undefined, observers()).repair?.exhausted,
+    ).toBe(true);
+    state.run.repair.repairs = 0;
+    state.run.repair.givenUp = true;
+    expect(runView(state, 1000).repair?.exhausted).toBe(true);
+    expect(runView(state, 1000).repair?.active).toBe(false);
+  });
+
   it('keeps the observer as the author of a decision and of an attempt', () => {
     const state = run(1);
     step(state);

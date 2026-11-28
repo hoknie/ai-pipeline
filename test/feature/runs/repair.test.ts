@@ -6,7 +6,6 @@ import {
   type Incident,
   type RunState,
   REPAIR_GROUP,
-  REPAIR_RETRY_MS,
   finishedApartFromRepair,
   isRunFinished,
   pacesRepair,
@@ -32,6 +31,9 @@ import {
 } from '../../../src/feature/observers/types/index.ts';
 
 import { CONFIG_TEXT, finish, run, runningAttempt, step } from './helpers.ts';
+
+/** The pacing the tests send with `repair_start`: a window of 10 minutes, a pause of 1 minute. */
+const PACING = { windowMs: 600_000, intervalMs: 60_000 };
 
 const SETTINGS = {
   ...defaultObserverSettings(),
@@ -61,7 +63,11 @@ function incidentOf(state: RunState): Incident {
 
 function startRepair(state: RunState): Incident {
   const incident = incidentOf(state);
-  transition(state, { kind: 'repair_start', incident, specialist: profile(state) }, 2000);
+  transition(
+    state,
+    { kind: 'repair_start', incident, specialist: profile(state), pacing: PACING },
+    2000,
+  );
   return incident;
 }
 
@@ -105,18 +111,8 @@ describe('what a failure of a repair does to the count', () => {
     { kind: 'paused', at: 1 },
   ];
 
-  it('refunds the repair for failures that are nobodys fault and for runtime obstacles', () => {
-    const refunded = [
-      'timeout',
-      'no_report',
-      'interrupted',
-      'runtime_not_found',
-      'runtime_disabled',
-      'provider_missing',
-      'spawn',
-      'usage_limit',
-      'network',
-    ];
+  it('refunds only the failures where the agent could not work at all', () => {
+    const refunded = ['usage_limit', 'runtime_not_found', 'runtime_disabled', 'provider_missing'];
     for (const reason of reasons) {
       expect(refundsRepair(reason)).toBe(refunded.includes(reason.kind));
     }
@@ -154,7 +150,11 @@ describe('run state with an incident under repair', () => {
   it('refuses a second repair, and one on a held run', () => {
     const { state, incident } = repairing();
     expect(() =>
-      transition(state, { kind: 'repair_start', incident, specialist: profile(state) }, 2200),
+      transition(
+        state,
+        { kind: 'repair_start', incident, specialist: profile(state), pacing: PACING },
+        2200,
+      ),
     ).toThrow('already going');
     const paused = run(2);
     step(paused);
@@ -163,7 +163,12 @@ describe('run state with an incident under repair', () => {
     expect(() =>
       transition(
         paused,
-        { kind: 'repair_start', incident: incidentOf(paused), specialist: profile(paused) },
+        {
+          kind: 'repair_start',
+          incident: incidentOf(paused),
+          specialist: profile(paused),
+          pacing: PACING,
+        },
         2000,
       ),
     ).toThrow('observers do not take it');
@@ -209,14 +214,14 @@ describe('end of a repair', () => {
     expect(state.run.repair.repairs).toBe(1);
   });
 
-  it('a timeout gives the repair back and pauses the next taking', () => {
+  it('a timeout spends the attempt and pauses the next taking', () => {
     const { state } = repairing();
     transition(state, { kind: 'timed_out', group: REPAIR_GROUP, seq: 1 }, 3000);
     expect(state.repair?.status).toBe('failed');
     expect(state.run.repair.incident).toBeNull();
     expect(state.run.repair.taken).toEqual([]);
-    expect(state.run.repair.repairs).toBe(0);
-    expect(state.run.repair.retryAt).toBe(3000 + REPAIR_RETRY_MS);
+    expect(state.run.repair.repairs).toBe(1);
+    expect(state.run.repair.retryAt).toBe(3000 + PACING.intervalMs);
   });
 });
 
@@ -264,7 +269,12 @@ describe('repair keeps to the limits of the places', () => {
     transition(state, { kind: 'timed_out', group: 'group-1', seq: 1 }, 1100);
     transition(
       state,
-      { kind: 'repair_start', incident: incidentOf(state), specialist: profile(state) },
+      {
+        kind: 'repair_start',
+        incident: incidentOf(state),
+        specialist: profile(state),
+        pacing: PACING,
+      },
       1200,
     );
     state.run.config.max = 1;
@@ -324,11 +334,11 @@ describe('queue view of a task under repair', () => {
     },
   );
 
-  it('gives the repair back for a spawn failure, with a pause', () => {
+  it('a spawn failure keeps the attempt and pauses the next taking', () => {
     const { state } = repairing();
     repairExit(state, { kind: 'spawn', message: 'boom' });
-    expect(state.run.repair.repairs).toBe(0);
-    expect(state.run.repair.retryAt).toBe(3000 + REPAIR_RETRY_MS);
+    expect(state.run.repair.repairs).toBe(1);
+    expect(state.run.repair.retryAt).toBe(3000 + PACING.intervalMs);
   });
 
   it('the observer report spends the repair as before and sets no pause', () => {
@@ -340,11 +350,11 @@ describe('queue view of a task under repair', () => {
 });
 
 describe('the pause of a failed repair', () => {
-  it('a network failure gives the repair back and sets the pause', () => {
+  it('a network failure keeps the attempt and sets the pause', () => {
     const { state } = repairing();
     repairExit(state, { kind: 'network', problem: 'down' }, 3000);
-    expect(state.run.repair.repairs).toBe(0);
-    expect(state.run.repair.retryAt).toBe(3000 + REPAIR_RETRY_MS);
+    expect(state.run.repair.repairs).toBe(1);
+    expect(state.run.repair.retryAt).toBe(3000 + PACING.intervalMs);
   });
 
   it.each([
@@ -373,7 +383,12 @@ describe('the pause of a failed repair', () => {
     expect(state.run.repair.retryAt).not.toBeNull();
     transition(
       state,
-      { kind: 'repair_start', incident: incidentOf(state), specialist: profile(state) },
+      {
+        kind: 'repair_start',
+        incident: incidentOf(state),
+        specialist: profile(state),
+        pacing: PACING,
+      },
       4000,
     );
     expect(state.run.repair.retryAt).toBeNull();
@@ -426,7 +441,11 @@ describe('repair of a delivery', () => {
   function startDeliveryRepair(state: RunState): Effect[] {
     const incident = repairIncidents(state).find((item) => item.kind === 'delivery');
     if (!incident) throw new Error('no delivery incident');
-    return transition(state, { kind: 'repair_start', incident, specialist: profile(state) }, 7000);
+    return transition(
+      state,
+      { kind: 'repair_start', incident, specialist: profile(state), pacing: PACING },
+      7000,
+    );
   }
 
   it('takes every group of the refused delivery and prepares the tree', () => {
@@ -531,21 +550,21 @@ describe('repair of a delivery', () => {
     expect(state.run.pendingDelivery).toBeNull();
     expect(state.run.repair.incident).toBeNull();
     expect(state.run.repair.taken).toEqual([]);
-    expect(state.run.repair.repairs).toBe(0);
-    expect(state.run.repair.retryAt).toBe(8000 + REPAIR_RETRY_MS);
+    expect(state.run.repair.repairs).toBe(1);
+    expect(state.run.repair.retryAt).toBe(8000 + PACING.intervalMs);
     expect(state.groups[0]?.delivery.state).toBe('apply_failed');
     expect(repairIncidents(state)).toHaveLength(2);
   });
 
-  it('refunds and pauses delivery repair when restarted during tree preparation', () => {
+  it('spends the attempt and pauses delivery repair when restarted during tree preparation', () => {
     const state = refusedDelivery();
     startDeliveryRepair(state);
     expect(state.run.repair.repairs).toBe(1);
     transition(state, { kind: 'interrupted' }, 8000);
     expect(state.run.pendingDelivery).toBeNull();
     expect(state.run.repair.incident).toBeNull();
-    expect(state.run.repair.repairs).toBe(0);
-    expect(state.run.repair.retryAt).toBe(8000 + REPAIR_RETRY_MS);
+    expect(state.run.repair.repairs).toBe(1);
+    expect(state.run.repair.retryAt).toBe(8000 + PACING.intervalMs);
     expect(state.repair).toBeNull();
   });
 
@@ -623,5 +642,128 @@ describe('repair and the limit of its specialist', () => {
     const plan = planDispatch([state], 3000);
     expect(plan.waits.get(waitKey(state.run.id, REPAIR_GROUP))).toBeUndefined();
     expect(plan.start.map((entry) => entry.group.slug)).toEqual([REPAIR_GROUP]);
+  });
+});
+
+describe('the series of repairs', () => {
+  it('opens on the first repair with the window and the interval of the pacing', () => {
+    const { state, incident } = repairing();
+    expect(state.run.repair.series).toEqual({
+      windowAt: 2000 + PACING.windowMs,
+      intervalMs: PACING.intervalMs,
+      last: incident,
+    });
+    expect(state.run.repair.repairs).toBe(1);
+  });
+
+  it('continues the open series and counts the next attempt', () => {
+    const { state } = repairing();
+    transition(state, { kind: 'timed_out', group: REPAIR_GROUP, seq: 1 }, 3000);
+    const next = incidentOf(state);
+    transition(
+      state,
+      { kind: 'repair_start', incident: next, specialist: profile(state), pacing: PACING },
+      4000,
+    );
+    expect(state.run.repair.series).toEqual({
+      windowAt: 2000 + PACING.windowMs,
+      intervalMs: PACING.intervalMs,
+      last: next,
+    });
+    expect(state.run.repair.repairs).toBe(2);
+  });
+
+  it('replaces an expired series with a fresh window', () => {
+    const { state } = repairing();
+    transition(state, { kind: 'timed_out', group: REPAIR_GROUP, seq: 1 }, 3000);
+    const now = 2000 + PACING.windowMs + 1;
+    const incident = incidentOf(state);
+    transition(
+      state,
+      { kind: 'repair_start', incident, specialist: profile(state), pacing: PACING },
+      now,
+    );
+    expect(state.run.repair.series).toEqual({
+      windowAt: now + PACING.windowMs,
+      intervalMs: PACING.intervalMs,
+      last: incident,
+    });
+    expect(state.run.repair.repairs).toBe(2);
+  });
+});
+
+describe('the end of a series', () => {
+  it('give-up marks the task and only a person returns it', () => {
+    const { state } = repairing();
+    transition(state, { kind: 'timed_out', group: REPAIR_GROUP, seq: 1 }, 3000);
+    transition(state, { kind: 'repair_series_ended', giveUp: true }, 3100);
+    expect(state.run.repair).toMatchObject({
+      givenUp: true,
+      repairs: 0,
+      series: null,
+      retryAt: null,
+      incident: null,
+    });
+    expect(() =>
+      transition(
+        state,
+        {
+          kind: 'repair_start',
+          incident: incidentOf(state),
+          specialist: profile(state),
+          pacing: PACING,
+        },
+        3200,
+      ),
+    ).toThrow('used up');
+  });
+
+  it('a forget clears the count and the window without the mark', () => {
+    const { state, incident } = repairing();
+    finish(state, 'done', { slug: REPAIR_GROUP, now: 3000 });
+    expect(state.run.repair.repairs).toBe(1);
+    transition(state, { kind: 'repair_series_ended', giveUp: false }, 2000 + PACING.windowMs + 1);
+    expect(state.run.repair).toMatchObject({
+      givenUp: false,
+      repairs: 0,
+      series: null,
+      incident: null,
+    });
+    expect(state.run.repair.taken).toEqual([incident.key]);
+  });
+
+  it('is silent without a series and while a repair goes on', () => {
+    const fresh = run(1);
+    step(fresh);
+    transition(fresh, { kind: 'repair_series_ended', giveUp: true }, 1000);
+    expect(fresh.run.repair).toMatchObject({ repairs: 0, series: null, givenUp: false });
+    const { state } = repairing();
+    const before = { ...state.run.repair };
+    transition(state, { kind: 'repair_series_ended', giveUp: true }, 2500);
+    expect(state.run.repair).toEqual(before);
+  });
+
+  it('a person returning the task lifts the mark and opens a fresh window', () => {
+    const { state } = repairing();
+    transition(state, { kind: 'timed_out', group: REPAIR_GROUP, seq: 1 }, 3000);
+    transition(state, { kind: 'repair_series_ended', giveUp: true }, 3100);
+    transition(state, { kind: 'repair_allowed', allowed: false }, 3200);
+    transition(state, { kind: 'repair_allowed', allowed: true }, 3300);
+    expect(state.run.repair).toMatchObject({
+      allowed: true,
+      givenUp: false,
+      repairs: 0,
+      series: null,
+      taken: [],
+      retryAt: null,
+    });
+  });
+
+  it('returning an allowed task with a repair going changes nothing', () => {
+    const { state, incident } = repairing();
+    transition(state, { kind: 'repair_allowed', allowed: true }, 2500);
+    expect(state.run.repair.incident).toEqual(incident);
+    expect(state.run.repair.repairs).toBe(1);
+    expect(state.run.repair.series).not.toBeNull();
   });
 });

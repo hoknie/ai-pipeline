@@ -163,9 +163,7 @@ export function formatRun(
     header.push(style.warning('Warning: uncommitted changes were not included in this run.'));
   const system = systemLine(run, style);
   if (system) header.push(system);
-  if (run.repair?.cancelReason) {
-    header.push(style.danger(`Observer cancelled: ${run.repair.cancelReason}`));
-  }
+  observerLines(run, style, header);
   const asked = run.system.find((step) => step.question);
   if (asked?.question) header.push(style.warning(`  question: ${asked.question}`));
   const answers = decisionLines(run, style);
@@ -306,4 +304,13 @@ function deliveryText(run: RunView): string {
   if (failed > 0) parts.push(`apply_failed ${failed}`);
   if (inProgress) parts.push('delivering');
   return parts.join(' · ');
+}
+
+function observerLines(run: RunView, style: Style, header: string[]): void {
+  if (run.repair?.cancelReason) {
+    header.push(style.danger(`Observer cancelled: ${run.repair.cancelReason}`));
+  }
+  if (run.repair?.exhausted) {
+    header.push(style.warning('Observer: the repairs of its window are used up'));
+  }
 }

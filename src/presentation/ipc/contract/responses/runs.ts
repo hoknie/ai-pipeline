@@ -140,6 +140,8 @@ export interface RunRepairView {
   active: boolean;
   /** Repairs started for the run. */
   repairs: number;
+  /** The window of repairs is spent in vain or the task is given up to a person. */
+  exhausted: boolean;
   /** The incident being repaired; null when none is. */
   incident: Incident | null;
   /** Why the observer cancelled the whole run; null when it did not. */

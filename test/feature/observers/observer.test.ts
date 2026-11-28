@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type ObserverSettings,
   defaultObserverSettings,
+  observersMayWork,
   planRepairs,
   repairAdmitted,
   repairIncidents,
@@ -47,6 +48,8 @@ describe('defaults', () => {
       enabled: false,
       workers: 1,
       maxRepairs: 5,
+      repairWindowSeconds: 600,
+      repairIntervalSeconds: 60,
       projects: [],
       specialist: {},
     });
@@ -122,7 +125,7 @@ describe('incidents of a task', () => {
 });
 
 describe('admission', () => {
-  it('needs observers on, a connected project, no ban, no hold and repairs left', () => {
+  it('needs observers on, a connected project, no ban, no hold and attempts left', () => {
     const state = failedRun('run000000001');
     expect(repairAdmitted(state, settings())).toBe(true);
     expect(repairAdmitted(state, settings({ enabled: false }))).toBe(false);
@@ -136,6 +139,52 @@ describe('admission', () => {
     state.run.repair.allowed = true;
     state.run.hold = 'paused';
     expect(repairAdmitted(state, settings())).toBe(false);
+    state.run.hold = null;
+    // A task given up to a person waits until a person returns it.
+    state.run.repair.givenUp = true;
+    expect(repairAdmitted(state, settings())).toBe(false);
+    expect(repairAdmitted(state, settings({ maxRepairs: 50 }))).toBe(false);
+    state.run.repair.givenUp = false;
+    expect(repairAdmitted(state, settings())).toBe(true);
+  });
+
+  it('distinguishes working with a task from admitting its incidents', () => {
+    const state = failedRun('run000000001');
+    state.run.repair.givenUp = true;
+    // The observer may not work with a given-up task, but the project stays connected.
+    expect(observersMayWork(state, settings())).toBe(true);
+    expect(repairAdmitted(state, settings())).toBe(false);
+  });
+});
+
+describe('exhaustion of the window', () => {
+  it('marks a task whose window is spent or that is given up, with an incident open', () => {
+    const policy = repairPolicy(settings());
+    const spent = failedRun('run000000001');
+    spent.run.repair.repairs = 5;
+    expect(policy.exhausted(spent)).toBe(true);
+    expect(policy.exhausted(failedRun('run000000002'))).toBe(false);
+    // The mark of a give-up works alone: the incident of a rejected report sits in `taken`.
+    const given = failedRun('run000000003');
+    given.run.repair.givenUp = true;
+    given.run.repair.taken = [incidentOf(given).key];
+    expect(repairIncidents(given)).toEqual([]);
+    expect(policy.exhausted(given)).toBe(true);
+  });
+
+  it('stays quiet on tasks an observer is not needed for', () => {
+    const policy = repairPolicy(settings());
+    const person = run(1);
+    step(person);
+    finish(person, 'needs_human', { questions: [{ text: 'Password?' }] });
+    person.groups[0]!.humanOnly = 'review';
+    person.run.repair.repairs = 5;
+    expect(policy.exhausted(person)).toBe(false);
+    // The limit is read from the live settings: raising it un-exhausts the window.
+    const spent = failedRun('run000000001');
+    spent.run.repair.repairs = 5;
+    expect(policy.exhausted(spent)).toBe(true);
+    expect(repairPolicy(settings({ maxRepairs: 6 })).exhausted(spent)).toBe(false);
   });
 });
 
@@ -247,6 +296,36 @@ describe('settings check', () => {
     const check = checkObserverSettings({ answerHumanOnly: true }, settings(), new Set());
     expect(check.settings).toBeNull();
     expect(check.errors).toContainEqual({ path: 'answerHumanOnly', message: 'unknown key' });
+  });
+
+  it('rejects a wrong window and interval with their field paths', () => {
+    const check = checkObserverSettings(
+      { repairWindowSeconds: 0, repairIntervalSeconds: 4000 },
+      settings(),
+      new Set(['/repo']),
+    );
+    expect(check.settings).toBeNull();
+    expect(check.errors).toContainEqual({
+      path: 'repairWindowSeconds',
+      message: 'must be an integer from 1 to 86400',
+    });
+    expect(check.errors).toContainEqual({
+      path: 'repairIntervalSeconds',
+      message: 'must be an integer from 1 to 3600',
+    });
+  });
+
+  it('keeps the window and the interval it saved, and the rest as it was', () => {
+    const check = checkObserverSettings(
+      { repairWindowSeconds: 300, repairIntervalSeconds: 120 },
+      settings(),
+      new Set(['/repo']),
+    );
+    expect(check.settings).toMatchObject({
+      enabled: true,
+      repairWindowSeconds: 300,
+      repairIntervalSeconds: 120,
+    });
   });
 });
 

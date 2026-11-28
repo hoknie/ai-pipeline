@@ -197,6 +197,7 @@ function repairView(state: RunState, observers: RepairPolicy): RunRepairView {
     allowed: repair.allowed,
     active: repairActive(state, observers),
     repairs: repair.repairs,
+    exhausted: observers.exhausted(state),
     incident: repair.incident,
     cancelReason: repair.cancelReason,
   };

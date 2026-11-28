@@ -26,8 +26,12 @@ export interface ObserverSettings {
   enabled: boolean;
   /** 1..20 */
   workers: number;
-  /** 1..50 */
+  /** 1..50: repairs started within the window. */
   maxRepairs: number;
+  /** 1..86400 seconds: how long the window of repairs of a task lasts. */
+  repairWindowSeconds: number;
+  /** 1..3600 seconds: the pause between the attempts of a series. */
+  repairIntervalSeconds: number;
   projects: ObserverProject[];
   /** The fields of the observer's specialist, as in a specialist file. */
   specialist: Record<string, unknown>;
@@ -47,7 +51,10 @@ export interface RunRepair {
   allowed: boolean;
   /** The run is in the state `repair`. */
   active: boolean;
+  /** Repairs started within the open window. */
   repairs: number;
+  /** The window is spent in vain or the task is given up to a person. */
+  exhausted?: boolean;
   incident: Incident | null;
   /** Why the observer cancelled the whole task; null when it did not. */
   cancelReason?: string | null;
@@ -95,6 +102,8 @@ export function parseObserversView(value: unknown): ObserversView | null {
       enabled: settings.enabled === true,
       workers: Number(settings.workers ?? 1),
       maxRepairs: Number(settings.maxRepairs ?? 1),
+      repairWindowSeconds: Number(settings.repairWindowSeconds ?? 600),
+      repairIntervalSeconds: Number(settings.repairIntervalSeconds ?? 60),
       projects: Array.isArray(settings.projects) ? settings.projects : [],
       specialist:
         typeof settings.specialist === 'object' && settings.specialist !== null

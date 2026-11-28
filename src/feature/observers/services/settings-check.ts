@@ -4,10 +4,20 @@ import {
   type ObserverProject,
   type ObserverSettings,
   OBSERVER_REPAIRS_MAX,
+  OBSERVER_REPAIR_INTERVAL_MAX,
+  OBSERVER_REPAIR_WINDOW_MAX,
   OBSERVER_WORKERS_MAX,
 } from '../types/index.ts';
 
-const KEYS = ['enabled', 'workers', 'maxRepairs', 'projects', 'specialist'];
+const KEYS = [
+  'enabled',
+  'workers',
+  'maxRepairs',
+  'repairWindowSeconds',
+  'repairIntervalSeconds',
+  'projects',
+  'specialist',
+];
 
 function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -58,6 +68,7 @@ export function checkObserverSettings(
     const maxRepairs = integerIn(value.maxRepairs, 'maxRepairs', 1, OBSERVER_REPAIRS_MAX, errors);
     if (maxRepairs !== null) next.maxRepairs = maxRepairs;
   }
+  checkPacing(value, next, errors);
   if ('projects' in value) {
     if (!Array.isArray(value.projects)) {
       errors.push({ path: 'projects', message: 'must be a list' });
@@ -104,4 +115,31 @@ export function checkObserverSettings(
   }
   errors.push(...validateObserverProfile(next.specialist).errors);
   return errors.length === 0 ? { settings: next, errors } : { settings: null, errors };
+}
+
+function checkPacing(
+  value: Record<string, unknown>,
+  next: ObserverSettings,
+  errors: FieldError[],
+): void {
+  if ('repairWindowSeconds' in value) {
+    const window = integerIn(
+      value.repairWindowSeconds,
+      'repairWindowSeconds',
+      1,
+      OBSERVER_REPAIR_WINDOW_MAX,
+      errors,
+    );
+    if (window !== null) next.repairWindowSeconds = window;
+  }
+  if ('repairIntervalSeconds' in value) {
+    const interval = integerIn(
+      value.repairIntervalSeconds,
+      'repairIntervalSeconds',
+      1,
+      OBSERVER_REPAIR_INTERVAL_MAX,
+      errors,
+    );
+    if (interval !== null) next.repairIntervalSeconds = interval;
+  }
 }

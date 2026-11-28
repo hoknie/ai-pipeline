@@ -711,6 +711,7 @@ export const zh: Dictionary = {
       observerCancel: '取消观察者',
       observerGiveBack: '交还给观察者',
       observerForbidden: '此任务中已禁止观察者。',
+      observerExhausted: '任务的修复窗口已用尽：正在等待人工。',
       observerCancelReason: '观察者取消了任务：{{reason}}',
       returned: '运行将回到队列',
       pause: '暂停',
@@ -2333,8 +2334,17 @@ export const zh: Dictionary = {
       hint: '同时工作的观察者数量，1 到 20。',
     },
     maxRepairs: {
-      label: '每个任务的修复次数',
-      hint: '观察者可对一个任务修复的次数，1 到 50。',
+      label: '每个窗口的修复次数',
+      hint: '一个任务的修复窗口容纳多少次修复，1 到 50。',
+    },
+    repairWindow: {
+      label: '修复窗口',
+      hint: '任务的修复窗口持续多少秒，1 到 86400。',
+      note: '一个任务的尝试都在同一个窗口内：第一次修复打开窗口，尝试次数不超过“每个窗口的修复次数”，尝试之间有间隔。当尝试白白用尽而问题仍在时，观察者把任务交给人工；只有人工才能把任务交还给观察者。',
+    },
+    repairInterval: {
+      label: '尝试之间的间隔',
+      hint: '一次尝试失败后，任务在两次修复之间等待多少秒，1 到 3600。',
     },
     humanOnly: {
       note: '观察者不会处理需要人工审查或标记为“需要人工”的问题：它们始终等待人工。',

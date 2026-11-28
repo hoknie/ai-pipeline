@@ -168,12 +168,16 @@ export class RunEngine {
     const retries = unfinished
       .flatMap((state) => allGroups(state).map((group) => networkRetryAt(group)))
       .filter((at): at is number => at !== null && at > moment);
-    // The end of a pause after a failed repair: the observers look at the incidents again.
-    // Finished runs too: a pause after a failed repair still holds the next attempt of the task.
+    // The end of a pause after a failed repair, and the end of the window of repairs: the
+    // observers look at the incidents again. Finished runs too: a pause or a window still holds
+    // the incidents of the task.
     const repairs = states
       .all()
       .filter((state) => state.run.repair.allowed && state.run.repair.incident === null)
-      .map((state) => state.run.repair.retryAt)
+      .flatMap((state) => {
+        const { retryAt, series } = state.run.repair;
+        return series === null ? [retryAt] : [retryAt, series.windowAt];
+      })
       .filter((at): at is number => at !== null && at > moment);
     const moments = [
       ...limitHolds(states.all(), moment).values(),

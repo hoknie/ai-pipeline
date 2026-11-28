@@ -22,6 +22,9 @@ import {
 import { repairIncidents } from '../../../src/feature/observers/types/index.ts';
 import { CONFIG_TEXT, finish, group, run, runningAttempt, step } from './helpers.ts';
 
+/** The pacing the tests send with `repair_start`: a window of 10 minutes, a pause of 1 minute. */
+const PACING = { windowMs: 600_000, intervalMs: 60_000 };
+
 const DOWN: NetworkSnapshot = { state: 'down', problem: 'interface wt0 is down' };
 
 /** The running attempt of the group ends with a network failure. */
@@ -324,7 +327,7 @@ describe('a failed repair', () => {
     const [incident] = repairIncidents(state);
     const coder = findSpecialist(state.run.config, 'coder');
     if (!incident || !coder) throw new Error('no incident');
-    transition(state, { kind: 'repair_start', incident, specialist: coder }, 2000);
+    transition(state, { kind: 'repair_start', incident, specialist: coder, pacing: PACING }, 2000);
     dispatch([state], 2100);
     networkFailure(state, 3000, { slug: REPAIR_GROUP });
     expect(group(state, REPAIR_GROUP)).toMatchObject({ status: 'failed' });

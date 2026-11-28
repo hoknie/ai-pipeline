@@ -70,6 +70,7 @@ function LimitsCard({
           <p className="text-xs text-muted-foreground">{t('observers.maxRepairs.hint')}</p>
           <Errors errors={at('maxRepairs')} />
         </div>
+        <PacingFields form={form} update={update} busy={busy} errors={errors} />
         <p className="text-xs text-muted-foreground" data-testid="observers-human-only-note">
           {t('observers.humanOnly.note')}
         </p>
@@ -131,6 +132,58 @@ export function GeneralTab({
     <>
       <LimitsCard form={form} update={update} busy={busy} errors={errors} />
       <RunningCard view={view} />
+    </>
+  );
+}
+
+function PacingFields({
+  form,
+  update,
+  busy,
+  errors,
+}: {
+  form: Form;
+  update: (patch: Partial<Form>) => void;
+  busy: boolean;
+  errors: ErrorGroups;
+}) {
+  const { t } = useTranslation();
+  const { at } = errors;
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="observers-repair-window">{t('observers.repairWindow.label')}</Label>
+        <Input
+          id="observers-repair-window"
+          type="number"
+          min={1}
+          max={86400}
+          className="w-32"
+          value={form.repairWindowSeconds}
+          disabled={busy}
+          aria-invalid={at('repairWindowSeconds').length > 0}
+          onChange={(event) => update({ repairWindowSeconds: event.target.value })}
+        />
+        <p className="text-xs text-muted-foreground">{t('observers.repairWindow.hint')}</p>
+        <Errors errors={at('repairWindowSeconds')} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="observers-repair-interval">{t('observers.repairInterval.label')}</Label>
+        <Input
+          id="observers-repair-interval"
+          type="number"
+          min={1}
+          max={3600}
+          className="w-32"
+          value={form.repairIntervalSeconds}
+          disabled={busy}
+          aria-invalid={at('repairIntervalSeconds').length > 0}
+          onChange={(event) => update({ repairIntervalSeconds: event.target.value })}
+        />
+        <p className="text-xs text-muted-foreground">{t('observers.repairInterval.hint')}</p>
+        <Errors errors={at('repairIntervalSeconds')} />
+      </div>
+      <p className="text-xs text-muted-foreground">{t('observers.repairWindow.note')}</p>
     </>
   );
 }

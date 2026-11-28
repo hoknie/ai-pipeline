@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { RunEngine, type EffectRunner } from '../../../src/feature/runs/services/engine.ts';
 import type { RunStates } from '../../../src/feature/runs/services/states.ts';
@@ -228,5 +228,75 @@ describe('the order of events at the engine and effects boundary', () => {
       'observe',
       'perform:outer-begin',
     ]);
+  });
+});
+
+describe('the wake-up timer of the engine', () => {
+  /** A harness over given states whose queue and observers record their calls. */
+  function wakeHarness(all: RunState[], calls: string[]) {
+    const states = {
+      write: () => {},
+      all: () => all,
+    } as unknown as RunStates;
+    const subject = new RunEngine({
+      states,
+      now: () => 1_000,
+      wakeMarginMs: 0,
+      queue: {
+        runChanged: () => {},
+        wakeMoments: () => [],
+        resume: () => void calls.push('resume'),
+      } as never,
+      observe: { request: () => void calls.push('observe') } as never,
+      notify: { runChanged: () => {} },
+      publish: { runSaved: () => {} } as never,
+      network: () => ({ up: true }) as never,
+    });
+    subject.attach({ async perform() {}, busy: () => false, async stopAll() {} });
+    return subject;
+  }
+
+  it('arms the timer at the end of the window of repairs and lets the observers look by it', async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const state = run(1);
+    // A failed group is terminal: the scheduler has nothing to start, and the wake is a pure
+    // look at the incidents.
+    state.groups[0]!.status = 'failed';
+    state.run.repair.series = {
+      windowAt: 6_000,
+      intervalMs: 60_000,
+      last: { key: 'k', kind: 'failed', group: 'group-1', detail: 'boom' },
+    };
+    const subject = wakeHarness([state], calls);
+    try {
+      expect(subject.hasWakeTimer()).toBe(false);
+      subject.armWake();
+      expect(subject.hasWakeTimer()).toBe(true);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(calls).toEqual([]);
+      expect(subject.hasWakeTimer()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(calls).toEqual(['resume', 'observe']);
+      // With the clock standing still the window is still ahead: the timer arms again.
+      expect(subject.hasWakeTimer()).toBe(true);
+    } finally {
+      subject.halt();
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores the window of a task an observer may not take', () => {
+    const calls: string[] = [];
+    const state = run(1);
+    state.run.repair.series = {
+      windowAt: 6_000,
+      intervalMs: 60_000,
+      last: { key: 'k', kind: 'failed', group: 'group-1', detail: 'boom' },
+    };
+    state.run.repair.allowed = false;
+    const subject = wakeHarness([state], calls);
+    subject.armWake();
+    expect(subject.hasWakeTimer()).toBe(false);
   });
 });

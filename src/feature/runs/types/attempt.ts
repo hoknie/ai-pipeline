@@ -76,11 +76,13 @@ export function clockTime(ms: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-/** A failure of the observer's attempt that gives the repair back: nobody's fault, the incident waits. */
+/**
+ * A failure of the observer's attempt that gives the repair back: the agent could not work at all,
+ * so the attempt did not use the window of the task up.
+ */
 export function refundsRepair(reason: FailReason): boolean {
-  return (
-    ['usage_limit', 'runtime_disabled', 'runtime_not_found'].includes(reason.kind) ||
-    pacesRepair(reason)
+  return ['usage_limit', 'runtime_disabled', 'runtime_not_found', 'provider_missing'].includes(
+    reason.kind,
   );
 }
 
