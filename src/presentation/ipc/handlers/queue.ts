@@ -1,5 +1,8 @@
 import { authorOf, createdBySystemOf } from '../../../feature/identity/types/index.ts';
 import { directoryName } from '../../../feature/repos/types/index.ts';
+import { AppError } from '../../../platform/errors/index.ts';
+import type { TaskRefsView } from '../contract/index.ts';
+import { run, task } from './access/resource.ts';
 import { visible } from './access/visible.ts';
 import { authorParam } from './access/author.ts';
 import type { HandlerTable, IpcContext } from './types.ts';
@@ -55,8 +58,48 @@ function viewsOfTask(context: IpcContext, id: string) {
   return queue.links.index.viewsOf(...(run ? [id, run] : [id]));
 }
 
+/** Resolve only registered slugs, without registering projects or adding structural links. */
+function taskRefs(context: IpcContext, keys: string[]): TaskRefsView {
+  const { registry, queue, access } = context.services;
+  const projects = new Map(registry.entries().map((entry) => [entry.slug, entry.path]));
+  const refs: TaskRefsView['refs'] = [];
+  for (const key of new Set(keys)) {
+    const match = /^([A-Z0-9][A-Z0-9-]{0,39})-([1-9][0-9]*)$/.exec(key);
+    if (!match) continue;
+    const repository = projects.get(match[1]!.toLowerCase());
+    const number = Number(match[2]);
+    if (!repository || !Number.isSafeInteger(number)) continue;
+    if (!access.can(context.actor, 'project.read', { repository })) continue;
+    let target;
+    try {
+      target = queue.links.resolveTaskRef(repository, number);
+    } catch (error) {
+      if (error instanceof AppError) continue;
+      throw error;
+    }
+    const resource =
+      target.ref === 'run'
+        ? run({ runId: target.id }, context).resources[0]
+        : task({ item: target.id }, context).resources[0];
+    const action = target.ref === 'run' ? 'run.read' : 'queue.read';
+    if (!resource || !access.can(context.actor, action, resource)) continue;
+    const info = queue.links.index.describe(target.id);
+    if (info.ref === null || info.repository === null) continue;
+    refs.push({
+      key,
+      repository: info.repository,
+      id: target.id,
+      ref: info.ref,
+      title: info.title,
+    });
+  }
+  return { refs };
+}
+
 /** The queue of tasks of a repository and the runs it holds. */
 export const queueHandlers = {
+  task_refs: (params, context) =>
+    context.services.runs.engine.serial(async () => taskRefs(context, params.keys)),
   run: (params, context) =>
     serial(context, async () => {
       const queued = await context.services.queue.items.enqueue({

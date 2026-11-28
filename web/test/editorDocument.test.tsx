@@ -25,3 +25,17 @@ it('keeps unsupported inline HTML as atoms inside an editable paragraph', () => 
     'before <custom>unknown</custom> after\n\n**edited**',
   );
 });
+
+it('represents all heading levels and a horizontal rule as semantic blocks', () => {
+  const source =
+    [1, 2, 3, 4, 5, 6].map((level) => `${'#'.repeat(level)} Title`).join('\n\n') +
+    '\n\n---\n\nAfter';
+  const doc = parseEditorDocument(source);
+  for (let level = 1; level <= 6; level++) {
+    expect(doc.child(level - 1).type.name).toBe('heading');
+    expect(doc.child(level - 1).attrs.level).toBe(level);
+  }
+  expect(doc.child(6).type.name).toBe('horizontal_rule');
+  expect(doc.child(7).textContent).toBe('After');
+  expect(preserveEditorBlocks(source, doc, parseEditorDocument(source))).toBe(source);
+});

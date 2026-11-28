@@ -65,9 +65,9 @@ function tagNames(context: IpcContext, repository: string, ids: string[]): strin
 /** A run: its project, author, pipeline and tags. An unknown run has nothing to check. */
 export function run(params: Params, context: IpcContext): Target {
   const id = str(params.runId);
-  const state = id === null ? undefined : context.services.runs.states.lookup(id);
-  if (id === null || state === undefined) return { resources: [] };
-  const { repository, author, pipeline, tags } = state.run;
+  const metadata = id === null ? null : context.services.runs.states.metadata(id);
+  if (id === null || metadata === null) return { resources: [] };
+  const { repository, author, pipeline, tags } = metadata;
   return {
     resources: [{ repository, author, pipeline, tags: tagNames(context, repository, tags) }],
     hides: `unknown run \`${id}\``,

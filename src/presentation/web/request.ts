@@ -180,6 +180,7 @@ function repositoryFree(pathname: string, search: URLSearchParams): boolean {
     pathname.startsWith('/api/runs') ||
     pathname === '/api/finished-runs' ||
     pathname === '/api/queue/projects' ||
+    pathname === '/api/tasks/refs' ||
     pathname.startsWith('/api/processes') ||
     pathname.startsWith('/api/specialist-tags') ||
     pathname === '/api/observers' ||

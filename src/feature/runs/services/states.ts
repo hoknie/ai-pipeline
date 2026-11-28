@@ -1,7 +1,7 @@
 import { rejected } from '../../../platform/errors/index.ts';
 import type { Database } from '../../../platform/sqlite/index.ts';
 import type { FinishedRunRepository, RunRepository } from '../repositories/index.ts';
-import { limitHolds, type RunState } from '../types/index.ts';
+import { limitHolds, runTitle, type RunState } from '../types/index.ts';
 
 import { recoverRuns, type RecoveredRun } from './recovery.ts';
 
@@ -106,9 +106,17 @@ export class RunStates {
     return this.dependencies.runs.maxNumber(repository);
   }
 
-  /** The id of the run with the task number in the repository, or null. */
-  idByNumber(repository: string, number: number): string | null {
-    return this.dependencies.runs.runIdByNumber(repository, number);
+  /** Reference and access metadata, without loading or caching a historical run. */
+  metadata(ref: string | { repository: string; number: number }) {
+    const id =
+      typeof ref === 'string'
+        ? ref
+        : this.dependencies.runs.runIdByNumber(ref.repository, ref.number);
+    if (id === null) return null;
+    const state = this.states.get(id);
+    if (!state) return this.dependencies.runs.metadata(id);
+    const { repository, author, pipeline, tags, number } = state.run;
+    return { id, repository, author, pipeline, tags, number, title: runTitle(state) };
   }
 
   /** The run a queue item became, or null. */

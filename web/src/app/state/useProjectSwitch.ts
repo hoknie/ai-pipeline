@@ -27,27 +27,42 @@ export function useProjectSwitch(panel: PanelData, reset: () => void) {
     if (panel.allProjects) return true;
     if (!(await leaveEdits())) return false;
     reset();
+    if (route.view === 'queue' && route.repository)
+      setRoute({ view: 'queue', run: null, group: null, step: null, tab: null });
     panel.setAllProjects(true);
     return true;
   };
   /** Makes a repository the panel's; `keepMode` leaves the mode «All projects» as it is. */
-  const chooseRepository = async (path: string, keepMode: boolean): Promise<boolean> => {
+  const chooseRepository = async (
+    path: string,
+    keepMode: boolean,
+    navigating = false,
+    isCurrent: () => boolean = () => true,
+  ): Promise<boolean> => {
     // choosing the selected project still leaves the mode «All projects»
-    if (path === selected && (keepMode || !panel.allProjects)) return true;
+    const unchanged = path === selected && (keepMode || !panel.allProjects);
+    if (unchanged && !navigating) return true;
     if (!(await leaveEdits())) return false;
+    if (!isCurrent()) return false;
     reset();
+    if (unchanged) return true;
     if (keepMode) {
       panel.rememberProject(path);
       return true;
     }
     setChosen(path);
     // A run of the previous repository cannot stay open: the list is about to show another.
-    if (route.view === 'runs') setRoute(closedRuns);
+    if (!navigating && route.view === 'runs') setRoute(closedRuns);
+    else if (!navigating && route.view === 'queue' && route.repository)
+      setRoute({ view: 'queue', run: null, group: null, step: null, tab: null });
     return true;
   };
   const selectRepository = (path: string) => chooseRepository(path, false);
+  /** Opening a route leaves the current editor even when its project stays selected. */
+  const selectNavigationRepository = (path: string, isCurrent?: () => boolean) =>
+    chooseRepository(path, false, true, isCurrent);
   /** Changes the last chosen project, the one of the settings, and stays in the mode. */
   const switchProject = (path: string) => chooseRepository(path, true);
 
-  return { selectAllProjects, selectRepository, switchProject };
+  return { selectAllProjects, selectRepository, selectNavigationRepository, switchProject };
 }

@@ -32,6 +32,18 @@ function context(actor: Actor, mode = 'branch'): IpcContext {
       queue: { store: { findItem: () => undefined } },
       runs: {
         states: {
+          metadata: (id: string) =>
+            id === 'r1'
+              ? {
+                  id,
+                  repository: '/x',
+                  author: null,
+                  pipeline: 'feature',
+                  tags: [],
+                  number: 1,
+                  title: 'Task',
+                }
+              : null,
           lookup: (id: string) =>
             id === 'r1'
               ? {

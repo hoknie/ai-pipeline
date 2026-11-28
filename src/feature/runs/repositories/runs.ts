@@ -1,5 +1,13 @@
-import type { Database, Row } from '../../../platform/sqlite/index.ts';
-import type { RunState } from '../types/index.ts';
+import { type Database, type Row, text, parse } from '../../../platform/sqlite/index.ts';
+import {
+  type RunState,
+  parseActionSlug,
+  MESSAGE_GROUP,
+  REPAIR_GROUP,
+  RESOLVE_GROUP,
+  SPLIT_GROUP,
+  runTitle,
+} from '../types/index.ts';
 
 import { hydrateRun } from './rows.ts';
 import { writeRunRows } from './write.ts';
@@ -24,6 +32,38 @@ export class RunRepository {
   loadRun(id: string): RunState | null {
     const row = this.database.prepare('SELECT * FROM runs WHERE id = ?').get(id) as Row | undefined;
     return row ? hydrateRun(this.database, row) : null;
+  }
+
+  /** Reference and access fields only: no config, attempts or hydrated run state. */
+  metadata(id: string) {
+    const row = this.database
+      .prepare(
+        'SELECT id, repository, author_id, pipeline, tags_json, number, title FROM runs WHERE id = ?',
+      )
+      .get(id) as Row | undefined;
+    if (!row) return null;
+    const groups = row.title
+      ? []
+      : (this.database
+          .prepare('SELECT slug, title, task FROM groups WHERE run_id = ? ORDER BY position')
+          .all(id) as { slug: string; title: string; task: string }[]);
+    return {
+      id: String(row.id),
+      repository: String(row.repository),
+      author: text(row.author_id ?? null),
+      pipeline: String(row.pipeline),
+      tags: row.tags_json ? parse<string[]>(row.tags_json) : [],
+      number: Number(row.number ?? 0),
+      title: runTitle({
+        run: { title: text(row.title ?? null) },
+        split: groups.find((group) => group.slug === SPLIT_GROUP) ?? null,
+        groups: groups.filter(
+          ({ slug }) =>
+            ![SPLIT_GROUP, MESSAGE_GROUP, RESOLVE_GROUP, REPAIR_GROUP].includes(slug) &&
+            parseActionSlug(slug) === null,
+        ),
+      }),
+    };
   }
 
   /** The run that started from queue item `item` in the repository, if any. */

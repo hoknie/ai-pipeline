@@ -13,6 +13,7 @@ export function useSelection(
   { home, registry, queues, globalQueue }: RunsState,
   setQueues: RunsSetters['setQueues'],
   wanted: string | null,
+  addressedRepository: string | null = null,
 ): { repositories: string[]; selected: string | null; queue: QueueView | null } {
   const repositories = useMemo(() => {
     // every place naming a project reads its name and color from here
@@ -29,7 +30,13 @@ export function useSelection(
       : repositories.includes(home)
         ? home
         : (latestEnabled(registry) ?? home);
-  const selected = wanted !== null && repositories.includes(wanted) ? wanted : fallback;
+  // A direct task address may read a disabled project's queue without enabling the project
+  // or offering it in the normal project chooser.
+  const addressed = registry.some((entry) => entry.path === addressedRepository)
+    ? addressedRepository
+    : null;
+  const selected =
+    addressed ?? (wanted !== null && repositories.includes(wanted) ? wanted : fallback);
   const queue = selected ? (queues.get(selected) ?? null) : null;
   // The daemon answers with an empty queue for a repository that has none yet.
   const missing = selected !== null && selected !== home && queue === null && globalQueue === null;

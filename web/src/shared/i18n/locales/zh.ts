@@ -1225,6 +1225,8 @@ export const zh: Dictionary = {
       markupNeedsMd: '{{label}}（请切换到 MD）',
       markup: {
         heading: '标题',
+        headingLevel: '{{level}} 级标题',
+        horizontalRule: '水平分隔线',
         bold: '加粗',
         italic: '斜体',
         strike: '删除线',

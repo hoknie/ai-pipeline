@@ -1278,6 +1278,8 @@ export const es: Dictionary = {
       markupNeedsMd: '{{label}} (cambie a MD)',
       markup: {
         heading: 'Encabezado',
+        headingLevel: 'Encabezado {{level}}',
+        horizontalRule: 'Línea horizontal',
         bold: 'Negrita',
         italic: 'Cursiva',
         strike: 'Tachado',

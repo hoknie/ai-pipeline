@@ -79,8 +79,8 @@ export class TaskLinks {
       if (started) return { id: started.run.id, ref: 'run' };
     }
     if (parsed.number !== null && repository !== null) {
-      const id = runs.states.idByNumber(repository, parsed.number);
-      if (id !== null && runs.states.lookup(id)) return { id, ref: 'run' };
+      const run = runs.states.metadata({ repository, number: parsed.number });
+      if (run !== null) return { id: run.id, ref: 'run' };
       const waiting = store.get(repository)?.items.find((item) => item.number === parsed.number);
       if (waiting) return { id: waiting.id, ref: 'item' };
     }

@@ -109,9 +109,9 @@ export class RunReads {
     const repository = own.run.repository;
     let id: string;
     if (reference.kind === 'number') {
-      const found = states.idByNumber(repository, reference.number);
+      const found = states.metadata({ repository, number: reference.number });
       if (found === null) throw rejected(`unknown task #${reference.number} in this repository`);
-      id = found;
+      id = found.id;
     } else {
       id = reference.id;
     }

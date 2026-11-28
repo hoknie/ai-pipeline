@@ -1,5 +1,6 @@
 import { GripVertical } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useQueueMentionTarget } from '../../../shared/ui/forms/mentions/useQueueMentionTarget.ts';
 
 import { cn } from '../../../shared/lib/browser/cn.ts';
 import { taskNumber } from '../../../shared/lib/format.ts';
@@ -40,13 +41,16 @@ export function QueueRow(props: RowProps) {
   const level = depth(queue, item.id);
   const postponed = props.actions.pending[item.id] ?? item.postponed === true;
   const linked = drag.dragging === null && props.highlighted;
+  const { row, opened } = useQueueMentionTarget(item.id, scope.queueOf(item).repository);
   return (
     <li
+      ref={row}
       className={cn(
         'rounded-lg border bg-card p-2.5',
         level > 0 && 'border-l-4 border-l-primary/50',
         item.readiness === 'blocked' && 'border-destructive',
         linked && 'ring-2 ring-primary',
+        opened && 'ring-2 ring-primary',
         drag.dragging === item.id && 'opacity-50',
         (postponed || item.filtered) && 'opacity-60',
         drag.drop?.index === index &&

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type ParamsOf } from '../../ipc/contract/index.ts';
+import { taskRefsParams, type ParamsOf } from '../../ipc/contract/index.ts';
 import { parseBody } from '../http.ts';
 import { dropUploads, uploadSources } from '../uploads.ts';
 import { segment, type Route, type RouteKit } from './types.ts';
@@ -51,6 +51,11 @@ async function editTask(
 /** Linking and unlinking two tasks. */
 function linkRoutes({ call }: RouteKit): Route[] {
   return [
+    {
+      method: 'POST',
+      pattern: /^\/api\/tasks\/refs$/,
+      handle: (_match, body) => call('task_refs', parseBody(taskRefsParams, body)),
+    },
     {
       method: 'GET',
       pattern: /^\/api\/repository\/branches$/,

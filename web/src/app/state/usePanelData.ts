@@ -18,6 +18,8 @@ export function usePanelData(api: Api, openStream: SocketFactory) {
   const [allChosen, setAllChosen] = usePreference('projects.all', false);
   const [onlyReplies, setOnlyReplies] = usePreference('onlyReplies', false);
   const { route, setRoute, lastRun } = useRouteState();
+  const addressedRepository =
+    route.view === 'queue' && route.run && route.run !== 'new' ? (route.repository ?? null) : null;
   // the local mode has no authors: a stale `author` of the address is not sent
   const authorMode = useAuthorChoices(api).enabled;
   const state = useRuns(
@@ -28,11 +30,12 @@ export function usePanelData(api: Api, openStream: SocketFactory) {
     notifyError,
     !allChosen,
     route.view === 'runs' && authorMode ? (route.author ?? null) : null,
+    addressedRepository,
   );
   const { runs, selected, registry } = state;
   const chrome = useChrome(route.view);
   // without an enabled project there is nothing to show in the mode
-  const allProjects = allChosen && registry.some((entry) => entry.enabled);
+  const allProjects = allChosen && !addressedRepository && registry.some((entry) => entry.enabled);
   // choosing a project leaves the mode
   const setChosen = useCallback(
     (path: string | null) => {

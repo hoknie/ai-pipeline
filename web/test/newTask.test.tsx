@@ -1007,7 +1007,15 @@ describe('markdown field of the new task', () => {
       selection.removeAllRanges();
       selection.addRange(range);
       fireEvent(document, new Event('selectionchange'));
-      fireEvent.click(within(dialog).getByRole('button', { name }));
+      const format = async (current: HTMLElement) => {
+        const button = within(dialog).getByRole('button', { name });
+        if (name === 'Heading') {
+          fireEvent.keyDown(button, { key: 'ArrowDown' });
+          fireEvent.click(await screen.findByRole('menuitem', { name: 'Heading 2' }));
+          await waitFor(() => expect(current.querySelector('h2')).not.toBeNull());
+        } else fireEvent.click(button);
+      };
+      await format(editor);
       expect(editor.querySelector(selector)?.textContent).toBe(name === 'Code' ? 'one' : 'one two');
       const visual = editor;
       fireEvent.keyDown(visual, { key: 'z', ctrlKey: true });
@@ -1026,7 +1034,7 @@ describe('markdown field of the new task', () => {
       selection.removeAllRanges();
       selection.addRange(range);
       fireEvent(document, new Event('selectionchange'));
-      fireEvent.click(within(dialog).getByRole('button', { name }));
+      await format(restored);
       expect(markdownValue(within(dialog).getByLabelText('Task text')).trim()).toBe(expected);
       expect(api.queueAdd).not.toHaveBeenCalled();
     },

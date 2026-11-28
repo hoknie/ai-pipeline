@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RunRepository } from '../../src/feature/runs/repositories/index.ts';
 
 import { addOrigin } from '../fixtures/origin.ts';
 import { IpcError, request } from '../../src/presentation/ipc/client/index.ts';
@@ -76,6 +77,86 @@ async function refusal(promise: Promise<unknown>): Promise<IpcError> {
 }
 
 describe('the rights of a user of the server', () => {
+  it('omits hidden task references and checks the read action of each item or run', async () => {
+    const h = await start({
+      role: 'viewer',
+      access: `rules:
+  - id: hidden-project
+    effect: deny
+    actions: [project.read]
+    resource: { repository: [secret] }
+  - id: hidden-item
+    effect: deny
+    actions: [queue.read]
+    resource: { tags: [private] }
+  - id: hidden-run
+    effect: deny
+    actions: [run.read]
+    resource: { tags: [run-private] }
+`,
+    });
+    await h.call('repository_add', { path: h.repo, slug: 'aip' });
+    const secret = join(dirname(h.repo), 'secret');
+    copyTemplateRepo(secret, CODE_ONLY_CONFIG);
+    addOrigin(secret);
+    await h.call('repository_add', { path: secret, slug: 'secret' });
+    await h.call('tag_add', { repository: h.repo, name: 'private' });
+    await h.call('tag_add', { repository: h.repo, name: 'run-private' });
+    const add = async (repository: string, title: string, tags: string[] = []) =>
+      (await h.call('queue_add', {
+        repository,
+        pipeline: 'feature',
+        task: title,
+        title,
+        tags,
+      })) as QueueView & { item: string };
+    const visible = await add(h.repo, 'Visible');
+    await add(secret, 'Project secret');
+    await add(h.repo, 'Item secret', ['private']);
+    const running = await add(h.repo, 'Run secret', ['run-private']);
+    const viewer = await user(h, 'refs@corp.com', {});
+    const keys = ['AIP-1', 'SECRET-1', 'AIP-2', 'AIP-3', 'UNKNOWN-1', 'AIP-999'];
+    expect(await as(h, viewer, 'task_refs', { keys })).toEqual({
+      refs: [
+        { key: 'AIP-1', repository: h.repo, id: visible.item, ref: 'item', title: 'Visible' },
+        { key: 'AIP-3', repository: h.repo, id: running.item, ref: 'item', title: 'Run secret' },
+      ],
+    });
+    h.script({ code: [{}] });
+    await h.call('queue_run_now', { repository: h.repo, item: running.item });
+    await until('task starts', async () =>
+      ((await h.call('status', {})) as RunView[]).some((run) => run.number === 3),
+    );
+    expect(await as(h, viewer, 'task_refs', { keys })).toEqual({
+      refs: [{ key: 'AIP-1', repository: h.repo, id: visible.item, ref: 'item', title: 'Visible' }],
+    });
+    const run = ((await h.call('status', {})) as RunView[]).find((run) => run.number === 3)!;
+    await h.waitFor(run.id, (view) => view.finishedAt !== null);
+    const { states } = h.running.application.services.runs;
+    // A historical run in storage, not one of the live or recently read cached states.
+    const historical = structuredClone(states.get(run.id));
+    historical.run.id = `${run.id}-historical`;
+    historical.run.number = 99;
+    states.write(historical);
+    keys.push('AIP-99');
+    const before = states.all();
+    expect(before.some((state) => state.run.id === historical.run.id)).toBe(false);
+    const load = vi.spyOn(RunRepository.prototype, 'loadRun');
+    try {
+      expect(await as(h, viewer, 'task_refs', { keys })).toEqual({
+        refs: [
+          { key: 'AIP-1', repository: h.repo, id: visible.item, ref: 'item', title: 'Visible' },
+        ],
+      });
+      expect(load).not.toHaveBeenCalled();
+      expect(states.all()).toEqual(before);
+    } finally {
+      load.mockRestore();
+    }
+    const nobody = await user(h, 'no-refs@corp.com', { role: ['unknown'] });
+    expect(await as(h, nobody, 'task_refs', { keys })).toEqual({ refs: [] });
+  });
+
   it('refuses a viewer what changes something, without changing anything, and writes it as denied', async () => {
     const h = await start();
     const viewer = await user(h, 'viewer@corp.com', { role: ['viewer'] });

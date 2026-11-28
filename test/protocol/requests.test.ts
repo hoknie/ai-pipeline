@@ -80,6 +80,7 @@ const SAMPLES: Record<Method, unknown> = {
   queue_add_projects: { repositories: ['/a', '/b'], pipeline: 'feature', task: 'do it' },
   queue_edit: { ...repository, item: 'q1' },
   task_link: { source: 'r2', kind: 'related', target: 'r1' },
+  task_refs: { keys: ['AIP-7'] },
   task_unlink: { source: 'r2', kind: 'related', target: 'r1' },
   queue_remove: { ...repository, item: 'q1' },
   queue_start: repository,
@@ -235,9 +236,9 @@ describe('provider requests of the shared level', () => {
 });
 
 describe('IPC requests', () => {
-  it('has 159 methods, each in the request schema once', () => {
+  it('has 160 methods, each in the request schema once', () => {
     const declared = requestSchema.options.map((option) => option.shape.method.value);
-    expect(methods).toHaveLength(159);
+    expect(methods).toHaveLength(160);
     expect(new Set(declared).size).toBe(declared.length);
     expect([...declared].sort()).toEqual([...methods].sort());
   });

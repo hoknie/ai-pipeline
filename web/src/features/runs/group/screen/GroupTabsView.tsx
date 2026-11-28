@@ -145,7 +145,7 @@ function TextTab({
             {t('runs.group.specChange', { name: change })}
           </p>
         ) : null}
-        <Markdown text={text} />
+        <Markdown text={text} mentions={value === 'task'} />
       </section>
     </TabsContent>
   );

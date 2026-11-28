@@ -88,6 +88,18 @@ The left half holds what is shared: name, pipeline and variant, text and the sha
 The text of a task and of each group opens in a visual Markdown editor with its own toolbar. Paragraphs, headings, ordinary and task lists, quotes and GFM table cells can be edited visually, including strikethrough. Unknown fragments remain literal, with their source available for direct editing. The document has one selection and undo/redo history across blocks.
 
 - "Markdown source" switches to direct editing of the same draft and back without submitting or changing it. Formatting buttons are unavailable in source mode.
+- Click unused space inside an enabled visual field to put the caret at the beginning of that field. Clicking text still places it under the pointer.
+- The heading menu chooses H1–H6 for the current paragraph. "Horizontal rule" inserts a visible separator at the selection, keeping the surrounding paragraphs. Each formatting command can be undone in one action; headings and rules are preserved in Markdown source and when reopening the description.
+- In task and group descriptions, a standalone task key uses the registered project slug in uppercase
+  and its task number: for the slug `aip`, write `AIP-477` (or `**AIP-477**`). If that task is visible
+  and named "Check the queue", the visual editor and description reader show `AIP-477: Check the queue`.
+  Only `AIP-477` remains editable; the title is a generated link label. Markdown source remains
+  `AIP-477` or `**AIP-477**`, not the generated title.
+- Activate the title link with the mouse or Tab then Enter to open the specific waiting task or run
+  in its project. A task that has started opens its run instead. Unknown or inaccessible keys stay
+  as written; code, URLs and explicit Markdown links are not enriched. Renaming a project slug stops
+  resolution of the old key. Mentioning a key never adds a dependency, parent or other structural
+  link; use the "Links" controls for that.
 - Ctrl/⌘+B and Ctrl/⌘+I toggle bold and italic; Ctrl/⌘+K opens the link editor for both text and destination. Ctrl/⌘+Z undoes an edit, Ctrl/⌘+Shift+Z redoes it. These shortcuts apply only while the visual editor has focus. Use the arrow keys to move between toolbar buttons.
 - Supported formatted HTML is pasted as Markdown. In the visual editor, ordinary Markdown paste is formatted; paste as plain text keeps it literal. In source mode, pasted Markdown stays as source text.
 - Code blocks retain their lines and use syntax highlighting for supported languages; unrecognised languages show plain code.

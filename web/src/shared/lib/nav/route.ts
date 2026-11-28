@@ -1,3 +1,4 @@
+import { queueRoute } from './queueRoute.ts';
 import {
   agentTabOf,
   integrationTabOf,
@@ -37,6 +38,9 @@ export interface Route {
   project?: string | null;
   /** The author filter of the runs, the queue and the statistics (`?author=`): a user id or `me`; absent: everybody. */
   author?: string | null;
+  /** Repository and original mention key of an addressed waiting task. */
+  repository?: string | null;
+  mention?: string | null;
 }
 
 /** Groups of the shared tab whose third address part opens an entry (a slug, an id or `new`). */
@@ -150,11 +154,7 @@ function parseBase(hash: string): Route {
   const tab = params.get('tab') || null;
   const parts = path.replace(/^#\/?/, '').split('/');
   const [head, ...rest] = parts;
-  if (head === 'queue') {
-    // `#queue/new` is the page of a new task; any other part is the queue itself
-    const run = decode(rest[0]) === 'new' ? 'new' : null;
-    return { view: 'queue', run, group: null, step: null, tab: null };
-  }
+  if (head === 'queue') return queueRoute(rest, params);
   if (head === 'providers') {
     // `#providers/roles` is the tab «Roles»; `new` (with `?preset=`) or a slug is the form
     const first = decode(rest[0]);
@@ -272,7 +272,13 @@ function integrationSlug(route: Route): string | null {
 
 function formatBase(route: Route): string {
   const enc = encodeURIComponent;
-  if (route.view === 'queue') return route.run === 'new' ? '#queue/new' : '#queue';
+  if (route.view === 'queue') {
+    if (route.run && route.run !== 'new' && route.repository) {
+      const key = route.mention ? `&key=${enc(route.mention)}` : '';
+      return `#queue/items/${enc(route.run)}?repository=${enc(route.repository)}${key}`;
+    }
+    return route.run === 'new' ? '#queue/new' : '#queue';
+  }
   if (route.view === 'providers') {
     if (route.group === 'roles') return '#providers/roles';
     if (!route.run) return '#providers';
