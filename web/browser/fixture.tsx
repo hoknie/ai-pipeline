@@ -6,6 +6,7 @@ import { MarkdownField } from '../src/shared/ui/forms/MarkdownField.tsx';
 import { renderDiagram } from '../src/shared/lib/markdown/diagrams/renderDiagram.ts';
 import workerUrl from '../src/shared/lib/markdown/diagrams/diagram.worker.ts?worker&url';
 import probeUrl from './network.worker.ts?worker&url';
+import { TaskMentionsFixture } from './taskMentionsFixture.tsx';
 
 declare global {
   interface Window {
@@ -63,4 +64,10 @@ function Fixture() {
     </>
   );
 }
-createRoot(document.getElementById('root')!).render(<Fixture />);
+createRoot(document.getElementById('root')!).render(
+  new URLSearchParams(window.location.search).has('mentions') ? (
+    <TaskMentionsFixture />
+  ) : (
+    <Fixture />
+  ),
+);

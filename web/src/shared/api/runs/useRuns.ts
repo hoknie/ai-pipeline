@@ -83,11 +83,13 @@ export function useRuns(
   historyByRepository = false,
   /** Older runs of this author only (a user id or `me`); null: of every author. */
   historyAuthor: string | null = null,
+  /** A specific queue-item address may read a disabled project's queue. */
+  addressedRepository: string | null = null,
 ): RunsResult {
   const { state, set, refs } = useRunsStore(opened, wanted);
   useEffect(() => connectRuns(api, openStream, set, refs), [api, openStream]);
   const openedState = useOpenedRun(api, state, set.setExtra, opened, onError);
-  const selection = useSelection(api, state, set.setQueues, wanted);
+  const selection = useSelection(api, state, set.setQueues, wanted, addressedRepository);
   // Until the repository is known nothing is loaded: the list would be the wrong one.
   const history = useHistoryPages(
     api,

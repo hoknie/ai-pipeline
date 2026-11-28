@@ -84,6 +84,8 @@ export const runMethods = {
   queue_return: onRun('queue.edit'),
   queue_dismiss: onRun('queue.edit'),
   task_link: { action: 'queue.edit', target: link },
+  // Each match checks project.read and queue.read/run.read; hidden matches are omitted, not errors.
+  task_refs: { action: null },
   task_unlink: { action: 'queue.edit', target: link },
   queue_start: onProject('queue.control'),
   queue_pause: onProject('queue.control'),

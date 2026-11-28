@@ -4,6 +4,7 @@ import { parseEditorDocument } from '../../../lib/markdown/editorDocument.ts';
 import { EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { createBlockEditor } from './createBlockEditor.ts';
+import { useEditorMentions } from '../mentions/useEditorMentions.ts';
 
 function updateExternal(view: EditorView | null, last: RefObject<string>, raw: string) {
   if (!view || raw === last.current) return;
@@ -11,6 +12,18 @@ function updateExternal(view: EditorView | null, last: RefObject<string>, raw: s
   view.updateState(
     EditorState.create({ doc: parseEditorDocument(raw), plugins: view.state.plugins }),
   );
+}
+
+interface EditableBlockProps {
+  raw: string;
+  label: string;
+  placeholder?: string;
+  id?: string;
+  disabled?: boolean;
+  onChange: (markdown: string) => void;
+  onActive: (view: EditorView) => void;
+  onDestroy: (view: EditorView) => void;
+  onLink?: (view: EditorView) => void;
 }
 
 /** One document view owns selection and history; unchanged source ranges stay literal. */
@@ -24,17 +37,7 @@ export function EditableBlock({
   onActive,
   onDestroy,
   onLink,
-}: {
-  raw: string;
-  label: string;
-  placeholder?: string;
-  id?: string;
-  disabled?: boolean;
-  onChange: (markdown: string) => void;
-  onActive: (view: EditorView) => void;
-  onDestroy: (view: EditorView) => void;
-  onLink?: (view: EditorView) => void;
-}) {
+}: EditableBlockProps) {
   const { t } = useTranslation();
   const emptyTaskLabel = t('queue.form.emptyTask');
   const diagramLabels = useRef({ loading: '', error: '', diagram: '' });
@@ -87,10 +90,12 @@ export function EditableBlock({
   useLayoutEffect(() => {
     updateExternal(view.current, last, raw);
   }, [raw]);
+  useEditorMentions(view);
   return (
     <div
       ref={host}
-      className="min-w-0 [&_.ProseMirror]:min-h-6 [&_.ProseMirror]:outline-none [&_strong]:font-bold [&_em]:italic [&_h2]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_blockquote]:border-l-2 [&_blockquote]:pl-3"
+      data-editor-host=""
+      className="min-w-0 [&_.ProseMirror]:min-h-6 [&_.ProseMirror]:outline-none [&_strong]:font-bold [&_em]:italic [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_h4]:text-base [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-bold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_hr]:my-4 [&_hr]:border-t [&_hr]:border-border [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_blockquote]:border-l-2 [&_blockquote]:pl-3"
     />
   );
 }

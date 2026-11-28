@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { QueueMentionTargetContext } from '../../../shared/ui/forms/mentions/TaskMentions.tsx';
+import { Markdown } from '../../../shared/ui/layout/Markdown.tsx';
 
 import { formatRoute } from '../../../shared/lib/nav/route.ts';
 import type { QueueItemView } from '../../../shared/api/types.ts';
@@ -75,8 +77,24 @@ export function RowDetails({
   const { started } = actions;
   const { openProject } = useQueueLinks();
   const queue = scope.queueOf(item);
+  const target = useContext(QueueMentionTargetContext);
+  const opened = target?.id === item.id && target.repository === queue.repository;
   return (
     <>
+      {opened && !editing ? (
+        <div className="mt-2 rounded-md border p-3">
+          {item.groups?.length ? (
+            item.groups.map((group, index) => (
+              <section key={index}>
+                {group.title ? <h4 className="font-semibold">{group.title}</h4> : null}
+                <Markdown text={group.task} mentions />
+              </section>
+            ))
+          ) : (
+            <Markdown text={item.task ?? ''} mentions />
+          )}
+        </div>
+      ) : null}
       {item.links.length > 0 || item.linkedBy.length > 0 ? (
         <div
           className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-[3.25rem] text-xs"

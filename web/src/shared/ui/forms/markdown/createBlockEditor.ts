@@ -10,6 +10,7 @@ import { sourceForTransaction } from '../../../lib/markdown/sourceHistory.ts';
 import { editorKeyDown, listKeys } from './editorKeys.ts';
 import { pasteHandlers } from './pasteHandlers.ts';
 import { taskClick, taskNodeView } from './taskNodeView.ts';
+import { editorMentionsPlugin } from '../mentions/editorPlugin.ts';
 
 export function createBlockEditor(
   host: HTMLElement,
@@ -50,7 +51,7 @@ export function createBlockEditor(
     state: EditorState.create({
       doc,
       selection: firstText === undefined ? undefined : TextSelection.create(doc, firstText),
-      plugins: [history(), keymap(listKeys), keymap(baseKeymap)],
+      plugins: [history(), keymap(listKeys), keymap(baseKeymap), editorMentionsPlugin()],
     }),
     editable: () => !disabled,
     nodeViews: {
@@ -73,12 +74,13 @@ export function createBlockEditor(
     },
     handleKeyDown: (view, event) => editorKeyDown(view, event, disabled, link.current),
     dispatchTransaction(transaction) {
-      const nextSource = transaction.docChanged
+      const sourceChanged = transaction.docChanged && !transaction.getMeta('caretHost');
+      const nextSource = sourceChanged
         ? sourceForTransaction(last.current, editor.state.doc, transaction)
         : last.current;
       const state = editor.state.apply(transaction);
       editor.updateState(state);
-      if (transaction.docChanged) {
+      if (sourceChanged) {
         last.current = nextSource;
         change.current(last.current);
       }

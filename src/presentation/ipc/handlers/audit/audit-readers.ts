@@ -15,6 +15,7 @@ export const readingMethods: readonly Method[] = [
   'attachment',
   'queues',
   'queue',
+  'task_refs',
   'repositories',
   'repository_match',
   'repository_branches',

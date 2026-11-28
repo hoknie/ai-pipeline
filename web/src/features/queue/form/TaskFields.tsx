@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from '../../../shared/ui/forms/toggle-gr
 import type { Api } from '../../../shared/api/api.ts';
 import { TITLE_LIMIT, type QueueDraft } from '../draft.ts';
 import { AttachmentFields } from './AttachmentFields.tsx';
+import { TaskDescriptionScope } from '../../../shared/ui/forms/mentions/TaskMentions.tsx';
 
 export type FormState = {
   idPrefix: string;
@@ -107,45 +108,47 @@ export function TaskFields(props: {
   const { state } = props;
   const { idPrefix, effective, change, locked } = state;
   return (
-    <div className={cn('flex min-w-0 flex-col gap-3', props.fill && 'flex-1')}>
-      <fieldset disabled={locked} className="flex min-w-0 flex-col gap-3 border-0 p-0">
-        {props.repositoryField ? (
+    <TaskDescriptionScope>
+      <div className={cn('flex min-w-0 flex-col gap-3', props.fill && 'flex-1')}>
+        <fieldset disabled={locked} className="flex min-w-0 flex-col gap-3 border-0 p-0">
+          {props.repositoryField ? (
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <Label htmlFor={`${idPrefix}-repository`}>{t('queue.form.repository')}</Label>
+              {props.repositoryField}
+            </div>
+          ) : null}
           <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor={`${idPrefix}-repository`}>{t('queue.form.repository')}</Label>
-            {props.repositoryField}
+            <Label htmlFor={`${idPrefix}-title`}>{t('queue.form.name')}</Label>
+            <Input
+              id={`${idPrefix}-title`}
+              value={effective.title}
+              maxLength={TITLE_LIMIT}
+              placeholder={t('queue.form.namePlaceholder')}
+              onChange={(event) => change({ title: event.target.value })}
+            />
           </div>
-        ) : null}
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <Label htmlFor={`${idPrefix}-title`}>{t('queue.form.name')}</Label>
-          <Input
-            id={`${idPrefix}-title`}
-            value={effective.title}
-            maxLength={TITLE_LIMIT}
-            placeholder={t('queue.form.namePlaceholder')}
-            onChange={(event) => change({ title: event.target.value })}
-          />
-        </div>
-      </fieldset>
-      {state.several ? null : <KindSwitch state={state} />}
-      {effective.mode === 'task' ? (
-        <>
-          <MarkdownField
-            id={`${idPrefix}-task`}
-            aria-label={t('queue.form.taskText')}
-            rows={9}
-            grow={props.fill}
-            value={effective.task}
-            placeholder={t('queue.form.taskPlaceholder')}
-            disabled={locked}
-            onChange={(task) => change({ task })}
-          />
-          <p className="text-xs text-muted-foreground">{t('queue.form.alternativeHint')}</p>
-        </>
-      ) : (
-        <GroupsEditor {...state} />
-      )}
-      {props.api && !state.several ? <AttachmentFields state={state} api={props.api} /> : null}
-      {props.extras}
-    </div>
+        </fieldset>
+        {state.several ? null : <KindSwitch state={state} />}
+        {effective.mode === 'task' ? (
+          <>
+            <MarkdownField
+              id={`${idPrefix}-task`}
+              aria-label={t('queue.form.taskText')}
+              rows={9}
+              grow={props.fill}
+              value={effective.task}
+              placeholder={t('queue.form.taskPlaceholder')}
+              disabled={locked}
+              onChange={(task) => change({ task })}
+            />
+            <p className="text-xs text-muted-foreground">{t('queue.form.alternativeHint')}</p>
+          </>
+        ) : (
+          <GroupsEditor {...state} />
+        )}
+        {props.api && !state.several ? <AttachmentFields state={state} api={props.api} /> : null}
+        {props.extras}
+      </div>
+    </TaskDescriptionScope>
   );
 }

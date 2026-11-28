@@ -52,14 +52,34 @@ function preserveResized(
     if (!replacement) return markdown;
     if (prefix < blocks.length) {
       const at = blocks[prefix]!.from;
-      return markdown.slice(0, at) + replacement + '\n\n' + markdown.slice(at);
+      const before = markdown.slice(0, at);
+      // ATX headings may follow a paragraph after just one newline. A newly
+      // inserted --- needs a blank line, or it turns that paragraph into Setext.
+      const separator =
+        !before || /\r?\n[ \t]*\r?\n[ \t]*$/.test(before)
+          ? ''
+          : /\r?\n[ \t]*$/.test(before)
+            ? '\n'
+            : '\n\n';
+      return before + separator + replacement + '\n\n' + markdown.slice(at);
     }
     const at = blocks.length ? blocks[blocks.length - 1]!.to : 0;
     return markdown.slice(0, at) + (at ? '\n\n' : '') + replacement + markdown.slice(at);
   }
   const from = blocks[prefix]!.from;
   const to = blocks[oldEnd - 1]!.to;
-  return markdown.slice(0, from) + replacement + markdown.slice(to);
+  const before = markdown.slice(0, from);
+  // Replacing several blocks with a rule has the same Setext ambiguity as
+  // replacing one block: an unchanged paragraph may end with a single newline.
+  const separator =
+    inserted[0]?.type === editorSchema.nodes.horizontal_rule &&
+    before &&
+    !/\r?\n[ \t]*\r?\n[ \t]*$/.test(before)
+      ? before.endsWith('\r\n')
+        ? '\r\n'
+        : '\n'
+      : '';
+  return before + separator + replacement + markdown.slice(to);
 }
 
 /** Keep exact source and separators for unchanged top-level nodes where mapping is unambiguous. */
@@ -69,6 +89,22 @@ export function preserveEditorBlocks(
   next: ProseMirrorNode,
 ): string {
   const parsed = parseEditorSource(markdown);
+  // Focusing before a leading atom adds an empty text caret host only to the
+  // view model. It has no Markdown block until the user actually types into it.
+  const first = previous.firstChild;
+  if (
+    parsed.ok &&
+    parsed.source.blocks.length + 1 === previous.childCount &&
+    first !== null &&
+    first.type === editorSchema.nodes.paragraph &&
+    first.content.size === 0
+  ) {
+    return preserveEditorBlocks(
+      markdown,
+      previous.copy(previous.content.cut(first.nodeSize)),
+      next.firstChild?.eq(first) ? next.copy(next.content.cut(first.nodeSize)) : next,
+    );
+  }
   if (!parsed.ok || parsed.source.blocks.length !== previous.childCount)
     return editorMarkdownSerializer.serialize(next);
   const replacements = new Map<number, string>();
@@ -81,10 +117,22 @@ export function preserveEditorBlocks(
     if (previous.childCount !== next.childCount) continue;
     const current = next.child(index);
     if (!current.eq(previous.child(index))) {
+      // A fenced block can directly follow a paragraph. Replacing it with ---
+      // requires a blank line, otherwise the paragraph becomes a Setext H2.
+      const before = markdown.slice(0, original.from);
+      const separator =
+        current.type === editorSchema.nodes.horizontal_rule &&
+        before &&
+        !/\r?\n[ \t]*\r?\n[ \t]*$/.test(before)
+          ? before.endsWith('\r\n')
+            ? '\r\n'
+            : '\n'
+          : '';
       replacements.set(
         index,
-        preserveTextRange(original, previous.child(index), current) ??
-          editorMarkdownSerializer.serialize(editorSchema.node('doc', null, [current])),
+        separator +
+          (preserveTextRange(original, previous.child(index), current) ??
+            editorMarkdownSerializer.serialize(editorSchema.node('doc', null, [current]))),
       );
     }
   }

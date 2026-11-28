@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import type { EditorView } from 'prosemirror-view';
+import { focusStart } from './commands.ts';
 import { cn } from '../../../lib/browser/cn.ts';
 import { EditableBlock } from './EditableBlock.tsx';
 
@@ -51,6 +52,17 @@ export function VisualEditor({
   return (
     <div
       ref={visual}
+      onMouseDown={(event) => {
+        if (disabled || event.button !== 0) return;
+        const target = event.target as HTMLElement;
+        // Only the empty surface and its host padding belong to this shortcut.
+        if (target !== event.currentTarget && !target.hasAttribute('data-editor-host')) return;
+        const editor = active.current;
+        if (!editor || editor.isDestroyed) return;
+        event.preventDefault();
+        focusStart(editor.state, editor.dispatch);
+        editor.focus();
+      }}
       className={cn(
         'relative rounded-md border border-input bg-card px-2.5 py-1.5 text-sm',
         grow && 'flex-1',

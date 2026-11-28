@@ -36,7 +36,8 @@ export function useRouteEffects(
     route.project !== undefined && route.project !== null
       ? (registry.find((entry) => entry.slug === route.project)?.path ?? null)
       : null;
-  const target = found ?? projectPath;
+  const target =
+    found ?? projectPath ?? (route.view === 'queue' ? (route.repository ?? null) : null);
   const routedRepository = target !== null && !disabled(target) ? target : null;
   useEffect(() => {
     if (!allProjects && routedRepository !== null && routedRepository !== selected)

@@ -1,5 +1,4 @@
 import type { RunStates } from '../../runs/services/index.ts';
-import { runTitle } from '../../runs/types/index.ts';
 import type { TaskLinksRepository } from '../repositories/index.ts';
 import {
   dependencyState,
@@ -86,13 +85,13 @@ export class LinkIndex {
         repository: found.queue.repository,
       };
     }
-    const run = this.dependencies.states.lookup(id);
+    const run = this.dependencies.states.metadata(id);
     if (run) {
       return {
         ref: 'run',
-        number: run.run.number,
-        title: runTitle(run),
-        repository: run.run.repository,
+        number: run.number,
+        title: run.title,
+        repository: run.repository,
       };
     }
     return { ref: null, number: null, title: id, repository: null };

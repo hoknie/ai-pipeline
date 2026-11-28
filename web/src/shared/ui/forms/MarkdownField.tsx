@@ -1,12 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { EditorView } from 'prosemirror-view';
 import { cn } from '../../lib/browser/cn.ts';
 import type { MarkupAction } from '../../lib/markdown/markdownMarkup.ts';
 import { MarkupToolbar } from './MarkupToolbar.tsx';
-import { commands } from './markdown/commands.ts';
+import { commands, headingCommand } from './markdown/commands.ts';
 import { MarkdownSource } from './markdown/MarkdownSource.tsx';
 import { VisualEditor } from './markdown/VisualEditor.tsx';
 import { LinkEditor } from './markdown/LinkEditor.tsx';
+import { closeHistory } from 'prosemirror-history';
 
 interface MarkdownFieldProps {
   id?: string;
@@ -17,6 +18,21 @@ interface MarkdownFieldProps {
   placeholder?: string;
   disabled?: boolean;
   grow?: boolean;
+}
+
+function useToggleFocus(
+  source: boolean,
+  area: RefObject<HTMLTextAreaElement | null>,
+  visual: RefObject<HTMLDivElement | null>,
+) {
+  const pending = useRef(false);
+  useLayoutEffect(() => {
+    if (!pending.current) return;
+    pending.current = false;
+    if (source) area.current?.focus();
+    else visual.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
+  }, [source]);
+  return pending;
 }
 
 export function MarkdownField({
@@ -34,24 +50,19 @@ export function MarkdownField({
   const area = useRef<HTMLTextAreaElement>(null);
   const visual = useRef<HTMLDivElement>(null);
   const active = useRef<EditorView | null>(null);
-  const focusAfterToggle = useRef(false);
+  const focusAfterToggle = useToggleFocus(source, area, visual);
   useLayoutEffect(() => {
     setLinkView(null);
   }, [disabled, value]);
-  useLayoutEffect(() => {
-    if (!focusAfterToggle.current) return;
-    focusAfterToggle.current = false;
-    if (source) area.current?.focus();
-    else visual.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
-  }, [source]);
-  function mark(action: MarkupAction) {
+  function mark(action: MarkupAction, level = 2) {
     const editor = active.current;
     if (!editor || editor.isDestroyed || disabled || source) return;
     if (action === 'link') {
       setLinkView(editor);
       return;
     }
-    commands[action]?.(editor.state, editor.dispatch, editor);
+    const command = action === 'heading' ? headingCommand(level) : commands[action];
+    command?.(editor.state, (transaction) => editor.dispatch(closeHistory(transaction)), editor);
     editor.focus();
   }
   const height = `${Math.max(rows, 2) * 1.25 + 0.75}rem`;

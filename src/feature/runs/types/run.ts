@@ -353,7 +353,11 @@ export function deliveryCounts(state: RunState): {
 }
 
 /** Title of a run: the one it was named with, or the first line of its task. */
-export function runTitle(state: RunState): string {
+export function runTitle(state: {
+  run: { title: string | null };
+  split: { task: string } | null;
+  groups: { task: string; title: string }[];
+}): string {
   if (state.run.title) return state.run.title;
   const source =
     state.split?.task ?? (state.groups.length === 1 ? state.groups[0]?.task : undefined);

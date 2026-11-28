@@ -17,6 +17,9 @@ import { z } from 'zod';
 
 export const queueRepository = z.string().min(1);
 
+/** A read-only batch; malformed or unknown keys simply have no matching target. */
+export const taskRefsParams = z.object({ keys: z.array(z.string().min(1).max(128)).max(100) });
+
 const queueItem = z.string().min(1);
 
 const queueTask = z.string().trim().min(1);
@@ -249,5 +252,6 @@ export const queueRequests = [
   z.object({ method: z.literal('worker_queue_edit'), params: workerQueueEditParams }),
   z.object({ method: z.literal('worker_queue_remove'), params: workerQueueRemoveParams }),
   z.object({ method: z.literal('task_link'), params: taskLinkParams }),
+  z.object({ method: z.literal('task_refs'), params: taskRefsParams }),
   z.object({ method: z.literal('task_unlink'), params: taskLinkParams }),
 ] as const;

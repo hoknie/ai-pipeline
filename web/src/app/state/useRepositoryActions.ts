@@ -28,7 +28,8 @@ export function useRepositoryActions(panel: PanelData) {
     dirty.current = false;
     lastRun.current = null;
   };
-  const { selectAllProjects, selectRepository, switchProject } = useProjectSwitch(panel, reset);
+  const { selectAllProjects, selectRepository, selectNavigationRepository, switchProject } =
+    useProjectSwitch(panel, reset);
 
   const addRepository = async (path: string) => {
     const list = await api.addRepository(path);
@@ -72,8 +73,13 @@ export function useRepositoryActions(panel: PanelData) {
   };
 
   /** Makes a project the panel's repository, then opens its settings, its queue or a route. */
-  const openProject = async (path: string, target: 'settings' | 'queue' | Route) => {
-    if (!(await selectRepository(path))) return;
+  const openProject = async (
+    path: string,
+    target: 'settings' | 'queue' | Route,
+    isCurrent: () => boolean = () => true,
+  ) => {
+    if (!isCurrent() || !(await selectNavigationRepository(path, isCurrent))) return false;
+    if (!isCurrent()) return false;
     if (typeof target !== 'string') setRoute(target);
     else
       setRoute(
@@ -81,6 +87,7 @@ export function useRepositoryActions(panel: PanelData) {
           ? { view: 'queue', run: null, group: null, step: null, tab: null }
           : { view: 'settings', run: 'general', group: 'project', step: null, tab: null },
       );
+    return true;
   };
   return {
     selectAllProjects,

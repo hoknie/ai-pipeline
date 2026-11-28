@@ -46,6 +46,10 @@ export const editorSchema = new Schema({
         toDOM: (node) => ['td', { style: node.attrs.align }, 0],
       },
     })
+    .update('heading', {
+      ...commonMarkSchema.spec.nodes.get('heading')!,
+      content: '(text | image | raw_inline)*',
+    })
     .update('list_item', {
       ...commonMarkSchema.spec.nodes.get('list_item')!,
       attrs: { checked: { default: null } },

@@ -1276,6 +1276,8 @@ export const ru: Dictionary = {
       markupNeedsMd: '{{label}} (включите MD)',
       markup: {
         heading: 'Заголовок',
+        headingLevel: 'Заголовок {{level}}',
+        horizontalRule: 'Горизонтальная линия',
         bold: 'Жирный',
         italic: 'Курсив',
         strike: 'Зачёркнутый',

@@ -7,6 +7,7 @@ export type MarkupAction =
   | 'code'
   | 'link'
   | 'heading'
+  | 'horizontalRule'
   | 'bulletList'
   | 'numberedList'
   | 'taskList'
@@ -44,6 +45,14 @@ export function applyMarkup(
       return link(value, start, end);
     case 'codeBlock':
       return fenceLines(value, start, end);
+    case 'horizontalRule':
+      return {
+        from: start,
+        to: end,
+        text: '\n\n---\n\n',
+        selectionStart: start + 7,
+        selectionEnd: start + 7,
+      };
     default:
       return prefixLines(value, start, end, action);
   }

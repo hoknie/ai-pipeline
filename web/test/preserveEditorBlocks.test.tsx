@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { editorMarkdownParser } from '../src/shared/lib/markdown/editorSchema.ts';
 import { preserveEditorBlocks } from '../src/shared/lib/markdown/preserveEditorBlocks.ts';
+import { parseEditorDocument } from '../src/shared/lib/markdown/editorDocument.ts';
 
 it('retains untouched spelling and separators when one block changes', () => {
   const original = '_first_\r\n\r\n\r\n- item\r\n\r\n| A | B |\r\n| :- | -: |\r\n| x | y |\r\n';
@@ -18,6 +19,19 @@ it('inserts a new block without normalizing an existing block', () => {
   const after = editorMarkdownParser.parse('one\n\ntwo')!;
   expect(preserveEditorBlocks('one', before, after)).toBe('one\n\ntwo');
 });
+
+it.each(['\n', '\r\n', '\n\n', '\r\n\r\n\r\n'])(
+  'keeps safe Markdown separators when inserting a rule before a heading: %j',
+  (separator) => {
+    const original = `_Before_${separator}# After`;
+    const before = parseEditorDocument(original);
+    const after = parseEditorDocument('_Before_\n\n---\n\n# After');
+    const saved = preserveEditorBlocks(original, before, after);
+    expect(parseEditorDocument(saved).eq(after)).toBe(true);
+    expect(saved).toContain('_Before_');
+    if (separator.length > 2) expect(saved).toContain(`_Before_${separator}`);
+  },
+);
 
 it.each(['```ts\nconst x = 1\n```', '> ```ts\n> const x = 1\n> ```'])(
   'retains surrounding bytes after editing alongside a toolbar-created code block: %s',

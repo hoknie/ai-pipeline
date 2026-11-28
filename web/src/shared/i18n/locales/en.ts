@@ -1254,6 +1254,8 @@ export const en = {
       markupNeedsMd: '{{label}} (switch to MD)',
       markup: {
         heading: 'Heading',
+        headingLevel: 'Heading {{level}}',
+        horizontalRule: 'Horizontal rule',
         bold: 'Bold',
         italic: 'Italic',
         strike: 'Strikethrough',

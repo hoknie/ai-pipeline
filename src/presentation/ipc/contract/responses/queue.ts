@@ -19,6 +19,19 @@ import type { AttachmentView } from './attachments.ts';
 import type { AuthorView, DeliveryStage, RowStatus, SystemStepKind } from './runs.ts';
 import type { TagView } from './tags.ts';
 
+/** An accessible task named by its current upper-case project slug and task number. */
+export interface TaskRefView {
+  key: string;
+  repository: string;
+  id: string;
+  ref: 'item' | 'run';
+  title: string;
+}
+
+export interface TaskRefsView {
+  refs: TaskRefView[];
+}
+
 export interface QueueItemView {
   id: string;
   /** Integer number of the task within the repository. */
