@@ -36,7 +36,7 @@ export function report(state: RunState, value: Report): void {
 export function complete(state: RunState, value: Report): void {
   const seq = runningAttempt(state).seq;
   report(state, value);
-  transition(
+  const effects = transition(
     state,
     {
       kind: 'attempt_exited',
@@ -46,6 +46,10 @@ export function complete(state: RunState, value: Report): void {
     },
     2000,
   );
+  for (const effect of effects) {
+    if (effect.kind === 'commit' && effect.seq !== undefined)
+      transition(state, { kind: 'commit_succeeded', group: 'group-1', seq: effect.seq }, 2001);
+  }
 }
 
 export function code(state: RunState): void {

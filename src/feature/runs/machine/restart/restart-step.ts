@@ -9,6 +9,7 @@ export function restartStep(m: Ctx, group: Group, running: Attempt, reason: Fail
   running.status = 'cancelled';
   running.reason = reason;
   running.finishedAt = m.now;
+  if (running.input.review) running.awaitingExit = true;
   m.effects.push({
     kind: 'stop_attempt',
     run: m.state.run.id,
@@ -22,12 +23,15 @@ export function restartStep(m: Ctx, group: Group, running: Attempt, reason: Fail
     humanAnswer: running.input.humanAnswer,
     resume: false,
     ...(running.input.reviewed ? { reviewed: true } : {}),
+    ...(running.input.review?.role === 'recovery'
+      ? { recoveryFor: running.input.review.reviewerStep }
+      : {}),
   };
 }
 
 /** A waiting group starts its step in a new session: no session and no runtime of the old one is kept. */
 export function dropResume(group: Group): void {
   if (group.pending === null) return;
-  const { keepRuntime: _keep, ...pending } = group.pending;
+  const { keepRuntime: _keep, managedResume: _managed, ...pending } = group.pending;
   group.pending = { ...pending, resume: false };
 }

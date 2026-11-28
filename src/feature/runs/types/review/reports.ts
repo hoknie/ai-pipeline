@@ -11,6 +11,8 @@ export function validateCycleReport(group: Group, attempt: Attempt, report: Repo
     return report.review || report.implementation || report.strategy
       ? 'needs_human uses feedback/questions; it cannot replace a completed structured handoff'
       : null;
+  const revisionProblem = validateRevision(group, attempt);
+  if (revisionProblem) return revisionProblem;
   if (assignment.role === 'review') {
     if (!report.review || report.implementation || report.strategy)
       return 'managed reviewer must supply review';
@@ -45,6 +47,50 @@ export function validateCycleReport(group: Group, attempt: Attempt, report: Repo
   }
   if (implementation.checks.some((check) => check.result === 'failed'))
     return 'fix failed checks before reporting done';
+  return null;
+}
+
+/** A session or a strategy is not a new implementation. Old snapshots fail closed. */
+function validateRevision(group: Group, attempt: Attempt): string | null {
+  const assignment = attempt.input.review!;
+  const revision = assignment.revision;
+  if (
+    !revision ||
+    revision.group !== group.slug ||
+    revision.reviewerStep !== assignment.reviewerStep
+  )
+    return 'missing or foreign daemon review revision; return to implementation';
+  if (revision.round !== (group.rejections[assignment.reviewerStep] ?? 0) + 1)
+    return 'stale review round';
+  if (assignment.role === 'recovery') return null;
+  if (assignment.role === 'implementation')
+    return revision.implementationSeq === attempt.seq &&
+      revision.implementationStep === attempt.stepId
+      ? null
+      : 'implementation does not match its daemon revision';
+  const implementation = group.attempts.find((item) => item.seq === revision.implementationSeq);
+  const previous = reviewHistory(group, assignment.reviewerStep, attempt.seq).at(-1);
+  const source = implementation?.input.review?.revision;
+  if (
+    attempt.stepId !== revision.reviewerStep ||
+    !implementation ||
+    implementation.seq >= attempt.seq ||
+    implementation.seq <= (previous?.seq ?? 0) ||
+    implementation.stepId !== revision.implementationStep ||
+    implementation.input.review?.role !== 'implementation' ||
+    implementation.status !== 'finished' ||
+    implementation.report?.verdict !== 'done' ||
+    implementation.report.handoff !== 'accepted' ||
+    !source ||
+    source.run !== revision.run ||
+    source.group !== revision.group ||
+    source.reviewerStep !== revision.reviewerStep ||
+    source.round !== revision.round ||
+    source.implementationSeq !== implementation.seq ||
+    JSON.stringify(assignment.implementation) !==
+      JSON.stringify(implementation.report.implementation)
+  )
+    return 'review requires a fresh completed implementation of its daemon revision';
   return null;
 }
 

@@ -12,7 +12,13 @@ import {
   type Runtime,
   type RuntimeExtra,
 } from '../../types/index.ts';
-import { attemptServers, conversationOf, serverNote } from '../policy/index.ts';
+import {
+  attemptServers,
+  conversationOf,
+  hasSessionHistory,
+  sessionHistoryFingerprint,
+  serverNote,
+} from '../policy/index.ts';
 import { codexConfig, codexRules } from './config.ts';
 import { createCodexParser } from './parser.ts';
 import { codexTranscript } from './transcript.ts';
@@ -86,6 +92,9 @@ export function createCodexRuntime(
   return {
     name: 'codex',
     executable,
+    canResume: (directory, id) => hasSessionHistory(join(directory, 'codex-home', 'sessions'), id),
+    historyFingerprint: (directory, id) =>
+      sessionHistoryFingerprint(join(directory, 'codex-home', 'sessions'), id),
     builtinTools: [],
     // no documented command lists the models of a custom provider: the model is typed by hand
     listModels: () => Promise.resolve({ models: [], error: null }),

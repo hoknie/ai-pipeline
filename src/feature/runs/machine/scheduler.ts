@@ -11,6 +11,8 @@ import {
   deliveryCheckActive,
   specialistOfStep,
   stepsOf,
+  allGroups,
+  reviewAssignment,
 } from '../types/index.ts';
 import { keepsConversation } from '../../swarm-config/types/index.ts';
 import { OFF_NETWORK, type NetworkSnapshot } from '../../network/types/index.ts';
@@ -23,6 +25,9 @@ export function dispatch(
   network: NetworkSnapshot = OFF_NETWORK,
   limit: DispatchLimit = REPOSITORY_LIMIT,
 ): Effect[] {
+  for (const state of states) {
+    for (const group of allGroups(state)) repairReviewTarget(state, group);
+  }
   const plan = planDispatch(states, now, network, limit);
   const started = plan.start.map(({ state, group, selected }) => {
     const attempt = isCommandAction(state, group)
@@ -42,6 +47,18 @@ export function dispatch(
     reason,
   }));
   return [...started, ...failed];
+}
+
+/** Old snapshots and manual retries must not review an already consumed or unproven revision. */
+function repairReviewTarget(state: RunState, group: Group): void {
+  const pending = group.pending;
+  if (group.status !== 'queued' || !pending) return;
+  const assignment = reviewAssignment(state.run, group, pending);
+  if (assignment?.role !== 'review' || assignment.revision?.implementationSeq !== undefined) return;
+  const stepIndex = stepsOf(state.run, group).findIndex(
+    (step) => step.id === assignment.revision?.implementationStep,
+  );
+  if (stepIndex >= 0) group.pending = { ...pending, stepIndex, managedResume: true };
 }
 
 /** The attempt of a command action: no specialist, no session; the daemon runs `run`. */
@@ -110,10 +127,17 @@ function startAttempt(
   const seq = (group.attempts.at(-1)?.seq ?? 0) + 1;
   const { generation, resumeSession } = conversationOf(
     previousOfStep,
-    pending.resume,
-    selected.runtime,
+    pending.resume || pending.managedResume === true,
+    selected,
     seq,
-    selected.provider,
+    specialist.slug,
+    reviewAssignment(state.run, group, pending) !== undefined,
+  );
+  const input = buildInput(
+    state.run,
+    group,
+    pending,
+    resumeSession ? previousOfStep.at(-1) : undefined,
   );
   const attempt: Attempt = {
     seq,
@@ -133,7 +157,8 @@ function startAttempt(
       : {}),
     ...(selected.provider !== undefined ? { provider: selected.provider } : {}),
     status: 'running',
-    input: buildInput(state.run, group, pending),
+    input,
+    ...(input.review ? { awaitingExit: true } : {}),
     resumeSession,
     sessionId: null,
     report: null,
@@ -179,33 +204,32 @@ export function startNextMerge(m: Ctx): void {
 function conversationOf(
   previousOfStep: Attempt[],
   resume: boolean,
-  runtime: string,
+  selected: SelectedRuntime,
   seq: number,
-  provider?: string,
+  specialist: string,
+  managed: boolean,
 ): { generation: number | null; resumeSession: string | null } {
-  const sameProvider = (attempt: Attempt): boolean =>
-    provider === undefined || attempt.provider === provider;
+  const { runtime } = selected;
   const sessionOf = (attempt: Attempt): string | null => attempt.sessionId ?? attempt.resumeSession;
-  if (keepsConversation(runtime)) {
-    const last = previousOfStep.at(-1);
-    if (
-      resume &&
-      last &&
-      last.runtime === runtime &&
-      last.generation !== null &&
-      sameProvider(last)
-    ) {
+  const last = previousOfStep.at(-1);
+  const compatible =
+    last &&
+    last.specialist === specialist &&
+    last.runtime === runtime &&
+    last.model === selected.model &&
+    last.provider === selected.provider &&
+    last.variant === selected.variant &&
+    last.reasoningEffort === selected.reasoningEffort &&
+    sessionOf(last) !== null;
+  if (keepsConversation(runtime) || (managed && (runtime === 'claude' || runtime === 'opencode'))) {
+    if (resume && compatible && last.generation != null) {
       return { generation: last.generation, resumeSession: sessionOf(last) };
     }
     return { generation: seq, resumeSession: null };
   }
-  if (!resume) return { generation: null, resumeSession: null };
-  const usable = previousOfStep.filter(
-    (attempt) => !keepsConversation(attempt.runtime) && sameProvider(attempt),
-  );
-  const resumeSession =
-    usable.findLast((attempt) => sessionOf(attempt) !== null)?.sessionId ??
-    usable.findLast((attempt) => attempt.resumeSession !== null)?.resumeSession ??
-    null;
-  return { generation: null, resumeSession };
+  // No verified private state for these adapters: managed rounds must get a full fresh input.
+  return {
+    generation: null,
+    resumeSession: resume && compatible && !managed ? sessionOf(last) : null,
+  };
 }

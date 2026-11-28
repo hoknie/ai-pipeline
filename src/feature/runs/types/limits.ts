@@ -119,6 +119,7 @@ export interface SelectAttemptOptions {
   stepIndex: number;
   round: number;
   resume: boolean;
+  managedResume?: boolean;
   /** The attempt before it failed because of the network: keep its runtime even without a session. */
   keepRuntime?: boolean;
   /** The provider of the run: candidates of every chain mode are then its enabled items only. */
@@ -139,11 +140,15 @@ export function selectAttemptRuntime(options: SelectAttemptOptions): SelectedRun
         : {}),
     };
   }
-  // A resumed attempt keeps its runtime and model even when the chain is off or has no items, but
-  // only while it belongs to the provider of the run.
+  const chain = chains.find((c) => c.slug === specialist.runtimeChain);
+  // A different specialist owns a different chain, even when its model happens to match.
   if (resume || keepRuntime) {
     const prev = [...attempts].reverse().find((a) => a.stepIndex === stepIndex);
-    if (prev && (options.provider == null || prev.provider === options.provider)) {
+    if (
+      prev?.specialist === specialist.slug &&
+      (!(options.managedResume || prev.input.review) || compatibleChainItem(chain, prev)) &&
+      (options.provider == null || prev.provider === options.provider)
+    ) {
       return {
         runtime: prev.runtime,
         model: prev.model,
@@ -156,7 +161,6 @@ export function selectAttemptRuntime(options: SelectAttemptOptions): SelectedRun
       };
     }
   }
-  const chain = chains.find((c) => c.slug === specialist.runtimeChain);
   if (!chain || !chain.enabled) {
     return { runtime: defaults.runtime, model: null };
   }
@@ -175,9 +179,25 @@ export function selectAttemptRuntime(options: SelectAttemptOptions): SelectedRun
     chain.mode,
     candidates,
     limitHolds,
-    attempts,
+    chain.mode === 'on_error' || chain.mode === 'by_provider'
+      ? attempts.slice(attempts.findLastIndex((a) => a.specialist !== specialist.slug) + 1)
+      : attempts.filter((attempt) => attempt.specialist === specialist.slug),
     specialist.slug,
     stepIndex,
     seed,
+  );
+}
+
+/** Managed human-answer and network resumes obey the same current chain as managed handoffs. */
+function compatibleChainItem(chain: RuntimeChain | undefined, previous: Attempt): boolean {
+  const item = previous.chainIndex == null ? undefined : chain?.runtimes[previous.chainIndex];
+  return Boolean(
+    chain?.enabled &&
+    item?.enabled &&
+    item.runtime === previous.runtime &&
+    (item.model ?? null) === previous.model &&
+    item.provider === previous.provider &&
+    item.variant === previous.variant &&
+    item.reasoningEffort === previous.reasoningEffort,
   );
 }

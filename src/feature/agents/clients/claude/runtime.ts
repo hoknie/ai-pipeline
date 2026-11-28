@@ -1,5 +1,7 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { CLAUDE_RESERVED_KEYS } from '../../types/overlay.ts';
+import { hasSessionHistory, sessionHistoryFingerprint } from '../policy/index.ts';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 
 import {
   PROTECTED_GIT_COMMANDS,
@@ -120,13 +122,70 @@ function launch(executable: string, extra: RuntimeExtra, context: LaunchContext)
       ...(hasSettings ? ['--settings', settingsPath] : []),
     ],
     // The report tool is loaded at once instead of through a tool search.
-    env: { ...extra.env, ENABLE_TOOL_SEARCH: 'false' },
+    env: {
+      ...extra.env,
+      ENABLE_TOOL_SEARCH: 'false',
+      ...(context.conversationDirectory
+        ? { CLAUDE_CONFIG_DIR: join(context.conversationDirectory, 'claude-home') }
+        : {}),
+    },
     files: [
       { path: mcpConfigPath, content: JSON.stringify(mcpConfig, null, 2) },
+      ...privateFiles(context, extra),
       ...(hasSettings ? [{ path: settingsPath, content: JSON.stringify(settings, null, 2) }] : []),
     ],
     sessionId: context.resumeSession ?? context.sessionId,
   };
+}
+
+/** Refresh user-owned login/settings from their source, never from a previous attempt's MCP home. */
+function privateFiles(context: LaunchContext, extra: RuntimeExtra): Launch['files'] {
+  if (!context.conversationDirectory) return [];
+  const home = join(context.conversationDirectory, 'claude-home');
+  const environment = { ...context.environment, ...extra.env };
+  const source =
+    environment.CLAUDE_CONFIG_DIR ?? (environment.HOME ? join(environment.HOME, '.claude') : null);
+  const names = ['.credentials.json', 'settings.json'];
+  return [
+    { path: join(home, '.aip-generation'), content: String(context.generation) },
+    ...privateGlobalConfig(context, home, environment),
+    ...names.flatMap((name) => {
+      if (
+        source &&
+        (name !== 'settings.json' || context.claudeSettings === 'inherit') &&
+        existsSync(join(source, name))
+      )
+        return [{ path: join(home, name), content: readFileSync(join(source, name), 'utf8') }];
+      if (!source || resolve(source) !== resolve(home)) rmSync(join(home, name), { force: true });
+      return [];
+    }),
+  ];
+}
+
+/** Global account/preferences and user MCP are distinct from settings.json and session history. */
+function privateGlobalConfig(
+  context: LaunchContext,
+  home: string,
+  environment: Record<string, string | undefined>,
+): Launch['files'] {
+  const path = environment.CLAUDE_CONFIG_DIR
+    ? join(environment.CLAUDE_CONFIG_DIR, '.claude.json')
+    : environment.HOME
+      ? join(environment.HOME, '.claude.json')
+      : null;
+  let original: Record<string, unknown> = {};
+  if (path && existsSync(path)) original = JSON.parse(readFileSync(path, 'utf8'));
+  // No project's cached session, prior worker server, or trust history crosses into this generation.
+  const { projects: _projects, mcpServers, ...preferences } = original;
+  return [
+    {
+      path: join(home, '.claude.json'),
+      content: JSON.stringify({
+        ...preferences,
+        ...(context.claudeMcp === 'inherit' && mcpServers ? { mcpServers } : {}),
+      }),
+    },
+  ];
 }
 
 export function createClaudeRuntime(
@@ -136,6 +195,9 @@ export function createClaudeRuntime(
   return {
     name: 'claude',
     executable,
+    canResume: (directory, id) => hasSessionHistory(join(directory, 'claude-home', 'projects'), id),
+    historyFingerprint: (directory, id) =>
+      sessionHistoryFingerprint(join(directory, 'claude-home', 'projects'), id),
     buildOneShot: (request) => oneShot(executable, extra, request),
     buildLaunch: (context) => launch(executable, extra, context),
     transcript: claudeTranscript,

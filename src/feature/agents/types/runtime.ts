@@ -82,6 +82,10 @@ export interface RunOutcome {
   error: string | null;
   /** A resumed conversation was replaced or lost; the attempt fails, never counts. */
   conversationError?: string | null;
+  /** Explicit start evidence when a parser hides an untrusted conversation ID. */
+  sessionStarted?: boolean;
+  /** Task activity observed even when the CLI omitted session initialization or usage. */
+  taskStarted?: boolean;
   /** Tool calls the agent CLI refused, each once. */
   denials: Denial[];
   /** The agent CLI stopped because its usage limit ran out; `resetsAt` in ms or null. */
@@ -103,6 +107,10 @@ export interface Runtime {
   readonly name: RuntimeName;
   readonly executable: string;
   buildLaunch(context: LaunchContext): Launch;
+  /** Whether this adapter can restore its private history before any task is sent. */
+  canResume?(directory: string, sessionId: string): boolean;
+  /** Stable digest of the exact private history, captured only after the process exits. */
+  historyFingerprint?(directory: string, sessionId: string): string | null;
   /** A single question to a model without tools or MCP servers; files go to `directory`. */
   buildOneShot(request: OneShotRequest): Launch;
   createParser(): OutputParser;

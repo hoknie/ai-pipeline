@@ -10,11 +10,9 @@ import {
   type RunHold,
   REPAIR_GROUP,
   REPAIR_RETRY_MS,
-  SPLIT_GROUP,
   actionGroupsOf,
   allGroups,
   attemptVerdict,
-  deliveryCheckActive,
   isActionGroup,
   isMessageGroup,
   isRepairGroup,
@@ -30,6 +28,7 @@ import { refreshPermissionsOf, wrongStatus } from './answers.ts';
 import { cancelDelivery, requestDelivery } from './delivery-flow.ts';
 import type { Ctx, MergeOutcome } from './events.ts';
 import { closeRepair, stopRepair } from './repair.ts';
+import { interruptHandoff } from './review/handoff.ts';
 import {
   continueAfterMessage,
   continueAfterPause,
@@ -85,6 +84,7 @@ function cancelAttempts(m: Ctx, group: Group): void {
     if (attempt.status !== 'running') continue;
     attempt.status = 'cancelled';
     attempt.finishedAt = m.now;
+    if (attempt.input.review) attempt.awaitingExit = true;
     m.effects.push({
       kind: 'stop_attempt',
       run: m.state.run.id,
@@ -125,8 +125,10 @@ export function cancelGroups(m: Ctx, only: string | null, reason?: string): void
 
 /** The attempts of a group that were running when the daemon stopped. */
 function interruptGroup(m: Ctx, group: Group): void {
-  let wasRunning = false;
+  let wasRunning = interruptHandoff(group);
   for (const attempt of group.attempts) {
+    // Startup has stopped the old daemon's processes; their pending exits cannot arrive now.
+    delete attempt.awaitingExit;
     if (attempt.status !== 'running') continue;
     if (attempt.reason?.kind === 'message') {
       continueAfterMessage(m, group, attempt, attempt.reason);
@@ -330,6 +332,5 @@ export function retryGroup(
 /** The result of the split is in the ref of the run: its commit describes the change of the group. */
 export function splitCommitted(m: Ctx, commit: string): void {
   const split = m.state.split;
-  if (!split || split.slug !== SPLIT_GROUP) return;
-  split.mergeCommit = commit;
+  if (split) split.mergeCommit = commit;
 }

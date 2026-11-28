@@ -35,8 +35,10 @@ choose a model vendor for you. Omit `escalation_specialist` to keep the same cod
 | `escalation_specialist` | Optional existing specialist used at `goto` after recovery; requires `recovery_step` |
 | `required_checks` | Up to 50 distinct project gate commands that must be reported passed after the final edit; default empty |
 
-`review: {}` enables the protocol with defaults. Managed reviewers must have
-distinct `goto` targets. A variant or explicit skip cannot remove the implementation
+`review: {}` enables the protocol with defaults. Managed cycles cannot share any
+participant step: each reviewer, `goto` implementation and optional recovery step
+belongs to only one cycle. In particular, a reviewer cannot also implement another
+managed cycle. A variant or explicit skip cannot remove the implementation
 or recovery step while retaining its managed reviewer. The pipeline form preserves
 the policy on unrelated edits and follows a recovery step's rename; use its source
 editor to configure the policy.
@@ -102,9 +104,74 @@ choose a new approach, or revise the scope. An answer does not reset the counter
 
 ## Context and history
 
-Managed steps receive the latest completed summary of each step, the current open
-findings, the latest implementation evidence, the revised strategy and accepted
-human decisions. Superseded summaries are not repeated in the next prompt. All
-attempts and structured reports remain in the saved history; the attempt panel shows
-IDs, origins, closures, checks and acceptance slices. Older runs without the policy
-keep their original report contract and input history.
+Each participant has a separate conversation scoped to its run, group and step.
+Waiting for the other role is an orchestrator state, not a live agent process or a
+reserved pool slot. A compatible continuation reuses the exact conversation and
+private CLI state, including after a daemon restart. A new specialist, runtime,
+provider, model, variant options or unavailable private state requires a new
+conversation and full input. An adapter that cannot verify exact restoration also
+receives full input, never a delta addressed to an unverified conversation.
+Recovery's stronger specialist uses its own chain, never the old coder's
+conversation. Explicit
+retry/restart commands retain their own resume/new-session semantics; managed
+handoff does not override them.
+
+A new conversation receives the task, role rules, latest completed summary of each
+step, current findings, implementation evidence, strategy and accepted human
+decisions. An exact continuation receives a compact role-specific handoff instead:
+the coder receives the current finding list with reproducible scenario, expected
+behaviour and evidence, not its own previous checks; the reviewer receives the new
+implementation's files, resolutions and checks. Keep summary and feedback brief;
+do not duplicate the structured finding list there. Human constraints remain pinned
+even when older CLI history is compressed. Age alone does not revoke a decision.
+Questions do not overwrite the last substantive completed result in a new session's
+context. Human answers retain their original wording; historical finding references
+retain their order and identify the saved attempt even if the live ledger changes.
+The presence of a session ID alone is not proof that its message history survived.
+After process exit, the daemon checkpoints the private history of that session.
+A compact handoff requires it to match the completed attempt's checkpoint: even
+a nonempty but truncated transcript or message database requires full input in a
+new session. Unknown history formats or missing proof also fail closed.
+
+All attempts and structured reports remain in saved history; the attempt panel shows
+IDs, origins, closures, checks and acceptance slices. Less repeated message text
+does not guarantee fewer input tokens: retained CLI history also occupies context.
+Older runs without the policy keep their original report contract and input history.
+Workers can read that history with `swarm_run_show`, specifying the run and group:
+each attempt includes its canonical review, implementation and strategy data when
+present, plus the full question behind an accepted answer. The latest log is not
+a substitute for older reports; positional answers must be read with their original
+question and finding order.
+
+## Sequential handoff and authority
+
+The daemon assigns each review its round and implementation attempt (the revision
+being reviewed). This is an orchestrator identity, not a SHA supplied by the agent.
+A managed attempt's first valid report is final: further reports from the same
+attempt are rejected, even before process exit. An invalid first call can be corrected.
+No next participant
+starts until that process exits and the required result/commit is recorded
+successfully. The accepted report is delivered as one list, not streamed findings.
+Duplicate or late events cannot create another handoff.
+Cancellation during asynchronous project or skills lookup also waits for that
+preparation to settle: only then can the daemon prove the old attempt will never
+spawn, release its barrier and schedule a replacement. No fictitious child process
+needs to exit.
+
+If outside-change protection stops an accepted handoff, its verdict stays pending
+across daemon restarts. Answering the outside-change question applies that verdict
+once; it does not waive review limits or replace a completed recovery strategy.
+
+A rejection consumes that implementation revision. A subsequent approval requires
+a fresh completed coder attempt with implementation evidence and passed required
+checks after the final edit. Recovery strategy, a human answer or retrying the
+reviewer alone cannot stand in for that implementation. The coder proposes repairs;
+only the reviewer confirms closure in `resolved`, and may still find regressions.
+Repeated broad investigation or a full gate needs a concrete reason, rather than
+being an automatic cost of every round.
+
+Every process attempt receives a new worker token and refreshed MCP configuration,
+even when it resumes a conversation. Old tokens have no authority. The daemon
+retains reachable private conversation state during the cycle and human waits, and
+removes unreachable generations when replaced or the cycle finishes. This cleanup
+does not remove the attempt history or touch the user's CLI home.

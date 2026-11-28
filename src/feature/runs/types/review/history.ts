@@ -34,7 +34,9 @@ export function reviewHistory(group: Group, reviewerStep: string, before = Infin
       item.seq < before &&
       item.stepId === reviewerStep &&
       item.status === 'finished' &&
+      (!item.input.review?.revision || item.report?.handoff === 'accepted') &&
       item.report?.review &&
+      !(item.report.verdict === 'done' && item.input.humanReview && !item.input.reviewed) &&
       item.report.verdict !== 'needs_human',
   );
 }
@@ -114,12 +116,22 @@ export function reviewAssignment(
   const policy = reviewer?.onReject?.review;
   if (!reviewer || !policy) return undefined;
   const recent = [...group.attempts].reverse();
+  const previous = reviewHistory(group, reviewer.id).at(-1);
+  const role = recoveryFor ? 'recovery' : current?.id === reviewer.id ? 'review' : 'implementation';
   const implementation = recent.find(
     (item) =>
       item.status === 'finished' &&
       item.stepId === reviewer.onReject?.goto &&
-      item.report?.implementation,
-  )?.report?.implementation;
+      item.report?.verdict === 'done' &&
+      item.report.handoff === 'accepted' &&
+      (role !== 'review' || item.seq > (previous?.seq ?? 0)) &&
+      item.input.review?.role === 'implementation' &&
+      item.input.review.revision?.run === run.id &&
+      item.input.review.revision.group === group.slug &&
+      item.input.review.revision.reviewerStep === reviewer.id &&
+      item.input.review.revision.implementationSeq === item.seq &&
+      item.report.implementation,
+  );
   const strategy = recent.find(
     (item) =>
       item.status === 'finished' &&
@@ -127,11 +139,25 @@ export function reviewAssignment(
       item.report?.strategy,
   )?.report?.strategy;
   return {
-    role: recoveryFor ? 'recovery' : current?.id === reviewer.id ? 'review' : 'implementation',
+    role,
+    revision: {
+      run: run.id,
+      group: group.slug,
+      reviewerStep: reviewer.id,
+      implementationStep: reviewer.onReject!.goto,
+      round: (group.rejections[reviewer.id] ?? 0) + 1,
+      ...(role === 'implementation'
+        ? { implementationSeq: (group.attempts.at(-1)?.seq ?? 0) + 1 }
+        : implementation
+          ? { implementationSeq: implementation.seq }
+          : {}),
+    },
     reviewerStep: reviewer.id,
     findings: openFindings(group, reviewer.id),
     requiredChecks: [...policy.requiredChecks],
-    ...(implementation ? { implementation } : {}),
+    ...(implementation?.report?.implementation
+      ? { implementation: implementation.report.implementation }
+      : {}),
     ...(strategy ? { strategy } : {}),
   };
 }

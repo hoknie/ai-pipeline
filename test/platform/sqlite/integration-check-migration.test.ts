@@ -7,8 +7,8 @@ import { MIGRATIONS, SCHEMA_VERSION, migrate } from '../../../src/platform/sqlit
 describe('migration that adds the result of the last check of a connection', () => {
   it('adds the table of results to an older database, keeps its connections and is repeatable', () => {
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -9).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 9}`);
+    MIGRATIONS.slice(0, -10).forEach((sql) => old.exec(sql));
+    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 10}`);
     old
       .prepare(
         `INSERT INTO integration_connections
@@ -34,7 +34,10 @@ describe('migration that adds the result of the last check of a connection', () 
     old.exec('ALTER TABLE runs DROP COLUMN delivery_branch_json');
     old.exec('ALTER TABLE runs DROP COLUMN source_commit');
     old.exec('ALTER TABLE runs DROP COLUMN source_branch');
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 9}`);
+    old.exec(
+      'ALTER TABLE attempts DROP COLUMN variant; ALTER TABLE attempts DROP COLUMN reasoning_effort',
+    );
+    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 10}`);
     migrate(old);
     expect(
       (old.prepare('PRAGMA user_version').get() as { user_version: number }).user_version,

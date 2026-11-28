@@ -12,7 +12,13 @@ import {
   type RuntimeExtra,
 } from '../../types/index.ts';
 import { createOpencodeParser, opencodeTranscript } from '../opencode/index.ts';
-import { attemptServers, conversationOf, serverNote } from '../policy/index.ts';
+import {
+  attemptServers,
+  conversationOf,
+  hasSessionHistory,
+  sessionHistoryFingerprint,
+  serverNote,
+} from '../policy/index.ts';
 import { kiloConfig, kiloModel } from './config.ts';
 
 /** The private XDG home of a conversation: its config, data (the history) and state. */
@@ -87,6 +93,10 @@ export function createKiloRuntime(
   return {
     name: 'kilo',
     executable,
+    canResume: (directory, id) =>
+      hasSessionHistory(join(directory, 'xdg', 'data', 'kilo', 'sessions'), id),
+    historyFingerprint: (directory, id) =>
+      sessionHistoryFingerprint(join(directory, 'xdg', 'data', 'kilo', 'sessions'), id),
     builtinTools: [],
     // the models of a custom provider have no documented listing: the model is typed by hand
     listModels: () => Promise.resolve({ models: [], error: null }),

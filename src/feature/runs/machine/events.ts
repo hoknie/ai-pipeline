@@ -21,7 +21,7 @@ import type {
 export type Effect =
   | { kind: 'start_attempt'; run: string; group: string; seq: number }
   | { kind: 'stop_attempt'; run: string; group: string; seq: number }
-  | { kind: 'commit'; run: string; group: string; stepId: string; summary: string }
+  | { kind: 'commit'; run: string; group: string; stepId: string; summary: string; seq?: number }
   /** Commits the result of the split step into the ref of the run, before the groups start. */
   | { kind: 'commit_split'; run: string; stepId: string; summary: string }
   | { kind: 'merge'; run: string; group: string; updateOnConflict: boolean }
@@ -88,6 +88,8 @@ export type DeliveryResult =
   | { kind: 'failed'; message: string };
 
 export type Event =
+  | { kind: 'conversation_refused'; group: string; seq: number }
+  | { kind: 'conversation_unavailable'; group: string; seq: number }
   | { kind: 'report'; group: string; seq: number; report: Report }
   | { kind: 'split_proposed'; seq: number; groups: ProposedGroup[] }
   | { kind: 'attempt_exited'; group: string; seq: number; exit: AttemptExit }
@@ -124,7 +126,8 @@ export type Event =
       permissions?: PermissionsRefresh;
     }
   | { kind: 'merge_finished'; group: string; outcome: MergeOutcome }
-  | { kind: 'commit_failed'; group: string; message: string }
+  | { kind: 'commit_failed'; group: string; message: string; seq?: number }
+  | { kind: 'commit_succeeded'; group: string; seq: number }
   /** The result of the split step is committed; `commit` is the commit in the ref of the run. */
   | { kind: 'split_committed'; commit: string }
   | { kind: 'deliver_requested'; groups: string[] | null; force: boolean; files: string[] }

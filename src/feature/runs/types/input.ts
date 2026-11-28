@@ -1,23 +1,33 @@
-import type { PreviousStep, StepInput } from '../../agents/types/index.ts';
+import type {
+  HumanDecision,
+  PreviousStep,
+  ReviewAssignment,
+  StepInput,
+} from '../../agents/types/index.ts';
 import { buildPrompt } from '../../swarm-config/types/index.ts';
 import { type Group, type Pending, isSplitGroup, stepsOf } from './group.ts';
 import { type Run, runPipeline, specialistOfStep } from './run.ts';
 import { findingsText, reviewAssignment } from './review/history.ts';
+import type { Attempt } from './attempt.ts';
 
-export function buildInput(run: Run, group: Group, pending: Pending): StepInput {
+export function buildInput(
+  run: Run,
+  group: Group,
+  pending: Pending,
+  resumedFrom?: Attempt,
+): StepInput {
   const step = stepsOf(run, group)[pending.stepIndex];
   if (!step) throw new Error(`step ${pending.stepIndex} does not exist`);
   const specialist = specialistOfStep(run, group, step);
   if (!specialist) throw new Error(`specialist ${step.specialist} does not exist`);
   const review = reviewAssignment(run, group, pending);
+  const continuation = continuationOf(group, step.id, review, resumedFrom);
   const reports = group.attempts.filter(
     (attempt) => attempt.status === 'finished' && attempt.report,
   );
   const latest = new Map(reports.map((attempt) => [attempt.stepId, attempt]));
-  const attempts = review
-    ? [...new Map(reports.map((attempt) => [attempt.stepId, attempt])).values()]
-    : reports;
-  const previous: PreviousStep[] = attempts.flatMap((attempt) =>
+  const attempts = review ? latestOutcomes(reports) : reports;
+  const previous: PreviousStep[] = (continuation ? [] : attempts).flatMap((attempt) =>
     attempt.status === 'finished' && attempt.report
       ? [
           {
@@ -25,7 +35,7 @@ export function buildInput(run: Run, group: Group, pending: Pending): StepInput 
             specialist: attempt.specialist,
             verdict: attempt.report.verdict,
             summary: [
-              attempt.report.summary,
+              review ? outcomeSummary(group, attempt) : attempt.report.summary,
               !review && latest.get(attempt.stepId) === attempt && attempt.report.review
                 ? findingsText(attempt.report.review.findings)
                 : '',
@@ -38,22 +48,37 @@ export function buildInput(run: Run, group: Group, pending: Pending): StepInput 
   );
   return {
     ...(review ? { review: structuredClone(review) } : {}),
-    prompt:
-      buildPrompt(specialist.prompt, group.task, step.additionalPrompt ?? null) +
-      splitInstruction(run, group),
+    ...(review ? { decisionCount: group.decisions.length } : {}),
+    ...(continuation ? { continuation } : {}),
+    prompt: continuation
+      ? ''
+      : buildPrompt(specialist.prompt, group.task, step.additionalPrompt ?? null) +
+        splitInstruction(run, group),
     groupTitle: group.title,
     stepId: step.id,
     specialistName: specialist.name,
     skills: [...specialist.skills],
     previous,
-    feedback:
-      review && pending.feedback === findingsText(review.findings) ? null : pending.feedback,
-    humanAnswer: pending.humanAnswer,
+    feedback: review ? reviewFeedback(pending.feedback, review, reports) : pending.feedback,
+    humanAnswer:
+      review && group.decisions.some((decision) => decision.answer === pending.humanAnswer)
+        ? null
+        : pending.humanAnswer,
     ...(pending.message ? { message: { ...pending.message } } : {}),
-    decisions: group.decisions.map((decision) => ({ ...decision })),
+    decisions: group.decisions
+      .filter(
+        (decision, index) =>
+          !continuation ||
+          decision.by === 'human' ||
+          index >= resumedFrom!.input.decisionDelivery!.count,
+      )
+      .map((decision) => ({
+        ...decision,
+        question: review ? decisionQuestion(group, decision) : decision.question,
+      })),
     ...(step.humanReview ? { humanReview: true } : {}),
     ...(pending.reviewed ? { reviewed: true } : {}),
-    ...(run.attachments.length > 0
+    ...(!continuation && run.attachments.length > 0
       ? {
           attachments: run.attachments.map(({ fileName, size, mediaType }) => ({
             fileName,
@@ -63,6 +88,143 @@ export function buildInput(run: Run, group: Group, pending: Pending): StepInput 
         }
       : {}),
   };
+}
+
+/** A question must not overwrite the last substantive completed result of a step. */
+function latestOutcomes(reports: Attempt[]): Attempt[] {
+  const latest = new Map<string, Attempt>();
+  for (const attempt of reports) {
+    if (
+      attempt.report?.verdict !== 'needs_human' ||
+      !latest.has(attempt.stepId) ||
+      latest.get(attempt.stepId)?.report?.verdict === 'needs_human'
+    )
+      latest.set(attempt.stepId, attempt);
+  }
+  return [...latest.values()];
+}
+
+/** Compatibility and CLI-state availability are proved by the caller, not inferred from resume. */
+function continuationOf(
+  group: Group,
+  stepId: string,
+  review: ReviewAssignment | undefined,
+  from: Attempt | undefined,
+): StepInput['continuation'] {
+  if (
+    !review ||
+    !from ||
+    !group.attempts.includes(from) ||
+    from.stepId !== stepId ||
+    from.generation === null ||
+    !from.sessionId ||
+    from.input.decisionDelivery?.generation !== from.generation ||
+    !Number.isInteger(from.input.decisionDelivery.count) ||
+    from.input.decisionDelivery.count < 0 ||
+    from.input.decisionDelivery.count > group.decisions.length
+  )
+    return undefined;
+  return {
+    generation: from.generation,
+    afterSeq: from.seq,
+    strategyChanged:
+      JSON.stringify(review.strategy) !== JSON.stringify(from.input.review?.strategy),
+  };
+}
+
+/** Keep the latest useful outcome, but do not replay details already carried by the ledger. */
+function outcomeSummary(group: Group, attempt: Attempt): string {
+  let summary = attempt.report!.summary;
+  const findings = group.attempts.flatMap((item) => item.report?.review?.findings ?? []);
+  const fragments = findings.map((finding) => findingsText([finding]));
+  if (
+    findings.some((finding) =>
+      [finding.scenario, finding.expected, finding.evidence, finding.reason].includes(
+        summary.trim(),
+      ),
+    )
+  )
+    return 'See the current structured handoff.';
+  for (const fragment of fragments) {
+    if (fragment.trim()) {
+      // Findings are quoted blocks/lines, not a vocabulary to delete from useful prose.
+      summary = `\n${summary}\n`.replaceAll(`\n${fragment}\n`, '\n').trim();
+    }
+  }
+  return summary.trim() || 'See the current structured handoff.';
+}
+
+function reviewFeedback(
+  feedback: string | null,
+  review: ReviewAssignment,
+  reports: Attempt[],
+): string | null {
+  return feedback === findingsText(review.findings) ||
+    reports.some(
+      (attempt) =>
+        attempt.report?.review &&
+        attempt.report.feedback === feedback &&
+        duplicatesFindings(feedback, attempt.report.review.findings),
+    )
+    ? null
+    : feedback;
+}
+
+function duplicatesFindings(text: string | null, findings: ReviewAssignment['findings']): boolean {
+  if (!text) return false;
+  return (
+    text === findingsText(findings) ||
+    findings.some((finding) =>
+      [finding.scenario, finding.expected, finding.evidence, finding.reason].includes(text),
+    )
+  );
+}
+
+/** Only daemon-owned quoted context is projected out; answers and arbitrary questions stay verbatim. */
+function decisionQuestion(group: Group, decision: HumanDecision): string {
+  const asking = group.attempts.find((attempt) => attempt.seq === decision.attemptSeq);
+  if (!asking?.report) return decision.question;
+  const question = decision.question;
+  if (
+    asking.input.review?.role === 'review' &&
+    asking.report.verdict === 'rejected' &&
+    asking.report.review
+  ) {
+    const prefix =
+      /^review (?:limit exhausted \(\d+ rejections, limit \d+\)|stalled for \d+ revisions(?: after strategy recovery)?)\. Choose a revised scope, a different implementation strategy or specialist, or explicitly authorize one more attempt\. Counters are not reset\./.exec(
+        question,
+      )?.[0];
+    if (prefix && question === `${prefix}\n\n${findingsText(asking.report.review.findings)}`)
+      return `${prefix}\n\nHistorical finding order: ${asking.report.review.findings
+        .map((finding, index) => `${index + 1}. [${finding.id}] ${finding.file}`)
+        .join(
+          '; ',
+        )}. Interpret positional answers using this order, not the current ledger. Full question and snapshot: attempt ${asking.seq}.`;
+  }
+  if (asking.input.humanReview && asking.report.verdict === 'done') {
+    const prefix = /^Step `[^`]+` is done and waits for your review\. Summary:\n/.exec(
+      question,
+    )?.[0];
+    const suffix = '\n\nAnswer to accept, or describe what to change.';
+    if (prefix && question === `${prefix}${asking.report.summary.trim()}${suffix}`) {
+      // Human approval refers to this exact statement. Only an entire quoted ledger is
+      // redundant; individual words/lines ("not", "null", ...) are never safe to cut.
+      let summary = asking.report.summary.trim();
+      for (const item of group.attempts) {
+        const findings = item.report?.review?.findings;
+        if (!findings?.length) continue;
+        const block = findingsText(findings);
+        summary = `\n${summary}\n`
+          .replaceAll(
+            `\n${block}\n`,
+            `\nFinding snapshot: ${findings.map((f) => `[${f.id}] ${f.file}`).join('; ')} (attempt ${item.seq}).\n`,
+          )
+          .trim();
+      }
+      return `${prefix}${summary}${suffix}`;
+    }
+  }
+  return question;
 }
 
 function splitInstruction(run: Run, group: Group): string {

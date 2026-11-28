@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { DUPLICATE_TASK_CODE } from '../../src/feature/queue/types/index.ts';
 import { IpcError } from '../../src/presentation/ipc/client/index.ts';
 import { createWorkerServer } from '../../src/presentation/mcp/worker.ts';
+import { groupView } from '../../src/presentation/ipc/views/index.ts';
+import { run, group, step, finish } from '../feature/runs/helpers.ts';
 
 async function connect(
   split: boolean,
@@ -25,6 +27,73 @@ function textOf(result: Awaited<ReturnType<Client['callTool']>>): string {
 }
 
 describe('worker MCP server', () => {
+  it('reads canonical reports and complete accepted questions of earlier attempts', async () => {
+    const state = run(1);
+    step(state, 1000);
+    finish(state, 'done', { now: 2000 });
+    const g = group(state);
+    const old = g.attempts[0]!;
+    const review = {
+      findings: [
+        {
+          id: 'R16',
+          severity: 'major' as const,
+          file: 'old.ts',
+          scenario: 'historical reproducer',
+          expected: 'historical expectation',
+          evidence: 'historical evidence',
+          origin: 'initial' as const,
+          reason: 'lost context',
+        },
+      ],
+      resolved: [],
+    };
+    const implementation = {
+      files: ['old.ts'],
+      resolutions: [],
+      checks: [{ command: 'npm test', result: 'passed' as const, evidence: 'old checks' }],
+    };
+    old.report = {
+      verdict: 'done',
+      summary: 'old summary',
+      feedback: null,
+      review,
+      implementation,
+    };
+    const view = groupView(state, g, '/w', null, 3000);
+    view.attempts[0]!.decision = {
+      question: 'Choose a repair\n1. preserve history\n2. discard it',
+      answer: 'first option',
+      by: 'human',
+    };
+    // A newer attempt/log must not hide the old report or positional question.
+    view.attempts.push({
+      ...view.attempts[0]!,
+      seq: 99,
+      review: undefined,
+      implementation: undefined,
+      decision: null,
+      summary: 'new attempt',
+    });
+    view.log = { seq: 99, lines: ['only the latest log'] };
+    const client = await connect(false, async () => ({ group: view }));
+    try {
+      const result = await client.callTool({
+        name: 'swarm_run_show',
+        arguments: { run: state.run.id, group: g.slug },
+      });
+      expect(result.isError).toBeFalsy();
+      const text = textOf(result);
+      expect(text).toContain(`#${old.seq}`);
+      expect(text).toContain(JSON.stringify(review, null, 2));
+      expect(text).toContain(JSON.stringify(implementation, null, 2));
+      expect(text).toContain('Choose a repair\n1. preserve history\n2. discard it');
+      expect(text).toContain('first option');
+      expect(text).toContain('Log of attempt #99');
+    } finally {
+      await client.close();
+    }
+  });
   it('forwards swarm_report with the attempt token', async () => {
     const calls: unknown[] = [];
     const client = await connect(false, async (method, params) => {

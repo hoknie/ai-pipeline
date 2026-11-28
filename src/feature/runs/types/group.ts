@@ -30,8 +30,12 @@ import {
 import { type Run, runPipeline } from './run.ts';
 
 export interface Pending {
+  /** Continue the managed participant if compatible; explicit retry/restart takes precedence. */
+  managedResume?: boolean;
   /** The reviewer that requested this one bounded strategy recovery. */
   recoveryFor?: string;
+  /** Accepted managed handoff whose verdict waits for an outside-change answer. */
+  deferredVerdict?: number;
   stepIndex: number;
   feedback: string | null;
   humanAnswer: string | null;

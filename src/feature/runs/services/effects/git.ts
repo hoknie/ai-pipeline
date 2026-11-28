@@ -81,23 +81,39 @@ export class GitEffects {
     this.outside = outside;
   }
 
-  async commit(state: RunState, slug: string, stepId: string, summary: string): Promise<void> {
+  async commit(
+    state: RunState,
+    slug: string,
+    stepId: string,
+    summary: string,
+    seq?: number,
+  ): Promise<void> {
     const group = findGroup(state, slug);
     if (!group) return;
     try {
       // The actions around the split change the tree of the run itself, which the groups start from.
       const actionPoint = actionPointOf(group);
+      const tree = worktreePath(state, group);
+      const ref = actionPoint === undefined ? groupRef(state.run, slug) : runRef(state.run);
+      await rewindToRef(tree, ref);
       await commitAll(
-        worktreePath(state, group),
+        tree,
         commitMessage(slug, stepId, summary),
-        actionPoint === undefined ? groupRef(state.run, slug) : runRef(state.run),
+        ref,
         state.run.config.workspace.include,
       );
       if (actionPoint === undefined) void this.dependencies.diff.refreshDiff(state, slug);
+      if (seq !== undefined)
+        await this.dependencies.context.apply(state, {
+          kind: 'commit_succeeded',
+          group: slug,
+          seq,
+        });
     } catch (error) {
       await this.dependencies.context.apply(state, {
         kind: 'commit_failed',
         group: slug,
+        ...(seq !== undefined ? { seq } : {}),
         message: (error as Error).message,
       });
     }

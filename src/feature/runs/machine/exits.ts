@@ -45,14 +45,7 @@ import {
 } from './steps.ts';
 import { reviewQuestion } from './texts.ts';
 import { finishRecovery } from './review/cycle.ts';
-
-/** The attempt was cancelled or timed out before its process ended: only the usage is unknown. */
-function lateUsage(group: Group, seq: number, exit: AttemptExit): void {
-  const stopped = group.attempts.find((item) => item.seq === seq);
-  if (!stopped || stopped.finishedAt === null) return;
-  if (exit.usage !== null) stopped.usage = exit.usage;
-  stopped.sessionId ??= exit.sessionId;
-}
+import { acceptHandoff, askFromReport, lateUsage, stageHandoff } from './review/handoff.ts';
 
 /** The failure of an exited attempt; a report sent before the limit ran out counts as usual. */
 function exitFailure(attempt: Attempt, exit: AttemptExit): FailReason | null {
@@ -134,6 +127,8 @@ function failAttempt(
 
 export function attemptExited(m: Ctx, slug: string, seq: number, exit: AttemptExit): void {
   const group = groupOf(m, slug);
+  const exiting = group.attempts.find((item) => item.seq === seq);
+  if (exiting?.awaitingExit) delete exiting.awaitingExit;
   const attempt = runningAttempt(group, seq);
   if (!attempt) {
     lateUsage(group, seq, exit);
@@ -141,6 +136,18 @@ export function attemptExited(m: Ctx, slug: string, seq: number, exit: AttemptEx
   }
   attempt.finishedAt = m.now;
   if (exit.sessionId !== null) attempt.sessionId = exit.sessionId;
+  if (
+    !exit.failure &&
+    exit.sessionId &&
+    attempt.generation !== null &&
+    (!attempt.resumeSession || exit.sessionId === attempt.resumeSession) &&
+    attempt.input.decisionCount !== undefined
+  ) {
+    attempt.input.decisionDelivery = {
+      generation: attempt.generation,
+      count: attempt.input.decisionCount,
+    };
+  }
   attempt.usage = exit.usage ?? attempt.usage;
   attempt.denials = exit.denials ?? [];
   attempt.outsideChanges = [...exit.outsideChanges];
@@ -160,8 +167,7 @@ export function attemptExited(m: Ctx, slug: string, seq: number, exit: AttemptEx
   }
   const failure = exitFailure(attempt, current);
   if (failure !== null) {
-    failAttempt(m, group, attempt, failure, current.onLimit ?? 'wait');
-    return;
+    return failAttempt(m, group, attempt, failure, current.onLimit ?? 'wait');
   }
   attempt.status = 'finished';
   reported(m, group, attempt, attempt.report as Report, current.outsideChanges);
@@ -175,12 +181,13 @@ function reported(
   report: Report,
   outsideChanges: string[],
 ): void {
+  if (stageHandoff(m, group, attempt)) return;
   const point = actionPointOf(group);
   const commitsToRun = point === 'before_split' || point === 'after_split';
   if (report.verdict === 'done' && commitsToRun) {
     m.effects.push(commitEffect(m, group, attempt, report.summary));
   }
-  if (report.verdict !== 'needs_human' && !isServiceGroup(group)) {
+  if (report.verdict !== 'needs_human' && !isServiceGroup(group) && report.handoff !== 'accepted') {
     m.effects.push(commitEffect(m, group, attempt, report.summary));
   }
   if (
@@ -195,22 +202,19 @@ function reported(
       `Files in your working copy changed while step ${attemptStepLabel(m.state, group, attempt)} ran: ${files}. The specialist, you or another program may have changed them; aip deliveries are not counted. Check your working copy and answer to continue.`,
       null,
     );
+    if (report.handoff === 'accepted') group.pending!.deferredVerdict = attempt.seq;
     return;
   }
   verdictOf(m, group, attempt, report);
 }
 
-function askFromReport(group: Group, attempt: Attempt, report: Report): void {
-  askHuman(
-    group,
-    attempt.stepIndex,
-    report.feedback ?? '',
-    report.questions ?? null,
-    report.humanOnly ? 'request' : null,
+export function commitSucceeded(m: Ctx, slug: string, seq: number): void {
+  acceptHandoff(m, slug, seq, (ctx, group, attempt) =>
+    reported(ctx, group, attempt, attempt.report!, attempt.outsideChanges),
   );
 }
 
-function verdictOf(m: Ctx, group: Group, attempt: Attempt, report: Report): void {
+export function verdictOf(m: Ctx, group: Group, attempt: Attempt, report: Report): void {
   if (isRepairGroup(group)) finishRepair(m, group, report);
   else if (isResolveGroup(group)) finishResolve(m, group, report);
   else if (isActionGroup(group)) finishAction(group, attempt, report);

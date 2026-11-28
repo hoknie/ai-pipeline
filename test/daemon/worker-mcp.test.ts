@@ -201,7 +201,27 @@ describe('the worker MCP server through a real agent', () => {
 
   it('swarm_run_show: reads a run of the repository by id, number and link', async () => {
     const h = await start(PIPELINE_CONFIG);
-    h.script({ code: [{}], review: [{}] });
+    const implementation = {
+      files: ['old.ts'],
+      resolutions: [],
+      checks: [{ command: 'npm test', result: 'passed', evidence: 'historical check evidence' }],
+    };
+    const review = {
+      findings: [
+        {
+          id: 'OLD-1',
+          severity: 'minor',
+          file: 'old.ts',
+          scenario: 'historical scenario',
+          expected: 'historical expected behavior',
+          evidence: 'historical evidence',
+          origin: 'initial',
+          reason: 'historical reason',
+        },
+      ],
+      resolved: [],
+    };
+    h.script({ code: [{ implementation }], review: [{ review }] });
     const first = (await startRun(h, {
       repository: h.repo,
       pipeline: 'feature',
@@ -245,6 +265,10 @@ describe('the worker MCP server through a real agent', () => {
     expect(byNumber).toContain(`Group ${slug} (Login)`);
     expect(byNumber).toContain('Task: Fix password sign-in');
     expect(byLink).toContain(`Group ${slug} (Login)`);
+    for (const text of [byNumber, byLink]) {
+      expect(text).toContain(JSON.stringify(implementation, null, 2));
+      expect(text).toContain(JSON.stringify(review, null, 2));
+    }
     expect(unknown).toBe('unknown task #9999 in this repository');
   });
 

@@ -269,20 +269,32 @@ describe('the four CLIs next to the old ones', () => {
   it('keeps the snapshot on a retry and takes the new model with refresh_config', async () => {
     const config = configFor('codex', ', model: old-model');
     const h = await start(config);
-    h.script({ code: [{ noReport: true, exitCode: 1 }, { noReport: true, exitCode: 1 }, {}] });
+    h.script({
+      code: [
+        { noReport: true, exitCode: 1 },
+        { noReport: true, exitCode: 1 },
+        { waitFor: h.gate('refreshed-model') },
+      ],
+    });
+    const currentModel = () =>
+      readFileSync(join(callsOf(h.fakeState).at(-1)!.home!, 'config.toml'), 'utf8').match(
+        /^model = "(.+)"$/m,
+      )?.[1];
     const id = await run(h);
     await h.waitFor(id, (value) => value.groups[0]?.status === 'failed');
+    const models = [currentModel()];
     await h.call('retry', { runId: id, group: 'g1' });
     await h.waitFor(id, (value) => value.groups[0]?.status === 'failed');
+    models.push(currentModel());
     const { writeConfigDirectory } = await import('../fixtures/config.ts');
     writeConfigDirectory(h.repo, config.replace('old-model', 'new-model'));
     await h.restart();
     await h.call('retry', { runId: id, group: 'g1', refreshConfig: true });
+    const { until } = await import('./control-harness.ts');
+    await until('the refreshed model launch', () => callsOf(h.fakeState).length === 3);
+    models.push(currentModel());
+    h.open('refreshed-model');
     await h.waitFor(id, (value) => value.finished);
-    const models = callsOf(h.fakeState).map(
-      (call) =>
-        readFileSync(join(call.home!, 'config.toml'), 'utf8').match(/^model = "(.+)"$/m)?.[1],
-    );
     // the config file of the private home is rewritten on every attempt: the last one is the new model
     expect(models.at(-1)).toBe('new-model');
     expect(callsOf(h.fakeState)).toHaveLength(3);

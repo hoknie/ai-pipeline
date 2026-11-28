@@ -26,7 +26,7 @@ export function registerRunShow(kit: WorkerKit): void {
     {
       title: 'Read a run of this repository',
       description:
-        'Read another run (or this one) of the repository this run belongs to, without changing it: its groups, questions, accepted answers and the task of every group; with a group, every attempt with summaries and feedback and the tail of its latest log. Use it for links like http://127.0.0.1:7341/#runs/<id> and task numbers like #333 instead of asking a person for their content.',
+        'Read another run (or this one) of the repository this run belongs to, without changing it: its groups, questions, accepted answers and the task of every group; with a group, every attempt with summaries, feedback, canonical review/implementation/strategy reports, full accepted questions and the tail of its latest log. Reports are labelled by attempt number. Use it for links like http://127.0.0.1:7341/#runs/<id> and task numbers like #333 instead of asking a person for their content.',
       inputSchema: {
         run: z
           .string()
@@ -55,7 +55,7 @@ export function registerRunShow(kit: WorkerKit): void {
           ...(group !== undefined ? { group } : {}),
           ...(tail_lines !== undefined ? { tailLines: tail_lines } : {}),
         })) as WorkerRunShow;
-        return view.group ? formatGroup(view.group) : runText(view);
+        return view.group ? formatGroup(view.group, undefined, true) : runText(view);
       }),
   );
 }

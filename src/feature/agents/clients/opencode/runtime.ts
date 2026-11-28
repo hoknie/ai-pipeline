@@ -1,6 +1,9 @@
 import { join } from 'node:path';
 import { overlay } from '../../types/overlay.ts';
 import { userServerNames } from './user-servers.ts';
+import { existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 
 import {
   PROTECTED_GIT_COMMANDS,
@@ -159,9 +162,22 @@ function launch(executable: string, extra: RuntimeExtra, context: LaunchContext)
     env: {
       ...extra.env,
       OPENCODE_CONFIG: configPath,
+      ...(context.conversationDirectory
+        ? { OPENCODE_DB: join(context.conversationDirectory, 'opencode.db') }
+        : {}),
       ...(isolated ? { OPENCODE_CONFIG_CONTENT: JSON.stringify({ mcp: disabled }) } : {}),
     },
-    files: [{ path: configPath, content: JSON.stringify(merged, null, 2) }],
+    files: [
+      { path: configPath, content: JSON.stringify(merged, null, 2) },
+      ...(context.conversationDirectory
+        ? [
+            {
+              path: join(context.conversationDirectory, '.aip-generation'),
+              content: String(context.generation),
+            },
+          ]
+        : []),
+    ],
     sessionId: context.resumeSession,
   };
 }
@@ -173,6 +189,8 @@ export function createOpencodeRuntime(
   return {
     name: 'opencode',
     executable,
+    canResume: hasOpencodeSession,
+    historyFingerprint: opencodeHistoryFingerprint,
     builtinTools: [],
     listModels: (directory, run) => listOpencodeModels(executable, extra, directory, run),
     buildOneShot: (request) => oneShot(executable, extra, request),
@@ -189,4 +207,42 @@ export function createOpencodeRuntime(
       ];
     },
   };
+}
+
+/** Read only the private database; an absent or unknown schema is not proof of an exact resume. */
+function hasOpencodeSession(directory: string, id: string): boolean {
+  return opencodeHistoryFingerprint(directory, id) !== null;
+}
+
+/** Hash logical rows rather than SQLite/WAL bytes, which change during harmless checkpoints. */
+function opencodeHistoryFingerprint(directory: string, id: string): string | null {
+  const path = join(directory, 'opencode.db');
+  if (!existsSync(path)) return null;
+  let database: DatabaseSync | undefined;
+  try {
+    database = new DatabaseSync(path, { readOnly: true });
+    const found =
+      database
+        .prepare(
+          `SELECT message.id FROM message JOIN session ON session.id = message.session_id
+           JOIN part ON part.message_id = message.id AND part.session_id = session.id
+           WHERE session.id = ?
+             AND json_extract(message.data, '$.role') IN ('user', 'assistant')
+             AND json_extract(part.data, '$.type') = 'text'
+             AND length(json_extract(part.data, '$.text')) > 0 LIMIT 1`,
+        )
+        .get(id) !== undefined;
+    if (!found) return null;
+    const messages = database
+      .prepare('SELECT id, data FROM message WHERE session_id = ? ORDER BY id')
+      .all(id);
+    const parts = database
+      .prepare('SELECT id, message_id, data FROM part WHERE session_id = ? ORDER BY id')
+      .all(id);
+    return createHash('sha256').update(JSON.stringify({ messages, parts })).digest('hex');
+  } catch {
+    return null;
+  } finally {
+    database?.close();
+  }
 }

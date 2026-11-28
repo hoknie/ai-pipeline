@@ -14,6 +14,8 @@ import {
 import {
   attemptServers,
   conversationOf,
+  hasSessionHistory,
+  sessionHistoryFingerprint,
   gateFiles,
   serverNote,
   toolPolicy,
@@ -137,6 +139,9 @@ export function createClineRuntime(
   return {
     name: 'cline',
     executable,
+    canResume: (directory, id) => hasSessionHistory(join(directory, 'data', 'sessions'), id),
+    historyFingerprint: (directory, id) =>
+      sessionHistoryFingerprint(join(directory, 'data', 'sessions'), id),
     builtinTools: [],
     // no documented command lists the models of an own endpoint: the model is typed by hand
     listModels: () => Promise.resolve({ models: [], error: null }),

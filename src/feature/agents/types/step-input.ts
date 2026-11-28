@@ -43,6 +43,12 @@ export interface StepInput {
   /** Loaded for launch from artifact storage; advisory, never a verdict or an accepted decision. */
   checkpoint?: { seq: number; text: string };
   review?: ReviewAssignment;
+  /** A proven exact continuation; absent for a new or unknown CLI history. */
+  continuation?: { generation: number; afterSeq: number; strategyChanged: boolean };
+  /** Position of accepted decisions delivered to this generation, without truncating history. */
+  decisionCount?: number;
+  /** Written only after a successful exact CLI exit acknowledges this input; persisted with it. */
+  decisionDelivery?: { generation: number; count: number };
   prompt: string;
   groupTitle: string;
   stepId: string;
