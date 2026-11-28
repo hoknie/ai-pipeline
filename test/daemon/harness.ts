@@ -145,6 +145,8 @@ export async function harness(
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     XDG_CONFIG_HOME: join(base, 'xdg'),
+    XDG_STATE_HOME: join(base, 'xdg-state'),
+    CLAUDE_CONFIG_DIR: join(base, 'claude-home'),
     AIP_CLAUDE_BIN: join(fakes, 'claude'),
     AIP_OPENCODE_BIN: join(fakes, 'opencode'),
     AIP_AGY_BIN: join(fakes, 'agy'),

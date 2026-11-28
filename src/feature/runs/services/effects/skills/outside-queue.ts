@@ -1,8 +1,9 @@
 import type { Runtime } from '../../../../agents/types/index.ts';
 import type { Specialist } from '../../../../swarm-config/types/index.ts';
-import { findGroup, type LessonBlock, type RunState } from '../../../types/index.ts';
+import type { LessonBlock, RunState } from '../../../types/index.ts';
 
 import type { AttemptKey, EffectDependencies } from '../context.ts';
+import { waitingToSpawn } from '../conversations/before-spawn.ts';
 
 import { withLessons } from './lessons.ts';
 import {
@@ -13,17 +14,6 @@ import {
   type AttemptSkills,
   type SkillsPlan,
 } from './registry.ts';
-
-/** Whether the attempt still waits to start: the run goes on and the attempt was not stopped. */
-function waiting(
-  dependencies: Pick<EffectDependencies, 'context'>,
-  state: RunState,
-  key: AttemptKey,
-): boolean {
-  if (dependencies.context.stopping) return false;
-  const attempt = findGroup(state, key.group)?.attempts.find((one) => one.seq === key.seq);
-  return attempt?.status === 'running';
-}
 
 /**
  * Fixes and lays out the registry skills of an attempt. The network of the registry runs outside
@@ -46,7 +36,7 @@ export async function startWithRegistrySkills(
         ? await registrySkills.pin(state.run.repository, plan.missing)
         : { pinned: [], problems: [] };
     const pins = await context.serial(async () => {
-      if (!waiting(dependencies, state, key)) return null;
+      if (!(await waitingToSpawn(context, state, key))) return null;
       const event = pinsEvent(found);
       if (event !== null) await context.apply(state, event);
       return heldPins(state, plan.wanted);
@@ -60,12 +50,12 @@ export async function startWithRegistrySkills(
       found.problems,
     );
     await context.serial(async () => {
-      if (waiting(dependencies, state, key)) await begin(skills);
+      if (await waitingToSpawn(context, state, key)) await begin(skills);
     });
   } catch (error) {
     await context
       .serial(async () => {
-        if (waiting(dependencies, state, key)) await fail((error as Error).message);
+        if (await waitingToSpawn(context, state, key)) await fail((error as Error).message);
       })
       .catch(() => undefined);
   }

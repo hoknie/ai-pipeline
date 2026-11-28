@@ -4,6 +4,13 @@ import { atReview, CONFIG } from './helpers.ts';
 import { run } from '../helpers.ts';
 
 describe('review policy configuration', () => {
+  it('rejects a managed reviewer that is also another cycle implementation', () => {
+    const text = CONFIG.replace(
+      '- { id: qa, specialist: qa }',
+      '- { id: qa, specialist: qa, on_reject: { goto: review, max_rounds: 3, review: {} } }',
+    );
+    expect(() => parseConfig(text)).toThrow(/must not overlap/);
+  });
   it('reads an explicit policy and defaults its stagnation threshold', () => {
     const config = parseConfig(CONFIG.replace('stagnant_rounds: 2, ', ''));
     expect(config.pipelines[0]?.steps[2]?.onReject?.review).toEqual({

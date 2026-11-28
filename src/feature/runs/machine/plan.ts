@@ -115,7 +115,8 @@ function plannedRuntime(
     attempts: group.attempts,
     stepIndex,
     round: group.attempts.filter((a) => a.stepIndex === stepIndex).length + 1,
-    resume: group.pending?.resume ?? false,
+    resume: (group.pending?.resume || group.pending?.managedResume) ?? false,
+    managedResume: group.pending?.managedResume,
     keepRuntime: group.pending?.keepRuntime ?? false,
     provider: state.run.provider,
     seed: attemptSeed(state.run.id, group.slug, stepId, seq),
@@ -156,6 +157,7 @@ function queuedGroups(states: RunState[]): { state: RunState; group: Group }[] {
         // A held run starts no worker groups, no split step and no preparing action; delivery groups still run.
         .filter((group) => state.run.hold === null || isDeliveryGroup(state, group))
         .filter((group) => group.status === 'queued' && group.pending !== null)
+        .filter((group) => !group.attempts.some((attempt) => attempt.awaitingExit))
         .filter((group) => !gated(state, group))
         .map((group) => ({ state, group })),
     );

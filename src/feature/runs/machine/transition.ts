@@ -1,4 +1,5 @@
 import { isRejected, rejected } from '../../../platform/errors/index.ts';
+import { conversationRefused, conversationUnavailable } from './conversations/fallback.ts';
 import { addUsage } from '../../agents/types/index.ts';
 import {
   type PinnedSkill,
@@ -28,7 +29,7 @@ import {
 } from './delivery-flow.ts';
 import { pushed, pushFailed, retryPush } from './push/index.ts';
 import type { Ctx, Effect, Event } from './events.ts';
-import { attemptExited } from './exits.ts';
+import { attemptExited, commitSucceeded } from './exits.ts';
 import { repairAllowed, repairStart } from './repair.ts';
 import {
   cancelAfterSplit,
@@ -41,7 +42,8 @@ import {
   timedOut,
 } from './run-control.ts';
 import { startNextMerge } from './scheduler.ts';
-import { actionFinished, commitFailed, providerUnavailable, skipAhead, stepSkip } from './steps.ts';
+import { actionFinished, providerUnavailable, skipAhead, stepSkip } from './steps.ts';
+import { commitFailed } from './review/handoff.ts';
 import { setProvider } from './provider/index.ts';
 import { setVariant } from './variant/index.ts';
 
@@ -101,12 +103,14 @@ function autoDeliveryCancelled(m: Ctx): void {
  * away: nothing may start from a tree without the result of the split.
  */
 function commitFailedEvent(m: Ctx, event: Extract<Event, { kind: 'commit_failed' }>): void {
-  commitFailed(m, event.group, event.message);
+  commitFailed(m, event.group, event.message, event.seq);
   if (event.group === SPLIT_GROUP) cancelAfterSplit(m);
 }
 
 /** The table of the events: one handler for each kind. */
 const HANDLERS: Handlers = {
+  conversation_refused: (m, e) => conversationRefused(m, e.group, e.seq),
+  conversation_unavailable: (m, e) => conversationUnavailable(m, e.group, e.seq),
   report: (m, e) => reportAttempt(m, e.group, e.seq, e.report),
   split_proposed: (m, e) => proposeSplit(m, e.seq, e.groups),
   attempt_exited: (m, e) => {
@@ -130,6 +134,7 @@ const HANDLERS: Handlers = {
   answer: (m, e) => answerQuestion(m, e.group, e.answer, e.by ?? 'human', e.permissions),
   merge_finished: (m, e) => mergeFinished(m, e.group, e.outcome),
   commit_failed: commitFailedEvent,
+  commit_succeeded: (m, e) => commitSucceeded(m, e.group, e.seq),
   split_committed: (m, e) => splitCommitted(m, e.commit),
   deliver_requested: deliveryRequested,
   delivered_marked: (m, e) => void m.effects.push(...markDelivered(m.state, e.groups, m.now)),

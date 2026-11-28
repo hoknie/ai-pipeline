@@ -1,5 +1,11 @@
 import type { Effect } from '../../machine/index.ts';
-import type { AgentRoot, FailReason, Group, RunState } from '../../types/index.ts';
+import {
+  allGroups,
+  type AgentRoot,
+  type FailReason,
+  type Group,
+  type RunState,
+} from '../../types/index.ts';
 import type { EffectRunner } from '../engine.ts';
 
 import { ActionRunner } from './actions.ts';
@@ -12,6 +18,7 @@ import { RunningAgents } from './running.ts';
 import { runtimeProblem } from './runtime-check.ts';
 import { UsageBuffers } from './usage.ts';
 import { logPath, worktreePath } from './worktrees.ts';
+import { purgeConversations } from './conversations.ts';
 
 /** Carries out the effects of the machine: agents, command actions, git and the delivery. */
 export class RunEffects implements EffectRunner {
@@ -37,7 +44,11 @@ export class RunEffects implements EffectRunner {
   }
 
   async perform(state: RunState, effects: Effect[]): Promise<void> {
-    for (const effect of effects) await this.performOne(state, effect);
+    try {
+      for (const effect of effects) await this.performOne(state, effect);
+    } finally {
+      for (const group of allGroups(state)) purgeConversations(state, group.slug);
+    }
   }
 
   busy(): boolean {
@@ -92,7 +103,7 @@ export class RunEffects implements EffectRunner {
           reason: effect.reason,
         });
       case 'commit':
-        return this.git.commit(state, effect.group, effect.stepId, effect.summary);
+        return this.git.commit(state, effect.group, effect.stepId, effect.summary, effect.seq);
       case 'commit_split':
         return this.git.commitSplit(state, effect.stepId, effect.summary);
       case 'merge':

@@ -7,11 +7,7 @@ import {
   type ProcessExit,
   type SupervisedProcess,
 } from '../../../agents/services/index.ts';
-import {
-  modelIdProblem,
-  type McpServer,
-  type Specialist,
-} from '../../../swarm-config/types/index.ts';
+import { modelIdProblem } from '../../../swarm-config/types/index.ts';
 import { attemptDirectory } from '../../../../platform/git/index.ts';
 import {
   LESSON_SKILL_NAME,
@@ -29,8 +25,8 @@ import type { ActionRunner } from './actions.ts';
 import type { AttemptKey, EffectDependencies, Prepared } from './context.ts';
 import {
   conversationFolder,
+  ensureConversation,
   effectiveSpecialist,
-  purgeConversations,
   startWithRegistryProject,
   withBridges,
   workerCommand,
@@ -42,6 +38,8 @@ import type { OutsideChanges } from './outside.ts';
 import type { RunningAgents } from './running.ts';
 import type { UsageBuffers } from './usage.ts';
 import { ensureGroupWorktree, logPath, workspaceOf } from './worktrees.ts';
+import { finishAttempt } from './conversations/outcome.ts';
+import { checkpointHistory } from './conversations/history.ts';
 
 /** The parts of the effects an attempt of a specialist uses. */
 export interface AttemptParts {
@@ -98,6 +96,7 @@ export class AttemptStarter {
     skills: AttemptSkills,
   ): Promise<void> {
     const { state, group, key, specialist, runtime, worktree } = prepared;
+    await ensureConversation(this.dependencies.context, prepared);
     logSkillWarnings(log, specialist, runtime, worktree, skills);
     const token = this.parts.running.issueToken(key);
     await this.parts.outside.begin(state, key);
@@ -127,7 +126,19 @@ export class AttemptStarter {
       this.release(token);
       if (this.dependencies.context.stopping) return undefined;
       return networkFailure(this.dependencies.network, state, key, exit).then((network) =>
-        this.dependencies.context.serial(() => this.exited(state, group, key, exit, network)),
+        this.dependencies.context.serial(() => {
+          const folder = conversationFolder(state, group.slug, prepared.attempt);
+          const session = exit.outcome.sessionId ?? prepared.attempt.resumeSession;
+          if (
+            prepared.attempt.input.review &&
+            folder &&
+            session &&
+            !exit.outcome.conversationError
+          ) {
+            checkpointHistory(runtime, folder, session, key.seq);
+          }
+          return this.exited(state, group, key, exit, network);
+        }),
       );
     });
   }
@@ -235,8 +246,8 @@ export class AttemptStarter {
       skillsDirectory,
       lessonsSkill: lessons ? LESSON_SKILL_NAME : null,
       workerCommand: workerCommand(entry, token, socket, group, specialist),
-      generation: attempt.generation,
       conversationDirectory: conversationFolder(state, group.slug, attempt),
+      generation: attempt.generation,
       sessionId: randomUUID(),
       resumeSession: attempt.resumeSession,
       claudeEditMode: state.run.config.claude.editMode,
@@ -275,31 +286,7 @@ export class AttemptStarter {
     exit: ProcessExit,
     network: string | null,
   ): Promise<void> {
-    await this.parts.actions.discardChanges(state, group);
-    const outsideChanges = await this.parts.outside.finish(state, key);
-    await this.dependencies.context.apply(state, {
-      kind: 'attempt_exited',
-      group: key.group,
-      seq: key.seq,
-      exit: {
-        sessionId: exit.outcome.sessionId,
-        usage: exit.outcome.usage,
-        failure: exit.spawnError
-          ? { kind: 'spawn', message: exit.spawnError }
-          : exit.outcome.conversationError
-            ? { kind: 'spawn', message: exit.outcome.conversationError }
-            : exit.outcome.usageLimit
-              ? { kind: 'usage_limit', resetsAt: exit.outcome.usageLimit.resetsAt }
-              : network !== null
-                ? { kind: 'network', problem: network }
-                : null,
-        outsideChanges,
-        denials: exit.outcome.denials,
-        onLimit: this.dependencies.queue.onLimitOf(state.run.repository),
-        reply: exit.outcome.reply ?? null,
-      },
-    });
-    purgeConversations(state, group.slug, key.seq);
+    await finishAttempt(this.dependencies, this.parts, state, group, key, exit, network);
   }
 
   private async fail(

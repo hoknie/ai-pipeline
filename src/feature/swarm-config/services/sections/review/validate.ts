@@ -67,6 +67,24 @@ export function checkReviewTargets(
     if (!policy) continue;
     const field = `${path}[${index}].on_reject.review`;
     const target = steps.findIndex((item) => item.id === step.onReject?.goto);
+    const participants = [step.id, step.onReject!.goto, policy.recoveryStep];
+    if (
+      steps.some((other) => {
+        const review = other.onReject?.review;
+        return (
+          other !== step &&
+          review &&
+          [other.id, other.onReject!.goto, review.recoveryStep].some(
+            (id) => id !== undefined && participants.includes(id),
+          )
+        );
+      })
+    )
+      addError(
+        ctx,
+        field,
+        'managed review cycles must not overlap: participant steps must be distinct',
+      );
     if (policy.recoveryStep) {
       const recovery = steps.findIndex((item) => item.id === policy.recoveryStep);
       if (recovery < 0 || recovery >= target)

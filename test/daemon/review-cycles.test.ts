@@ -63,7 +63,9 @@ describe('managed review integration', () => {
     );
     const state = h.running.application.services.runs.states.get(created.runId);
     const last = state.groups[0]!.attempts.filter((item) => item.stepId === 'review').at(-1)!;
-    expect(last.input.previous.filter((item) => item.stepId === 'code')).toHaveLength(1);
+    expect(last.input.continuation).toBeDefined();
+    expect(last.input.previous).toEqual([]);
+    expect(last.input.review?.implementation?.checks).toEqual(implementation(true).checks);
     await h.restart();
     expect((await h.group(created.runId, view.slug)).attempts.at(-2)?.review?.resolved[0]?.id).toBe(
       'R1',

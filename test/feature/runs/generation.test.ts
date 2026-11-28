@@ -164,3 +164,54 @@ describe('a session never crosses a provider', () => {
     });
   });
 });
+
+describe('managed session compatibility', () => {
+  it.each([
+    ['specialist', { specialist: 'another-coder' }],
+    ['runtime', { runtime: 'copilot' as const }],
+    ['provider removed', { provider: 'old-provider' }],
+    ['model', { model: 'another-model' }],
+    ['variant', { variant: 'deep' }],
+    ['reasoning effort', { reasoningEffort: 'high' as const }],
+    ['missing generation', { generation: null }],
+    ['missing exact ID', { sessionId: null, resumeSession: null }],
+  ])('opens a fresh generation after %s changes', (_name, changes) => {
+    const state = run(1, { configText: CODEX });
+    step(state);
+    finish(state, 'needs_human', { feedback: 'Continue?' });
+    Object.assign(attempts(state)[0]!, changes);
+    group(state).pending = {
+      stepIndex: 0,
+      feedback: null,
+      humanAnswer: null,
+      resume: false,
+      managedResume: true,
+    };
+    group(state).status = 'queued';
+    step(state);
+    expect(attempts(state)[1]).toMatchObject({ generation: 2, resumeSession: null });
+  });
+
+  it('keeps the latest compatible participant, but never searches through an incompatible one', () => {
+    const state = run(1, { configText: CODEX });
+    step(state);
+    finish(state, 'needs_human', { feedback: 'Continue?' });
+    const pending = {
+      stepIndex: 0,
+      feedback: null,
+      humanAnswer: null,
+      resume: false,
+      managedResume: true,
+    };
+    group(state).pending = pending;
+    group(state).status = 'queued';
+    step(state);
+    expect(attempts(state)[1]).toMatchObject({ generation: 1, resumeSession: 'session-1' });
+    finish(state, 'needs_human', { feedback: 'Continue?' });
+    attempts(state)[1]!.specialist = 'replacement';
+    group(state).pending = pending;
+    group(state).status = 'queued';
+    step(state);
+    expect(attempts(state)[2]).toMatchObject({ generation: 3, resumeSession: null });
+  });
+});

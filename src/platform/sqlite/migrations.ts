@@ -282,6 +282,7 @@ export const MIGRATIONS: string[] = [
   `,
   STATS_MIGRATION,
   ...LATER_MIGRATIONS,
+  `ALTER TABLE attempts ADD COLUMN variant TEXT; ALTER TABLE attempts ADD COLUMN reasoning_effort TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

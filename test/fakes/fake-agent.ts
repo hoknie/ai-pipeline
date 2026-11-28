@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { managedHistory } from './managed-history.ts';
 
 interface Action {
   review?: unknown;
@@ -71,6 +72,7 @@ interface Action {
   delayMs?: number;
   /** Waits until this file exists, after `delayMs`: the test decides when the agent goes on. */
   waitFor?: string;
+  exitWaitFor?: string;
   noReport?: boolean;
   hang?: boolean;
   child?: boolean;
@@ -475,6 +477,12 @@ const group = /Group: "([^"]+)"/.exec(worker.prompt)?.[1] ?? 'unknown';
 // The executor of a variant may change the model: `step@group@model` scripts only that harness.
 const model = option('--model') ?? 'default';
 mkdirSync(state, { recursive: true });
+const conversation = managedHistory(
+  mode,
+  args,
+  process.env,
+  `${worker.prompt}\n\n${worker.message}`,
+);
 appendFileSync(
   join(state, 'calls.jsonl'),
   `${JSON.stringify({
@@ -486,6 +494,8 @@ appendFileSync(
     message: worker.message,
     args,
     cwd: worker.cwd,
+    ...(conversation ?? {}),
+    workerToken: worker.args[worker.args.indexOf('--worker') + 1] ?? null,
     ...(mode === 'opencode' ? { configPath: process.env.OPENCODE_CONFIG } : {}),
     ...(mode === 'opencode' ? { configContent: process.env.OPENCODE_CONFIG_CONTENT } : {}),
     ...(mode === 'agy' ? { workerServer: worker.server } : {}),
@@ -606,7 +616,8 @@ while (action.waitFor && !existsSync(action.waitFor))
 if (action.hang) await new Promise(() => setInterval(() => undefined, 1000));
 
 const session =
-  mode === 'claude' ? (option('--session-id') ?? option('--resume') ?? 'none') : 'ses_fake';
+  conversation?.sessionId ??
+  (mode === 'claude' ? (option('--session-id') ?? option('--resume') ?? 'none') : 'ses_fake');
 if (action.usageLimit && mode === 'claude') {
   const info = {
     status: 'rejected',
@@ -802,6 +813,9 @@ if (!action.noReport || action.toolCalls?.length) {
   }
   await client.close();
 }
+
+while (action.exitWaitFor && !existsSync(action.exitWaitFor))
+  await new Promise((resolve) => setTimeout(resolve, 20));
 
 if (mode === 'claude') {
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: session }));

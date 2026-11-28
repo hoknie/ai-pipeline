@@ -131,7 +131,11 @@ describe('bounded review cycles', () => {
       );
       expect(group(loaded).rejections.review).toBe(2);
       step(loaded);
-      expect(runningAttempt(loaded).input.humanAnswer).toBe('Try a raw source model');
+      expect(
+        runningAttempt(loaded).input.decisions.some(
+          (item) => item.answer === 'Try a raw source model',
+        ),
+      ).toBe(true);
     } finally {
       store.database.close();
     }

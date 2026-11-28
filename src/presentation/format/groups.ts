@@ -36,7 +36,11 @@ export function limitNote(limitUntil: number | null): string {
   return limitUntil === null ? '' : ` (usage limit, until ${clockTime(limitUntil)})`;
 }
 
-export function formatGroup(group: GroupView, style: Style = plainStyle): string {
+export function formatGroup(
+  group: GroupView,
+  style: Style = plainStyle,
+  fullHistory = false,
+): string {
   const lines = [
     `Group ${style.accent(group.slug)} (${group.title}) · ${statusBadge(group.status, style)}${limitNote(group.limitUntil)} · run ${style.accent(group.runId)}`,
     `${style.muted('Ref:')} ${group.branch}`,
@@ -50,7 +54,7 @@ export function formatGroup(group: GroupView, style: Style = plainStyle): string
   for (const decision of group.decisions ?? []) {
     const who = decision.by;
     lines.push(
-      `${style.muted(`Answer (${who}, ${decision.stepId}):`)} ${decision.question.split('\n')[0]} → ${decision.answer}`,
+      `${style.muted(`Answer (${who}, ${decision.stepId}):`)} ${fullHistory ? decision.question : decision.question.split('\n')[0]} → ${decision.answer}`,
     );
   }
   if (group.reason) lines.push(style.danger(`Reason: ${group.reason}`));
@@ -79,6 +83,18 @@ export function formatGroup(group: GroupView, style: Style = plainStyle): string
     for (const file of group.diff.files) lines.push(`  ${fileLine(file, style)}`);
   }
   lines.push('', style.muted('Attempts:'));
+  lines.push(...attemptLines(group, style, fullHistory));
+  if (group.log)
+    lines.push(
+      '',
+      style.muted(`Log of attempt #${group.log.seq}:`),
+      ...group.log.lines.map((line) => `  ${line}`),
+    );
+  return lines.join('\n');
+}
+
+function attemptLines(group: GroupView, style: Style, fullHistory: boolean): string[] {
+  const lines: string[] = [];
   for (const attempt of group.attempts) {
     lines.push(
       `  #${attempt.seq} ${attempt.stepName} r${attempt.round} · ${attempt.specialist} (${attempt.runtime}${attempt.model ? ` ${attempt.model}` : ''}) · ${statusBadge(attempt.status, style)}${attempt.verdict ? ` ${attempt.verdict}` : ''} · ${seconds(attempt.durationMs)} · ${formatUsage(attempt.usage, style)}`,
@@ -97,20 +113,20 @@ export function formatGroup(group: GroupView, style: Style = plainStyle): string
     }
     if (attempt.summary) lines.push(`     summary: ${attempt.summary}`);
     if (attempt.feedback) lines.push(`     feedback: ${attempt.feedback}`);
+    if (fullHistory) {
+      for (const field of ['review', 'implementation', 'strategy'] as const) {
+        if (attempt[field]) lines.push(`     ${field}: ${JSON.stringify(attempt[field], null, 2)}`);
+      }
+    }
     if (attempt.decision) {
+      if (fullHistory) lines.push(`     question: ${attempt.decision.question}`);
       lines.push(`     answer (${attempt.decision.by}): ${attempt.decision.answer}`);
     }
     if (attempt.reason) lines.push(style.danger(`     reason: ${attempt.reason}`));
     for (const denial of attempt.denials) lines.push(`     denied: ${denialLine(denial)}`);
   }
   if (group.attempts.length === 0) lines.push('  none yet');
-  if (group.log)
-    lines.push(
-      '',
-      style.muted(`Log of attempt #${group.log.seq}:`),
-      ...group.log.lines.map((line) => `  ${line}`),
-    );
-  return lines.join('\n');
+  return lines;
 }
 
 function denialLine(denial: DenialView): string {

@@ -4,6 +4,7 @@ import {
   withConfigDefaults,
   type ResolvedConfig,
   type Runtime,
+  type ReasoningEffort,
 } from '../../swarm-config/types/index.ts';
 import type { HumanDecision } from '../../agents/types/index.ts';
 import type { Database, Row } from '../../../platform/sqlite/index.ts';
@@ -150,6 +151,10 @@ function hydrateAttempt(row: Row): Attempt {
     specialist: String(row.specialist),
     runtime: String(row.runtime) as Runtime,
     model: text(row.model ?? null),
+    ...(typeof row.variant === 'string' ? { variant: row.variant } : {}),
+    ...(typeof row.reasoning_effort === 'string'
+      ? { reasoningEffort: row.reasoning_effort as ReasoningEffort }
+      : {}),
     generation:
       row.generation === null || row.generation === undefined ? null : Number(row.generation),
     ...(row.chain_index !== null && row.chain_index !== undefined

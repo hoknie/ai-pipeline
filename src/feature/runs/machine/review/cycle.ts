@@ -16,7 +16,10 @@ export function finishRecovery(group: Group, attempt: Attempt, steps: Step[]): b
   const reviewer = steps.find((step) => step.id === attempt.input.review?.reviewerStep);
   if (!reviewer?.onReject) return false;
   group.status = 'queued';
-  group.pending = freshPending(steps.findIndex((step) => step.id === reviewer.onReject?.goto));
+  group.pending = {
+    ...freshPending(steps.findIndex((step) => step.id === reviewer.onReject?.goto)),
+    managedResume: true,
+  };
   return true;
 }
 
@@ -36,7 +39,7 @@ export function managedRejection(
   const target = steps.findIndex((step) => step.id === reject.goto);
   const stagnant = stagnantRounds(group, attempt.stepId) >= policy.stagnantRounds;
   const exhausted = rounds > reject.maxRounds;
-  group.pending = { ...freshPending(target), feedback };
+  group.pending = { ...freshPending(target), feedback, managedResume: true };
   if (!exhausted && !stagnant) {
     group.status = 'queued';
     return true;

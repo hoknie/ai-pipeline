@@ -57,6 +57,7 @@ export function createLifecycle(
         await stats.ledger.backfill();
         // A delivery cut off by the restart starts again.
         for (const { state, effects } of recovered) await runs.effects.perform(state, effects);
+        await sweepFinishedConversations(runs);
         await runs.engine.schedule();
         await queue.advance.resume();
         // Incidents from before the start, in finished runs too.
@@ -84,6 +85,16 @@ export function createLifecycle(
       database.close();
     },
   };
+}
+
+/** A crash after persisting completion may leave homes of runs that no longer need recovery. */
+async function sweepFinishedConversations(runs: DaemonServices['runs']): Promise<void> {
+  let cursor: string | undefined;
+  do {
+    const page = runs.states.page(100, cursor);
+    for (const state of page.runs) await runs.effects.perform(state, []);
+    cursor = page.next ?? undefined;
+  } while (cursor !== undefined);
 }
 
 /** How often the audit journal is cleared of old entries. */

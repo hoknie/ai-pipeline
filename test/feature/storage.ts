@@ -87,6 +87,8 @@ export function dropQueueFilter(database: import('node:sqlite').DatabaseSync): v
   database.exec('DROP TABLE IF EXISTS probe_admissions');
   dropColumn(database, 'stats_attempts', 'is_probe');
   dropColumn(database, 'stats_runs', 'is_probe');
+  dropColumn(database, 'attempts', 'variant');
+  dropColumn(database, 'attempts', 'reasoning_effort');
   dropColumn(database, 'queue_items', 'delivery_branch_json');
   dropColumn(database, 'runs', 'delivery_branch_json');
   dropColumn(database, 'runs', 'source_commit');

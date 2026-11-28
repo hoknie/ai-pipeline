@@ -12,13 +12,12 @@ import {
   describeFailReason,
   findGroup,
   freshPending,
-  isActionGroup,
   isMessageGroup,
   isRepairGroup,
   isResolveGroup,
-  isSplitGroup,
   isTerminal,
   nextUnskipped,
+  reviewStep,
   runPipeline,
   stepStates,
   stepsOf,
@@ -63,6 +62,9 @@ export function restorePending(group: Group): void {
     feedback: last.input.feedback,
     humanAnswer: last.input.humanAnswer,
     ...(last.input.reviewed ? { reviewed: true } : {}),
+    ...(last.input.review?.role === 'recovery'
+      ? { recoveryFor: last.input.review.reviewerStep }
+      : {}),
   };
 }
 
@@ -94,7 +96,12 @@ export function advanceStep(m: Ctx, group: Group, current: number): void {
   const next = current + 1;
   if (next < stepsOf(m.state.run, group).length) {
     group.status = 'queued';
-    group.pending = freshPending(next);
+    group.pending = {
+      ...freshPending(next),
+      ...(reviewStep(m.state.run, group, stepsOf(m.state.run, group)[next]!.id)
+        ? { managedResume: true }
+        : {}),
+    };
   } else {
     enqueueMerge(m, group, false);
   }
@@ -260,7 +267,12 @@ export function skipAhead(m: Ctx): void {
   }
 }
 
-export function commitEffect(m: Ctx, group: Group, attempt: Attempt, summary: string): Effect {
+export function commitEffect(
+  m: Ctx,
+  group: Group,
+  attempt: Attempt,
+  summary: string,
+): Extract<Effect, { kind: 'commit' }> {
   return {
     kind: 'commit',
     run: m.state.run.id,
@@ -297,26 +309,4 @@ export function actionFinished(m: Ctx, slug: string, seq: number, outcome: Actio
   attempt.status = 'failed';
   attempt.reason = reason;
   failGroup(m, group, reason);
-}
-
-/** The commit of a step failed. The group of an action is merged by then: it fails, and the pipeline waits. */
-export function commitFailed(m: Ctx, slug: string, message: string): void {
-  const group = groupOf(m, slug);
-  if (isSplitGroup(group)) {
-    // The groups were created by the split and wait for its commit: without it they have nothing
-    // to start from. `merged` is terminal, so the split fails here instead of through `failGroup`;
-    // the pending step is restored here for the retry the same way.
-    m.state.groups = [];
-    restorePending(group);
-    group.status = 'failed';
-    group.reason = describeFailReason({ kind: 'git', message });
-    return;
-  }
-  if (!isActionGroup(group)) {
-    failGroup(m, group, { kind: 'git', message });
-    return;
-  }
-  group.status = 'failed';
-  group.reason = describeFailReason({ kind: 'git', message });
-  group.pending = freshPending(0);
 }

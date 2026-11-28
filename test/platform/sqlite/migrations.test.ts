@@ -48,7 +48,7 @@ describe('migrations', () => {
       'DROP INDEX attempts_history_order; DROP INDEX runs_history_repository;',
     );
     dropQueueFilter(previous.database.connection);
-    previous.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 29}`);
+    previous.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 30}`);
     previous.database.close();
 
     const migrated = openStorage(path);
@@ -115,7 +115,7 @@ describe('migration to hidden refs', () => {
     expect(loaded.run).toMatchObject({ title: null, name: null, namingUsage: null });
     expect(loaded.run.fromQueue).toBe(false);
     expect(loaded.run.config.claude.settings).toBe('isolated');
-    expect(SCHEMA_VERSION).toBe(58);
+    expect(SCHEMA_VERSION).toBe(59);
     expect(loaded.groups[0]!.questions).toBeNull();
   });
 });
@@ -128,8 +128,8 @@ describe('migration to project tags', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const database = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -33).forEach((sql) => database.exec(sql));
-    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 33}`);
+    MIGRATIONS.slice(0, -34).forEach((sql) => database.exec(sql));
+    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 34}`);
     prepare(database);
     migrate(database);
     return database;
@@ -248,7 +248,7 @@ describe('pipeline rename', () => {
       .prepare('UPDATE runs SET config_json = ? WHERE id = ?')
       .run(JSON.stringify(snapshot), state.run.id);
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 31}`);
+    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 32}`);
     old.database.close();
     const store = openStorage(databasePath(directory));
     const loaded = store.runs.loadRun(state.run.id)!;
@@ -278,7 +278,7 @@ describe('project attributes', () => {
     old.known.addRepository('/a/app', 9);
     dropQueueFilter(old.database.connection);
     dropProjectAttributes(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 30}`);
+    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 31}`);
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(
@@ -304,7 +304,7 @@ describe('migration to the usage journal', () => {
     old.runs.saveRun(state);
     old.database.exec('DROP TABLE stats_attempts; DROP TABLE stats_runs; DROP TABLE stats_meta;');
     dropQueueFilter(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 28}`);
+    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 29}`);
     old.database.close();
     const store = openStorage(databasePath(directory));
     const names = (type: string) =>
@@ -339,7 +339,7 @@ describe('migration to pipeline variants', () => {
     old.queues.saveQueue(queue);
     // a database written before the variants: the column is not there, the rows are
     dropQueueFilter(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 27}`);
+    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 28}`);
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.runs.loadRun('variant-run')?.run.variant).toBe('default');
@@ -355,7 +355,7 @@ describe('migration to attachments', () => {
     const state = run(1);
     old.runs.saveRun(state);
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 25}`);
+    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 26}`);
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.runs.loadRun(state.run.id)?.run.attachments).toEqual([]);
@@ -396,7 +396,10 @@ describe('migration that removes the cost', () => {
     old.database.exec(
       'ALTER TABLE queue_items DROP COLUMN delivery_branch_json; ALTER TABLE runs DROP COLUMN delivery_branch_json; ALTER TABLE runs DROP COLUMN source_commit; ALTER TABLE runs DROP COLUMN source_branch',
     );
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 23}`);
+    old.database.exec(
+      'ALTER TABLE attempts DROP COLUMN variant; ALTER TABLE attempts DROP COLUMN reasoning_effort',
+    );
+    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 24}`);
     old.database.close();
     const store = openStorage(databasePath(directory));
     const loaded = store.runs.loadRun(state.run.id)!;
@@ -418,8 +421,8 @@ describe('migration to task links', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const database = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -22).forEach((sql) => database.exec(sql));
-    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 22}`);
+    MIGRATIONS.slice(0, -23).forEach((sql) => database.exec(sql));
+    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 23}`);
     prepare(database);
     migrate(database);
     return database;
@@ -505,8 +508,8 @@ describe('migration to task links', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const legacy = new DatabaseSync(path);
-    MIGRATIONS.slice(0, -22).forEach((sql) => legacy.exec(sql));
-    legacy.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 22}`);
+    MIGRATIONS.slice(0, -23).forEach((sql) => legacy.exec(sql));
+    legacy.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 23}`);
     addQueue(legacy, '/a');
     addItemRow(legacy, 'q1', '/a', 0, ['q0'], []);
     addTag(legacy, 'foreign', 'r2');
@@ -535,7 +538,7 @@ describe('migration to the global queue', () => {
     addItem(queue, { pipeline: 'feature', task: 'task' }, 'q1', 2);
     old.queues.saveQueue(queue);
     dropQueueFilter(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 26}`);
+    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 27}`);
     old.database.close();
     const store = openStorage(databasePath(directory));
     const row = store.database.prepare('SELECT * FROM global_queue').all() as Record<
@@ -561,8 +564,8 @@ describe('migration to the chain item of an attempt', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const database = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -back - 1).forEach((sql) => database.exec(sql));
-    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - back - 1}`);
+    MIGRATIONS.slice(0, -back - 2).forEach((sql) => database.exec(sql));
+    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - back - 2}`);
     prepare(database);
     migrate(database);
     return database;
@@ -617,8 +620,8 @@ describe('migration to the generation of a conversation', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const database = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -19).forEach((sql) => database.exec(sql));
-    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 19}`);
+    MIGRATIONS.slice(0, -20).forEach((sql) => database.exec(sql));
+    database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 20}`);
     prepare(database);
     migrate(database);
     return database;
@@ -731,8 +734,8 @@ describe('migration of an identity database to sign-in by a provider', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -16).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 16}`);
+    MIGRATIONS.slice(0, -17).forEach((sql) => old.exec(sql));
+    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 17}`);
     old
       .prepare(
         "INSERT INTO users (id, email, email_key, name, created_at) VALUES ('u1', 'a@x.io', 'a@x.io', 'a', 1)",
@@ -765,8 +768,8 @@ describe('migration of a database to sign-in by SAML', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -15).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 15}`);
+    MIGRATIONS.slice(0, -16).forEach((sql) => old.exec(sql));
+    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 16}`);
     old
       .prepare(
         "INSERT INTO users (id, email, email_key, name, created_at) VALUES ('u1', 'a@x.io', 'a@x.io', 'a', 1)",
@@ -791,8 +794,8 @@ describe('migration of a database to the author and the audit journal', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -14).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 14}`);
+    MIGRATIONS.slice(0, -15).forEach((sql) => old.exec(sql));
+    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 15}`);
     old
       .prepare(
         "INSERT INTO runs (id, repository, pipeline, base_commit, branch, created_at, config_json, dirty_warning, next_merge_seq) VALUES ('old-run', '/repo', 'f', 'abc', 'b', 1, '{}', 0, 0)",
@@ -839,8 +842,8 @@ describe('migration of the usage journal to the author', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -13).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 13}`);
+    MIGRATIONS.slice(0, -14).forEach((sql) => old.exec(sql));
+    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 14}`);
     old
       .prepare(
         "INSERT INTO stats_runs (run_id, repository, pipeline, created_at, finished_at, wall_ms, outcome) VALUES ('r1', '/repo', 'f', 1, 2, 1, 'finished')",
@@ -868,8 +871,8 @@ describe('migration to the remote branch of a run', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -12).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 12}`);
+    MIGRATIONS.slice(0, -13).forEach((sql) => old.exec(sql));
+    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 13}`);
     old
       .prepare(
         "INSERT INTO runs (id, repository, pipeline, base_commit, branch, created_at, config_json, dirty_warning, next_merge_seq) VALUES ('old-run', '/repo', 'f', 'abc', 'b', 1, '{}', 0, 0)",
@@ -888,8 +891,8 @@ describe('migration of a database to the notifications', () => {
     const { DatabaseSync } = await import('node:sqlite');
     const { MIGRATIONS } = await import('../../../src/platform/sqlite/index.ts');
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -11).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 11}`);
+    MIGRATIONS.slice(0, -12).forEach((sql) => old.exec(sql));
+    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 12}`);
     old
       .prepare(
         "INSERT INTO runs (id, repository, pipeline, base_commit, branch, created_at, config_json, dirty_warning, next_merge_seq) VALUES ('old-run', '/repo', 'f', 'abc', 'b', 1, '{}', 0, 0)",

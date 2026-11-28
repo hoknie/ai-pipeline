@@ -11,6 +11,13 @@ import { dirname, join } from 'node:path';
  * Scripted through AIP_FAKE_SCRIPT like fake-agent.ts.
  */
 interface Action {
+  review?: unknown;
+  implementation?: unknown;
+  strategy?: unknown;
+  /** Holds the process alive after its report has been accepted. */
+  exitWaitFor?: string;
+  /** On SIGTERM, acknowledge the signal but remain alive until this file exists. */
+  terminateWaitFor?: string;
   verdict?: 'done' | 'rejected' | 'needs_human';
   summary?: string;
   feedback?: string;
@@ -202,15 +209,20 @@ const resumed = lay.resume;
 const sessionId = resumed ?? idOf();
 const historyFile = join(lay.history, `${sessionId}.jsonl`);
 let before = 0;
+let historyBefore: string[] = [];
 if (resumed !== null) {
   if (!existsSync(historyFile)) {
     emit({ type: 'error', message: `no history for ${resumed}` });
     process.exit(3);
   }
-  before = readFileSync(historyFile, 'utf8').split('\n').filter(Boolean).length;
+  historyBefore = readFileSync(historyFile, 'utf8').split('\n').filter(Boolean);
+  before = historyBefore.length;
 }
 mkdirSync(lay.history, { recursive: true });
-appendFileSync(historyFile, `${JSON.stringify({ prompt: lay.prompt })}\n`);
+appendFileSync(
+  historyFile,
+  `${JSON.stringify({ role: 'user', content: lay.prompt, prompt: lay.prompt })}\n`,
+);
 
 const step = /Step: "([^"]+)"/.exec(lay.prompt)?.[1] ?? 'unknown';
 const group = /Group: "([^"]+)"/.exec(lay.prompt)?.[1] ?? 'unknown';
@@ -219,6 +231,7 @@ appendFileSync(
   join(state, 'calls.jsonl'),
   `${JSON.stringify({
     mode,
+    pid: process.pid,
     step,
     group,
     args,
@@ -226,6 +239,8 @@ appendFileSync(
     resume: resumed,
     sessionId,
     historyBefore: before,
+    history: historyBefore,
+    prompt: lay.prompt,
     historyFile,
     worker: lay.server,
     workerToken: workerArgs[workerArgs.indexOf('--worker') + 1] ?? null,
@@ -238,6 +253,14 @@ const count = existsSync(counterPath) ? Number(readFileSync(counterPath, 'utf8')
 writeFileSync(counterPath, String(count + 1));
 const actions: Action[] = script[`${step}@${group}`] ?? script[step] ?? [];
 const action: Action = actions[Math.min(count, actions.length - 1)] ?? {};
+if (action.terminateWaitFor) {
+  process.on('SIGTERM', async () => {
+    writeFileSync(`${action.terminateWaitFor}.signalled`, String(process.pid));
+    while (!existsSync(action.terminateWaitFor!))
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    process.exit(0);
+  });
+}
 
 if (!action.noSessionEvent) start(action.wrongId ?? sessionId, action.wrongId !== undefined);
 say(sessionId, 'working');
@@ -330,6 +353,9 @@ if (!action.noReport && lay.server) {
     verdict: action.verdict ?? 'done',
     summary: action.summary ?? `${mode} done`,
     ...(action.feedback ? { feedback: action.feedback } : {}),
+    ...(action.review !== undefined ? { review: action.review } : {}),
+    ...(action.implementation !== undefined ? { implementation: action.implementation } : {}),
+    ...(action.strategy !== undefined ? { strategy: action.strategy } : {}),
   };
   if (action.realWorker) await reportThroughWorker(lay.server, input);
   else {
@@ -339,6 +365,9 @@ if (!action.noReport && lay.server) {
       summary: input.summary,
       feedback: action.feedback ?? null,
       questions: null,
+      ...(action.review !== undefined ? { review: action.review } : {}),
+      ...(action.implementation !== undefined ? { implementation: action.implementation } : {}),
+      ...(action.strategy !== undefined ? { strategy: action.strategy } : {}),
     });
   }
   appendFileSync(
@@ -346,4 +375,6 @@ if (!action.noReport && lay.server) {
     `${JSON.stringify({ step, group, via: action.realWorker ? 'mcp' : 'direct' })}\n`,
   );
 }
+while (action.exitWaitFor && !existsSync(action.exitWaitFor))
+  await new Promise((resolve) => setTimeout(resolve, 20));
 process.exit(action.exitCode ?? 0);

@@ -37,7 +37,19 @@ export interface StrategyReport {
 }
 
 /** A compact handoff; the full reports remain in the attempt history. */
+export interface ReviewRevision {
+  run: string;
+  group: string;
+  reviewerStep: string;
+  implementationStep: string;
+  /** Logical handoff round, independent of Attempt.round and retry count. */
+  round: number;
+  implementationSeq?: number;
+}
+
 export interface ReviewAssignment {
+  /** Assigned by the daemon at spawn; absent in older snapshots. */
+  revision?: ReviewRevision;
   role: 'review' | 'implementation' | 'recovery';
   reviewerStep: string;
   findings: ReviewFinding[];

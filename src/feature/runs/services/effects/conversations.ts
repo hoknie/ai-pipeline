@@ -6,7 +6,6 @@ import type { Runtime as RuntimeName } from '../../../swarm-config/types/index.t
 import { attemptDirectory } from '../../../../platform/git/index.ts';
 import { expandMcpServers } from '../../../agents/types/index.ts';
 import type { McpServer, Specialist } from '../../../swarm-config/types/index.ts';
-import type { AttemptExit } from '../../machine/events.ts';
 import type { RemoteMcpPort } from '../../ports/index.ts';
 import {
   SPLIT_GROUP,
@@ -20,7 +19,9 @@ import {
 } from '../../types/index.ts';
 
 import type { EffectDependencies } from './context.ts';
+import { failBeforeSpawn, waitingToSpawn } from './conversations/before-spawn.ts';
 import { workspaceOf } from './worktrees.ts';
+import { preservedHistory } from './conversations/history.ts';
 
 /**
  * The private state of the conversation of an attempt: the folder of its group, then the step, the
@@ -41,10 +42,7 @@ export function conversationFolder(
 export function purgeGroupConversations(state: RunState, groupSlug: string): void {
   const group = findGroup(state, groupSlug);
   if (group?.status !== 'merged') return;
-  for (const item of group.attempts) {
-    const folder = conversationFolder(state, groupSlug, item);
-    if (folder) rmSync(folder, { recursive: true, force: true });
-  }
+  purgeConversations(state, groupSlug);
 }
 
 /**
@@ -53,26 +51,102 @@ export function purgeGroupConversations(state: RunState, groupSlug: string): voi
  * cancelled group may be retried). A conversation that waits for a person, a limit or a restart of
  * the daemon is kept.
  */
-export function purgeConversations(state: RunState, groupSlug: string, seq: number): void {
+export function purgeConversations(state: RunState, groupSlug: string, _seq?: number): void {
   const group = findGroup(state, groupSlug);
-  const attempt = group?.attempts.find((item) => item.seq === seq);
-  if (!group || !attempt) return;
-  const remove = (item: Attempt): void => {
-    const folder = conversationFolder(state, groupSlug, item);
-    if (folder) rmSync(folder, { recursive: true, force: true });
-  };
-  if (group.status === 'merged') {
-    purgeGroupConversations(state, groupSlug);
-    return;
+  if (!group) return;
+  const reachable = new Set(
+    group.attempts
+      .filter((item) => reachableConversation(state, group, item))
+      .map((item) => conversationFolder(state, groupSlug, item)),
+  );
+  const folders = new Set(group.attempts.map((item) => conversationFolder(state, groupSlug, item)));
+  for (const folder of folders) {
+    if (!folder || reachable.has(folder)) continue;
+    // A transient filesystem failure is retried on the next transition or daemon recovery.
+    try {
+      rmSync(folder, { recursive: true, force: true });
+    } catch {
+      /* keep the attempt reference */
+    }
   }
-  const verdict = attempt.report?.verdict;
+}
+
+/** Reachability belongs to generations: an older attempt may share the current one's home. */
+function reachableConversation(state: RunState, group: Group, item: Attempt): boolean {
+  // Logical cancellation/timeout is not the process exit: the CLI may still write its home.
+  if (item.awaitingExit || item.status === 'running') return true;
+  if (state.run.cleanedAt !== null) return false;
+  if (group.status === 'merged') return false;
+  if (group.attempts.findLast((candidate) => candidate.stepId === item.stepId) !== item)
+    return false;
+  const steps = stepsOf(state.run, group);
+  const step = steps.find((candidate) => candidate.id === item.stepId);
+  if (!step || specialistOfStep(state.run, group, step)?.slug !== item.specialist) return false;
   if (
-    attempt.status === 'finished' &&
-    (verdict === 'done' || verdict === 'rejected') &&
-    !attempt.input.humanReview
-  ) {
-    remove(attempt);
+    group.status === 'queued' &&
+    group.pending?.stepIndex === item.stepIndex &&
+    !group.pending.resume &&
+    !group.pending.managedResume
+  )
+    return false;
+  const reviewer = steps.find(
+    (candidate) =>
+      candidate.onReject?.review &&
+      (candidate.id === item.stepId || candidate.onReject.goto === item.stepId),
+  );
+  if (reviewer) {
+    const lastReview = group.attempts.findLast((candidate) => candidate.stepId === reviewer.id);
+    const accepted =
+      lastReview?.status === 'finished' &&
+      lastReview.report?.verdict === 'done' &&
+      (group.status === 'merging' || (group.pending?.stepIndex ?? -1) > steps.indexOf(reviewer));
+    return !accepted;
   }
+  return (
+    item.input.humanReview === true ||
+    item.status !== 'finished' ||
+    !['done', 'rejected'].includes(item.report?.verdict ?? '')
+  );
+}
+
+/** A missing private history never receives the compact handoff of a verified continuation. */
+export function unavailableConversation(
+  prepared: Pick<import('./context.ts').Prepared, 'state' | 'group' | 'attempt' | 'runtime'>,
+): boolean {
+  const { state, group, attempt, runtime } = prepared;
+  const folder = conversationFolder(state, group.slug, attempt);
+  return (
+    attempt.input.review !== undefined &&
+    attempt.resumeSession !== null &&
+    attempt.generation !== null &&
+    (!folder ||
+      !preservedHistory(
+        runtime,
+        folder,
+        attempt.resumeSession,
+        group.attempts.findLast(
+          (previous) =>
+            previous.seq < attempt.seq &&
+            previous.stepId === attempt.stepId &&
+            previous.generation === attempt.generation,
+        )?.seq,
+      ))
+  );
+}
+
+export async function ensureConversation(
+  context: EffectDependencies['context'],
+  prepared: Pick<
+    import('./context.ts').Prepared,
+    'state' | 'group' | 'attempt' | 'runtime' | 'key'
+  >,
+): Promise<void> {
+  if (!unavailableConversation(prepared)) return;
+  await context.apply(prepared.state, {
+    kind: 'conversation_unavailable',
+    group: prepared.key.group,
+    seq: prepared.key.seq,
+  });
 }
 
 /** The specialist as the attempt runs it: the runtime, model and variant the chain chose. */
@@ -81,8 +155,8 @@ export function effectiveSpecialist(specialist: Specialist, attempt: Attempt): S
     ...specialist,
     runtime: attempt.runtime as Specialist['runtime'],
     model: attempt.model,
-    ...(attempt.variant !== undefined ? { variant: attempt.variant } : {}),
-    ...(attempt.reasoningEffort !== undefined ? { reasoningEffort: attempt.reasoningEffort } : {}),
+    variant: attempt.variant,
+    reasoningEffort: attempt.reasoningEffort,
   };
 }
 
@@ -262,24 +336,9 @@ export async function startWithRegistryProject(
       context.stopping
         ? undefined
         : context.serial(async () => {
-            if (context.stopping) return;
-            const attempt = findGroup(state, slug)?.attempts.find((item) => item.seq === seq);
-            // Cancelled, finished or started while the registry was asked: nothing to start.
-            if (attempt?.status !== 'running') return;
-            const exitWith = (failure: AttemptExit['failure']): Promise<void> =>
-              context.apply(state, {
-                kind: 'attempt_exited',
-                group: slug,
-                seq,
-                exit: { sessionId: null, usage: null, failure, outsideChanges: [] },
-              });
+            if (!(await waitingToSpawn(context, state, { run: state.run.id, group: slug, seq })))
+              return;
             try {
-              if (attempt.reason !== null) {
-                // A pause or a message came while the registry was asked: no process exists to
-                // stop, so the attempt ends as if it had been stopped, and the machine goes on.
-                await exitWith(null);
-                return;
-              }
               if (answer !== null) {
                 await context.apply(state, {
                   kind: 'registry_project_resolved',
@@ -292,7 +351,7 @@ export async function startWithRegistryProject(
             } catch (error) {
               const current = findGroup(state, slug)?.attempts.find((item) => item.seq === seq);
               if (current?.status !== 'running') return;
-              await exitWith({ kind: 'spawn', message: (error as Error).message });
+              await failBeforeSpawn(context, state, slug, seq, error);
             }
           }),
     )

@@ -26,6 +26,8 @@ export interface HumanQuestion {
 }
 
 export interface Report {
+  /** Daemon-owned commit barrier; never copied from a worker report. */
+  handoff?: 'committing' | 'accepted';
   review?: ReviewReport;
   implementation?: ImplementationReport;
   strategy?: StrategyReport;
@@ -217,6 +219,8 @@ export interface Attempt {
   /** The provider the run asked for when the tier of the step had no enabled item of it. */
   requestedProvider?: string;
   status: AttemptStatus;
+  /** Managed process/preparation has not acknowledged exit, even if cancellation changed status. */
+  awaitingExit?: boolean;
   input: StepInput;
   resumeSession: string | null;
   sessionId: string | null;

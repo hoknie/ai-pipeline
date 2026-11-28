@@ -10,6 +10,7 @@ class CopilotParser implements OutputParser {
   private sessionId: string | null = null;
   private total: Usage | null = null;
   private error: string | null = null;
+  private taskStarted = false;
   private readonly expected: string | null;
 
   constructor(expected: string | null) {
@@ -26,6 +27,12 @@ class CopilotParser implements OutputParser {
     const parsed = copilotEvent.safeParse(value);
     if (!parsed.success) return;
     const event = parsed.data;
+    if (
+      event.type === 'assistant.message' ||
+      event.type === 'tool.execution_start' ||
+      event.type === 'tool.execution_complete'
+    )
+      this.taskStarted = true;
     if (event.type === 'session.start') this.sessionId ??= event.data.sessionId;
     else if (event.type === 'assistant.usage') {
       this.total = {
@@ -51,7 +58,15 @@ class CopilotParser implements OutputParser {
           : `copilot: resumed session ${this.sessionId} is not the stored conversation ${this.expected}`;
       sessionId = null;
     }
-    return { sessionId, usage: this.usage(), error: this.error, conversationError, denials: [] };
+    return {
+      sessionId,
+      sessionStarted: this.sessionId !== null,
+      taskStarted: this.taskStarted,
+      usage: this.usage(),
+      error: this.error,
+      conversationError,
+      denials: [],
+    };
   }
 }
 

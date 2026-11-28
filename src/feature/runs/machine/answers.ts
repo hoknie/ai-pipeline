@@ -16,6 +16,8 @@ import {
   findingsText,
 } from '../types/index.ts';
 import type { Ctx } from './events.ts';
+import { verdictOf } from './exits.ts';
+import { resumeVerdict } from './review/handoff.ts';
 import { groupOf, runningAttempt } from './steps.ts';
 import { questionsText } from './texts.ts';
 
@@ -76,6 +78,7 @@ export function answerQuestion(
     if (group.humanOnly === 'review') group.pending.reviewed = true;
   }
   group.humanOnly = null;
+  resumeVerdict(m, group, verdictOf);
 }
 
 /** The first session of the active attempt wins; late output cannot revive a stopped attempt. */
@@ -117,6 +120,9 @@ export function reportAttempt(m: Ctx, slug: string, seq: number, report: Report)
   if (!attempt) throw rejected(`attempt ${seq} is not running`);
   if (attempt.reason?.kind === 'message') {
     throw rejected(`attempt ${seq} was interrupted by a message`);
+  }
+  if (attempt.input.review && attempt.report !== null) {
+    throw rejected(`attempt ${seq} already reported`);
   }
   const problem = validateReport(report);
   if (problem !== null) throw rejected(`invalid report: ${problem}`);

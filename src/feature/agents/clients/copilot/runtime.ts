@@ -15,6 +15,8 @@ import {
 import {
   attemptServers,
   conversationOf,
+  hasSessionHistory,
+  sessionHistoryFingerprint,
   gateFiles,
   serverNote,
   toolPolicy,
@@ -153,6 +155,10 @@ export function createCopilotRuntime(
   return {
     name: 'copilot',
     executable,
+    canResume: (directory, id) =>
+      hasSessionHistory(join(directory, 'copilot-home', 'session-state'), id),
+    historyFingerprint: (directory, id) =>
+      sessionHistoryFingerprint(join(directory, 'copilot-home', 'session-state'), id),
     builtinTools: [],
     listModels: () => Promise.resolve({ models: [], error: null }),
     buildLaunch(context) {
