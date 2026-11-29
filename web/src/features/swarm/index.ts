@@ -1,4 +1,4 @@
-export { SwarmWorkspace } from './SwarmWorkspace.tsx';
+export { SwarmWorkspace } from './workspace.ts';
 export { lastSwarmTab, recalledSwarm, rememberSwarm, forgetSwarm } from './memory.ts';
 export {
   routeOfSwarmTarget,
