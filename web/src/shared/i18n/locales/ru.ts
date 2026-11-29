@@ -1338,6 +1338,7 @@ export const ru: Dictionary = {
       edit: 'Изменить',
       cancel: 'Отмена',
       runNow: 'Запустить сейчас',
+      starting: 'Запускаю…',
       paused: 'На паузе',
       frozen: 'Заморожена',
       continue: 'Продолжить',

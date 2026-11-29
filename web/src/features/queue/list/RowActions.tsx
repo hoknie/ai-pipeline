@@ -1,4 +1,4 @@
-import { CirclePause, Eye, Play, Undo2, X } from 'lucide-react';
+import { CirclePause, Eye, Loader2, Play, Undo2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useAccess } from '../../../shared/lib/access/useAccess.ts';
@@ -29,6 +29,7 @@ export function RowActions({
   const access = useAccess(actions.apiOf(item), queue.repository);
   const off = !access.can('queue.edit', item.author?.id);
   const denied = access.hint('queue.edit', item.author?.id);
+  const starting = actions.starting?.[item.id] === true;
   return (
     <span className="ml-auto flex shrink-0 gap-1" data-actions="">
       <RowAction
@@ -50,13 +51,24 @@ export function RowActions({
         <CirclePause />
       </RowAction>
       <RowAction
-        label={item.hold === null ? t('queue.list.runNow') : t('queue.list.continue')}
+        label={
+          starting
+            ? t('queue.list.starting')
+            : item.hold === null
+              ? t('queue.list.runNow')
+              : t('queue.list.continue')
+        }
         hint={denied ?? runNowTip(queue, item, t)}
         disabled={off}
+        busy={starting}
         className="text-status-ok hover:text-status-ok"
         onClick={() => void actions.runNow(item)}
       >
-        <Play />
+        {starting ? (
+          <Loader2 className="motion-safe:animate-spin" aria-hidden />
+        ) : (
+          <Play aria-hidden />
+        )}
       </RowAction>
       <RowAction
         label={t('queue.list.remove')}

@@ -1284,6 +1284,7 @@ export const zh: Dictionary = {
       edit: '修改',
       cancel: '取消',
       runNow: '立即运行',
+      starting: '正在启动…',
       paused: '已暂停',
       frozen: '已冻结',
       continue: '继续',

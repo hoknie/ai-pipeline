@@ -1340,6 +1340,7 @@ export const es: Dictionary = {
       edit: 'Editar',
       cancel: 'Cancelar',
       runNow: 'Ejecutar ahora',
+      starting: 'Iniciando…',
       paused: 'En pausa',
       frozen: 'Congelada',
       continue: 'Continuar',

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -52,6 +52,12 @@ function editPayload(item: QueueItemView, fields: EditFields) {
 
 type Confirm = ReturnType<typeof useConfirm>;
 
+/** The record without one key: the button state goes back after its request settles. */
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _shown, ...rest } = record;
+  return rest;
+}
+
 /** Asks before starting an item whose predecessors are not done. */
 async function confirmUnmet(confirm: Confirm, t: TFunction, item: QueueItemView): Promise<boolean> {
   if (item.readiness === 'ready' || item.hold !== null) return true;
@@ -80,6 +86,9 @@ export function useQueueActions(
   const [started, setStarted] = useState<{ item: string; runId: string } | null>(null);
   // the shown state of the buttons while their request is on its way
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  // the items whose start request is in flight: the play button turns into a spinner and stays off
+  const [starting, setStarting] = useState<Record<string, boolean>>({});
+  const startInFlight = useRef(new Set<string>());
   const fail = (failure: unknown) => {
     setMessage((failure as Error).message);
     void refresh();
@@ -107,9 +116,13 @@ export function useQueueActions(
   };
 
   const runNow = async (item: QueueItemView) => {
-    if (!(await confirmUnmet(confirm, t, item))) return;
-    setMessage(null);
+    // A second click on the same row must not send a second request, even before React re-renders.
+    if (startInFlight.current.has(item.id)) return;
+    startInFlight.current.add(item.id);
+    setStarting((current) => ({ ...current, [item.id]: true }));
     try {
+      if (!(await confirmUnmet(confirm, t, item))) return;
+      setMessage(null);
       const created = await scope.apiOf(item).queueRunNow(item.id);
       setStarted({ item: item.id, runId: created.runId });
       notifySuccess(t('queue.list.runStarted'));
@@ -117,6 +130,9 @@ export function useQueueActions(
       await refresh();
     } catch (failure) {
       fail(failure);
+    } finally {
+      startInFlight.current.delete(item.id);
+      setStarting((current) => without(current, item.id));
     }
   };
 
@@ -128,10 +144,7 @@ export function useQueueActions(
     } catch (failure) {
       fail(failure);
     } finally {
-      setPending((current) => {
-        const { [item.id]: _shown, ...rest } = current;
-        return rest;
-      });
+      setPending((current) => without(current, item.id));
     }
   };
 
@@ -146,5 +159,5 @@ export function useQueueActions(
       throw failure;
     }
   };
-  return { started, pending, remove, runNow, setPostponed, edit, apiOf: scope.apiOf };
+  return { started, pending, starting, remove, runNow, setPostponed, edit, apiOf: scope.apiOf };
 }

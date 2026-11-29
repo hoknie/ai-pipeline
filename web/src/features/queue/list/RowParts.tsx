@@ -66,6 +66,7 @@ export function RowAction({
   label,
   hint,
   pressed,
+  busy,
   className,
   disabled,
   onClick,
@@ -74,6 +75,8 @@ export function RowAction({
   label: string;
   hint?: string | undefined;
   pressed?: boolean;
+  /** The request of the button is on its way: the button is off and reads as busy. */
+  busy?: boolean;
   /** The user has no right to do it: the button is off and the hint says why. */
   disabled?: boolean;
   className?: string;
@@ -90,7 +93,8 @@ export function RowAction({
           aria-label={label}
           aria-description={hint}
           aria-pressed={pressed}
-          disabled={disabled}
+          aria-busy={busy || undefined}
+          disabled={disabled || busy}
           onClick={onClick}
         >
           {children}

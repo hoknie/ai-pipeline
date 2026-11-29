@@ -1193,6 +1193,37 @@ describe('items', () => {
     const link = await screen.findByRole('link', { name: 'run run9' });
     expect(link.getAttribute('href')).toBe('#runs/run9');
   });
+
+  it('spins the play icon, keeps the button off and ignores a second click while starting', async () => {
+    const created = {
+      runId: 'run9',
+      number: 9,
+      branch: 'refs/aip/run9/run',
+      groups: [],
+      split: true,
+      warnings: [],
+      harness: 'full' as const,
+      probeOf: null,
+    };
+    let finish: (value: typeof created) => void = () => undefined;
+    const runNow = vi.fn(() => new Promise<typeof created>((resolve) => (finish = resolve)));
+    show(queueOf({ items: items('A') }), { queueRunNow: runNow });
+    await screen.findByRole('list', { name: 'tasks in the queue' });
+    fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
+    const busy = await screen.findByRole('button', { name: 'Starting…' });
+    expect(busy.hasAttribute('disabled')).toBe(true);
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(busy.querySelector('svg')?.classList.contains('motion-safe:animate-spin')).toBe(true);
+    // a start is not a postponement: the pause button and the row keep their state
+    expect(screen.getByRole('button', { name: 'Postpone' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    fireEvent.click(busy);
+    expect(runNow).toHaveBeenCalledTimes(1);
+    await act(async () => finish(created));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Starting…' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Run now' })).toBeTruthy();
+  });
 });
 
 describe('added time and run now over the limit', () => {
