@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { GroupChange } from './delivery.ts';
+import type { GroupChange } from './delivery/index.ts';
 import { gitFailure, runGit } from './runner.ts';
 
 function lines(text: string): string[] {

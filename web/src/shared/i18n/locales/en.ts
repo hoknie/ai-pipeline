@@ -1202,7 +1202,7 @@ export const en = {
       branchAuto: 'Create a branch on delivery',
       branchNew: 'Create a new branch…',
       branchSafety:
-        'The current branch is supported. Commit or unstage staged edits first; overlapping local edits block delivery. A branch open in another worktree must be released there before retrying.',
+        'The current branch is supported. Your staged and unstaged edits stay in place and are kept out of the delivery commit; only a delivery file with staged or unstaged changes, either side of a rename, or an untracked or ignored file it would overwrite, blocks delivery. Overlapping local edits block delivery. A branch open in another worktree must be released there before retrying.',
       branchName: 'New branch name',
       branchSelected: '{{name}} ({{strategy}})',
       branchStrategy: { existing: 'existing', create: 'create' },

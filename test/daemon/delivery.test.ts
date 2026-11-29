@@ -48,6 +48,11 @@ describe('delivery through the daemon', () => {
     const branch = git(h.repo, 'branch', '--show-current');
     writeFileSync(join(h.repo, 'private.txt'), 'initial staging\n');
     git(h.repo, 'add', 'private.txt');
+    // Staged content differs from HEAD while the working file equals HEAD: the automatic
+    // delivery refuses, and the base snapshot of the run stays clean.
+    writeFileSync(join(h.repo, 'lib.ts'), 'staged run file\n');
+    git(h.repo, 'add', 'lib.ts');
+    writeFileSync(join(h.repo, 'lib.ts'), 'export const value = 1;\n');
     const { runId } = (await startRun(h, {
       repository: h.repo,
       pipeline: 'feature',
@@ -55,12 +60,15 @@ describe('delivery through the daemon', () => {
       deliveryBranch: { name: branch, strategy: 'existing' },
     })) as RunCreated;
     await h.waitFor(runId, (view) => view.deliveryStage?.status === 'apply_failed');
-    git(h.repo, 'reset', '-q', 'HEAD', '--', 'private.txt');
+    git(h.repo, 'reset', '-q', 'HEAD', '--', 'lib.ts');
     const original = recovery.recordCheckout;
     const spy = vi.spyOn(recovery, 'recordCheckout').mockImplementation(async (...args) => {
-      await original(...args);
-      return async () => {
-        throw new Error('interrupted after ref commit before journal cleanup');
+      const record = await original(...args);
+      return {
+        clear: async () => {
+          throw new Error('interrupted after ref commit before journal cleanup');
+        },
+        recordInstalled: () => record.recordInstalled(),
       };
     });
     try {
@@ -85,6 +93,7 @@ describe('delivery through the daemon', () => {
     expect(git(h.repo, 'for-each-ref', `refs/aip/${runId}/`)).toBe('');
     expect(git(h.repo, 'rev-parse', 'HEAD')).toBe(commit);
     expect(git(h.repo, 'write-tree')).toBe(index);
+    expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
     expect(git(other, 'write-tree')).toBe(otherIndex);
     expect(readFileSync(join(other, 'private.txt'), 'utf8')).toBe('private staged elsewhere\n');
     expect(readFileSync(join(h.repo, 'lib.ts'), 'utf8')).toBe('export const value = 2;\n');
@@ -97,9 +106,11 @@ describe('delivery through the daemon', () => {
       groups: [{ title: 'Next', task: 'next' }],
       deliveryBranch: { name: branch, strategy: 'existing' },
     })) as RunCreated;
+    await h.waitFor(next, (view) => view.finished);
     await h.waitFor(next, (view) => view.delivery.applied === 1);
     expect(git(h.repo, 'rev-parse', 'HEAD^')).toBe(commit);
     expect(readFileSync(join(h.repo, 'lib.ts'), 'utf8')).toBe('export const value = 3;\n');
+    expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
     expect(git(other, 'write-tree')).toBe(otherIndex);
     expect(existsSync(path)).toBe(false);
   });
@@ -110,6 +121,9 @@ describe('delivery through the daemon', () => {
     const branch = git(h.repo, 'branch', '--show-current');
     writeFileSync(join(h.repo, 'private.txt'), 'initial staging\n');
     git(h.repo, 'add', 'private.txt');
+    writeFileSync(join(h.repo, 'lib.ts'), 'staged run file\n');
+    git(h.repo, 'add', 'lib.ts');
+    writeFileSync(join(h.repo, 'lib.ts'), 'export const value = 1;\n');
     const { runId } = (await startRun(h, {
       repository: h.repo,
       pipeline: 'feature',
@@ -117,7 +131,7 @@ describe('delivery through the daemon', () => {
       deliveryBranch: { name: branch, strategy: 'existing' },
     })) as RunCreated;
     await h.waitFor(runId, (view) => view.deliveryStage?.status === 'apply_failed');
-    git(h.repo, 'reset', '-q', 'HEAD', '--', 'private.txt');
+    git(h.repo, 'reset', '-q', 'HEAD', '--', 'lib.ts');
     const advance = checkedOut.advanceCheckedOut;
     const spy = vi.spyOn(checkedOut, 'advanceCheckedOut').mockImplementation(async (...args) => {
       const result = await advance(...args);
@@ -141,7 +155,7 @@ describe('delivery through the daemon', () => {
     expect((await h.status(runId)).delivery.applied).toBe(1);
     expect(git(h.repo, 'rev-parse', 'HEAD')).toBe(commit);
     expect(git(h.repo, 'show-ref')).toBe(refs);
-    expect(git(h.repo, 'diff', '--cached')).toBe('');
+    expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
     expect(git(other, 'write-tree')).toBe(index);
     expect(readFileSync(join(other, 'private.txt'), 'utf8')).toBe('private staged\n');
   });
@@ -165,23 +179,23 @@ describe('delivery through the daemon', () => {
       })) as RunCreated;
       if (state === 'conflict') writeFileSync(join(h.repo, 'lib.ts'), 'private conflict\n');
       if (state === 'deleted') rmSync(join(h.repo, 'lib.ts'));
-      if (state === 'staged' || state === 'conflict' || state === 'deleted') {
+      if (state === 'conflict' || state === 'deleted') {
         await h.waitFor(runId, (view) => view.deliveryStage?.status === 'apply_failed');
         expect(git(h.repo, 'rev-parse', 'HEAD')).toBe(head);
-        if (state === 'staged') {
-          expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
-          git(h.repo, 'reset', '-q', 'HEAD', '--', 'private.txt');
-        } else {
-          expect(git(h.repo, 'diff', '--cached')).toBe('');
-          if (state === 'deleted') expect(existsSync(join(h.repo, 'lib.ts'))).toBe(false);
-          else expect(readFileSync(join(h.repo, 'lib.ts'), 'utf8')).toBe('private conflict\n');
-          writeFileSync(join(h.repo, 'lib.ts'), 'export const value = 1;\n');
-        }
+        expect(git(h.repo, 'diff', '--cached')).toBe('');
+        if (state === 'deleted') expect(existsSync(join(h.repo, 'lib.ts'))).toBe(false);
+        else expect(readFileSync(join(h.repo, 'lib.ts'), 'utf8')).toBe('private conflict\n');
+        writeFileSync(join(h.repo, 'lib.ts'), 'export const value = 1;\n');
         await h.call('apply', { runId });
       }
       await h.waitFor(runId, (view) => view.delivery.applied === 1);
       expect(git(h.repo, 'rev-parse', 'HEAD^')).toBe(head);
-      expect(git(h.repo, 'diff', '--cached')).toBe('');
+      if (state === 'staged') {
+        expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
+        expect(git(h.repo, 'diff', '--name-only')).toBe('');
+      } else {
+        expect(git(h.repo, 'diff', '--cached')).toBe('');
+      }
       expect(readFileSync(join(h.repo, 'lib.ts'), 'utf8')).toBe('export const value = 2;\n');
       if (state === 'unstaged' || state === 'staged')
         expect(readFileSync(join(h.repo, 'private.txt'), 'utf8')).toBe('private\n');
@@ -194,7 +208,7 @@ describe('delivery through the daemon', () => {
   );
 
   it.each([false, true])(
-    'recovers interrupted checkout through apply (new staged edits: %s)',
+    'recovers interrupted checkout through apply (staged run file after crash: %s)',
     async (stageAfterCrash) => {
       const h = await start('  delivery: { mode: commit, auto: true, keep: true }\n');
       h.script(WRITE_LIB);
@@ -202,6 +216,9 @@ describe('delivery through the daemon', () => {
       const branch = git(h.repo, 'branch', '--show-current');
       writeFileSync(join(h.repo, 'private.txt'), 'initial staging\n');
       git(h.repo, 'add', 'private.txt');
+      writeFileSync(join(h.repo, 'lib.ts'), 'staged run file\n');
+      git(h.repo, 'add', 'lib.ts');
+      writeFileSync(join(h.repo, 'lib.ts'), 'export const value = 1;\n');
       const { runId } = (await startRun(h, {
         repository: h.repo,
         pipeline: 'feature',
@@ -209,7 +226,7 @@ describe('delivery through the daemon', () => {
         deliveryBranch: { name: branch, strategy: 'existing' },
       })) as RunCreated;
       await h.waitFor(runId, (view) => view.deliveryStage?.status === 'apply_failed');
-      git(h.repo, 'reset', '-q', 'HEAD', '--', 'private.txt');
+      git(h.repo, 'reset', '-q', 'HEAD', '--', 'lib.ts');
       const original = runner.runGit;
       const spy = vi.spyOn(runner, 'runGit').mockImplementation(async (repo, args, options) => {
         const result = await original(repo, args, options);
@@ -224,7 +241,10 @@ describe('delivery through the daemon', () => {
         spy.mockRestore();
       }
       expect(git(h.repo, 'rev-parse', 'HEAD')).toBe(head);
-      expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('lib.ts');
+      // The checkout wrote a temporary index, never the user's one: the interrupted delivery
+      // staged nothing, so only private.txt stays staged with its run file untouched.
+      expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
+      expect(git(h.repo, 'rev-parse', ':lib.ts')).toBe(git(h.repo, 'rev-parse', 'HEAD:lib.ts'));
       expect(git(h.repo, 'for-each-ref', `refs/aip/${runId}/deliveries/`)).toBe('');
       expect(readFileSync(join(h.repo, 'lib.ts'), 'utf8')).toBe('export const value = 2;\n');
       await h.restart();
@@ -239,34 +259,35 @@ describe('delivery through the daemon', () => {
           groups: [{ title: 'Other', task: 'other' }],
           deliveryBranch: { name: branch, strategy: 'existing' },
         })) as RunCreated;
-        const otherView = await h.waitFor(
-          otherRun,
-          (view) => view.deliveryStage?.status === 'apply_failed',
-        );
-        const stage = otherView.deliveryStage;
-        expect(stage?.status).toBe('apply_failed');
-        if (stage?.status === 'apply_failed')
-          expect(stage.reason).toContain('retry that exact delivery');
+        await h.waitFor(otherRun, (view) => view.finished);
+        const otherApplied = (await h.call('apply', { runId: otherRun })) as ApplyResult;
+        expect(otherApplied.groups[0]?.delivery.state).toBe('apply_failed');
+        if (otherApplied.groups[0]?.delivery.state === 'apply_failed')
+          expect(otherApplied.groups[0].delivery.reason).toContain('retry that exact delivery');
         expect(readFileSync(path, 'utf8')).toBe(journal);
         expect(git(h.repo, 'show-ref', '--heads')).toBe(refs);
         expect(git(h.repo, 'write-tree')).toBe(index);
         expect(readFileSync(join(h.repo, 'lib.ts'), 'utf8')).toBe('export const value = 2;\n');
       }
       if (stageAfterCrash) {
-        writeFileSync(join(h.repo, 'private.txt'), 'new staging\n');
-        git(h.repo, 'add', 'private.txt');
+        writeFileSync(join(h.repo, 'lib.ts'), 'staged after crash\n');
+        git(h.repo, 'add', 'lib.ts');
         const index = git(h.repo, 'write-tree');
         const failed = (await h.call('apply', { runId })) as ApplyResult;
-        expect(failed.groups[0]?.delivery.reason).toContain('index changed since checkout');
+        expect(failed.groups[0]?.delivery.reason).toContain(
+          'your own content in the files of the run',
+        );
         expect(git(h.repo, 'write-tree')).toBe(index);
         expect(git(h.repo, 'rev-parse', 'HEAD')).toBe(head);
-        git(h.repo, 'reset', '-q', 'HEAD', '--', 'private.txt');
+        // Taking the staging back lets the recovery put the paths to the parent and deliver anew.
+        git(h.repo, 'reset', '-q', 'HEAD', '--', 'lib.ts');
+        git(h.repo, 'checkout', '--', 'lib.ts');
       }
       writeFileSync(join(h.repo, 'private.txt'), 'private after interruption\n');
       await h.call('apply', { runId });
       expect((await h.status(runId)).delivery.applied).toBe(1);
       expect(git(h.repo, 'rev-parse', 'HEAD^')).toBe(head);
-      expect(git(h.repo, 'diff', '--cached')).toBe('');
+      expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
       expect(readFileSync(join(h.repo, 'private.txt'), 'utf8')).toBe(
         'private after interruption\n',
       );
@@ -372,6 +393,7 @@ describe('delivery through the daemon', () => {
           userEdits: [],
           manual: true,
           finishedAt: expect.any(Number),
+          history: [{ kind: 'apply_conflict', at: expect.any(Number), files: ['lib.ts'] }],
         },
       },
     ]);
@@ -399,6 +421,33 @@ describe('delivery through the daemon', () => {
   it('refuses to mark an unknown run', async () => {
     const h = await start();
     await expect(h.call('run_mark_delivered', { runId: 'nope' })).rejects.toThrow();
+  });
+
+  it('commits only the run file while the user has staged work and a compensating revert', async () => {
+    const h = await start('  delivery: { mode: commit, auto: true, keep: true }\n');
+    h.script(WRITE_LIB);
+    // The incident: a foreign file is staged with user work, while its working copy is back at
+    // HEAD, so the index holds a staged entry and the tree as a whole is clean.
+    writeFileSync(join(h.repo, 'private.txt'), 'staged private\n');
+    git(h.repo, 'add', 'private.txt');
+    writeFileSync(join(h.repo, 'private.txt'), 'private\n');
+    const staged = git(h.repo, 'rev-parse', ':private.txt');
+    expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
+    expect(git(h.repo, 'diff', '--name-only')).toBe('private.txt');
+    const { runId } = (await startRun(h, {
+      repository: h.repo,
+      pipeline: 'feature',
+      groups: [{ title: 'Login', task: 'login' }],
+    })) as RunCreated;
+    await h.waitFor(runId, (view) => view.delivery.applied === 1);
+    expect(git(h.repo, 'show', '--name-only', '--format=', 'HEAD')).toBe('lib.ts');
+    expect(readFileSync(join(h.repo, 'lib.ts'), 'utf8')).toBe('export const value = 2;\n');
+    // The user's index keeps both entries: the staged private.txt entry and its unstaged revert.
+    expect(git(h.repo, 'rev-parse', ':private.txt')).toBe(staged);
+    expect(git(h.repo, 'diff', '--cached', '--name-only')).toBe('private.txt');
+    expect(git(h.repo, 'diff', '--name-only')).toBe('private.txt');
+    expect(readFileSync(join(h.repo, 'private.txt'), 'utf8')).toBe('private\n');
+    expect(git(h.repo, 'diff', '--cached', '--', 'lib.ts')).toBe('');
   });
 
   it('commits with a message written by the message specialist', async () => {

@@ -59,7 +59,7 @@ export interface GroupDelivery {
   reason: string | null;
   files: string[];
   conflicts: string[];
-  /** Files committed whole together with uncommitted edits the user had in them. */
+  /** Files committed whole with uncommitted edits of the user; kept for runs stored before commit delivery refused them. */
   userEdits: string[];
   /** Commit message of the delivery; absent in runs stored before the field existed. */
   message?: string | null;

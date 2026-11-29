@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { authorEnvironment } from './authorship.ts';
-import type { DeliveryOutcome, DeliveryRequest } from './delivery.ts';
+import type { DeliveryOutcome, DeliveryRequest } from './delivery/index.ts';
 import { git, runGit, runGitBuffer } from './runner.ts';
 import { advanceCheckedOut, sameWorktree, targetWorktree } from './target/checked-out.ts';
 import { recoverCheckout } from './target/recovery.ts';
