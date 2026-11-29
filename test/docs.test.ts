@@ -102,6 +102,12 @@ describe('documentation examples', () => {
 
   it('README files form a valid configuration', () => {
     const [settings, pipeline] = yamlBlocks('README.md');
+    expect(parseYaml(settings ?? '')).toEqual(
+      parseYaml(readFileSync(join(root, 'templates/aip/settings.yaml'), 'utf8')),
+    );
+    expect(parseYaml(pipeline ?? '')).toEqual(
+      parseYaml(readFileSync(join(root, 'templates/aip/pipelines/feature.yaml'), 'utf8')),
+    );
     const config = configFromFiles({
       settings: settings ?? '',
       specialists: {
@@ -113,6 +119,7 @@ describe('documentation examples', () => {
     });
     expect(findPipeline(config, 'feature')?.steps).toHaveLength(3);
     expect(config.max).toBe(2);
+    expect(config.defaults.runtime).toBe('claude');
   });
 
   it('the specialist and pipeline examples of the docs are valid files', () => {
