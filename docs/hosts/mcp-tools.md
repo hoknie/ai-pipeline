@@ -10,6 +10,7 @@ Without `repo`, a tool works with the repository of the current directory. `repo
 
 | Tool | Parameters | What it does |
 |---|---|---|
+| `swarm_dashboard` | `repo?` | Opens an embedded MCP Apps panel: recent runs, groups, logs, queue state and controls. Reading it does not start tasks |
 | `swarm_run` | `pipeline`, `task` or `groups[{title, task}]`, `deliveryMode?`, `tags?`, `parent?`, `variant?`, `skip?`, `after?`, `attachments?`, `allowDuplicate?`, `repo?` | Puts a task at the end of the repository's queue and starts a stopped queue. The answer is `{item, run, queue}`. `run` is the created run, or `null` if the task waits |
 | `swarm_status` | `run_id?` | Without `run_id`, the active runs and the 10 latest; with `run_id`, the table of groups |
 | `swarm_group` | `run_id`, `group`, `tail_lines?` | Step attempts, verdicts, remarks, tokens and the tail of the log |
@@ -40,6 +41,30 @@ Without `repo`, a tool works with the repository of the current directory. `repo
 - `parent` of `swarm_run`, `swarm_queue_add` and `swarm_queue_edit` takes a run id or a task number; `null` on edit removes it. See [Parent of a task](../usage/tags.md#parent-of-a-task).
 - `allowDuplicate: true` of `swarm_run` and `swarm_queue_add` adds a task whose [copy already waits](../usage/queue.md#adding-and-ordering-tasks) in the queue; without it the copy is refused and the error names the waiting task.
 - Queue behaviour, `after` and `skip` are described in [usage/queue.md](../usage/queue.md). Tags are in [usage/tags.md](../usage/tags.md); the tag catalog cannot be managed through MCP.
+
+## Embedded control panel
+
+In a host that supports MCP Apps, call `swarm_dashboard` (for example, ask “Open the AIP control panel”).
+The panel shows the selected project's active runs and its entries from the ten latest finished runs across all projects.
+In global queue mode it shows all projects. Expand a group to read its log, retry a failed group or answer a specialist.
+Buttons also pause a run, continue its queued item immediately, and start or pause the queue.
+Continuing immediately calls `swarm_queue_run_now` and can freeze another run when no queue place is free.
+
+Use the refresh button to fetch a fresh snapshot; the panel also refreshes after a successful action.
+It does not subscribe to live updates. The project field accepts a path or a project slug.
+The interface communicates through the host's MCP connection and needs no direct network access to the daemon.
+Hosts without MCP Apps support receive a text summary from the same tool. The panel's interface is currently in Russian.
+
+For a local Codex connection, with `aip` available on PATH:
+
+```sh
+codex mcp add aip -- aip mcp
+```
+
+Alternatively, in a desktop host's MCP server settings, select STDIO, command `aip`, and argument `mcp`.
+Use an absolute executable path if the host cannot find `aip`. Restart or reconnect the host after adding the server.
+UI rendering requires MCP Apps support in that host; registering a server alone does not establish that support.
+A browser-based remote host needs an HTTP MCP bridge or tunnel to reach this local stdio server.
 
 ## Tools of a specialist
 

@@ -4,6 +4,7 @@ import { formatApply, formatGroup, formatRunQueued, formatRunList } from '../for
 import { repositoryArgument } from '../ipc/client/index.ts';
 import type { ApplyResult, GroupView, RunQueued, RunView } from '../ipc/contract/index.ts';
 import { ALLOW_DUPLICATE, attempt, hintDuplicate, HOST_DUPLICATE_HINT } from './tools.ts';
+import { dashboardActionMeta } from './dashboard/meta.ts';
 import { withData, type HostKit } from './host-kit.ts';
 import { deliveryFields } from './host-queue.ts';
 import { linkInputs, present } from './host-links.ts';
@@ -113,6 +114,7 @@ export function registerGroup(kit: HostKit): void {
   server.registerTool(
     'swarm_group',
     {
+      _meta: dashboardActionMeta,
       title: 'Group details',
       description:
         'Every attempt of a group with verdicts, summaries, feedback, usage, and the tail of the latest log.',
@@ -153,6 +155,7 @@ export function registerRetry(kit: HostKit): void {
   server.registerTool(
     'swarm_retry',
     {
+      _meta: dashboardActionMeta,
       title: 'Retry a group',
       description:
         'Retry a failed or cancelled group from where it stopped, or its merge after a conflict. With refresh_config=true the run first takes the whole specialists (model, runtime, prompt, permissions) from the current configuration; the pipeline stays as it started. If the run joins the queue and every place is taken, the last run that took a place is frozen: it finishes its current step and continues when a place is free.',
@@ -227,6 +230,7 @@ export function registerAnswer(kit: HostKit): void {
   server.registerTool(
     'swarm_answer',
     {
+      _meta: dashboardActionMeta,
       title: 'Answer a question from a specialist',
       description:
         'Answer a group in needs_human; the same step runs again with the answer. A group with humanOnly (a human review or a specialist asking for a person) is answered only with the words of the user: never invent the answer or accept on their behalf.',

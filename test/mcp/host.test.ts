@@ -81,6 +81,71 @@ async function connect(
 const textOf = (result: Awaited<ReturnType<Client['callTool']>>): string =>
   (result.content as { text: string }[])[0]?.text ?? '';
 
+describe('embedded MCP dashboard', () => {
+  it('advertises a UI resource, serves self-contained HTML and reads a snapshot without mutations', async () => {
+    const send = vi.fn(async (method: string) => (method === 'queue' ? VIEW : []));
+    const client = await connect(send);
+    try {
+      const tools = (await client.listTools()).tools;
+      const dashboard = tools.find((tool) => tool.name === 'swarm_dashboard');
+      expect(dashboard?.annotations?.readOnlyHint).toBe(true);
+      const uri = (dashboard?._meta?.ui as { resourceUri: string }).resourceUri;
+      const resource = await client.readResource({ uri });
+      expect(resource.contents[0]).toMatchObject({ mimeType: 'text/html;profile=mcp-app' });
+      const content = resource.contents[0];
+      const html = content && 'text' in content ? content.text : '';
+      expect(html).toContain('ui/initialize');
+      expect(html).not.toMatch(/<script[^>]+src=/);
+      const result = await client.callTool({ name: 'swarm_dashboard', arguments: {} });
+      expect(result.structuredContent).toMatchObject({
+        kind: 'aip-dashboard',
+        repo: '/repo',
+        runs: [],
+        queue: VIEW,
+      });
+      expect(send.mock.calls.map(([method]) => method)).toEqual(['status', 'queue']);
+      expect(tools.find((tool) => tool.name === 'swarm_run_pause')?._meta?.ui).toEqual({
+        visibility: ['model', 'app'],
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('reports daemon failures as MCP tool errors', async () => {
+    const client = await connect(async () => {
+      throw new Error('Daemon unavailable');
+    });
+    try {
+      const result = await client.callTool({ name: 'swarm_dashboard', arguments: {} });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('Daemon unavailable');
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('selects the repository using the canonical queue path', async () => {
+    const local = runView(run(1), 1000);
+    local.repository = '/repo';
+    const foreign = { ...local, id: 'foreign', repository: '/elsewhere' };
+    const send = vi.fn(async (method: string, _params: Record<string, unknown>) =>
+      method === 'queue' ? VIEW : [local, foreign],
+    );
+    const client = await connect(send);
+    try {
+      const result = await client.callTool({
+        name: 'swarm_dashboard',
+        arguments: { repo: '/repo' },
+      });
+      expect(result.structuredContent).toMatchObject({ runs: [local] });
+      expect(send).toHaveBeenCalledWith('queue', { repository: '/repo' });
+    } finally {
+      await client.close();
+    }
+  });
+});
+
 describe('host MCP links of tasks', () => {
   const links = [
     { kind: 'related', target: 'r1' },
