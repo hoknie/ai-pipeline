@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { request } from '../../src/presentation/ipc/client/index.ts';
-import { PIPELINE_CONFIG } from '../daemon/harness.ts';
+import { CODE_ONLY_CONFIG, PIPELINE_CONFIG } from '../daemon/harness.ts';
 import { writeConfigDirectory } from '../fixtures/config.ts';
 import { aip, runOf, sandbox, waitUntil } from './sandbox.ts';
 
@@ -18,6 +18,55 @@ const goDirectory = mkdtempSync(join(tmpdir(), 'aip-go-'));
 const box0 = () => goDirectory;
 
 describe('cli', () => {
+  it('retries commit delivery to the selected current branch after a staged refusal', async () => {
+    const box = sandbox(
+      `${CODE_ONLY_CONFIG}  delivery: { mode: commit, auto: true, keep: true }\n`,
+    );
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: box.repo, encoding: 'utf8' }).trim();
+    const base = git('rev-parse', 'HEAD');
+    const branch = git('branch', '--show-current');
+    writeFileSync(
+      box.env.AIP_FAKE_SCRIPT!,
+      JSON.stringify({ code: [{ write: { 'lib.ts': 'export const value = 2;\n' } }] }),
+    );
+    writeFileSync(join(box.repo, 'private.txt'), 'private\n');
+    git('add', 'private.txt');
+    const started = await aip(
+      box,
+      'run',
+      'start',
+      'feature',
+      '--task',
+      'Delivery',
+      '--delivery-mode',
+      'commit',
+      '--auto-deliver',
+      '--delivery-branch',
+      branch,
+      '--delivery-branch-strategy',
+      'existing',
+      '--json',
+    );
+    expect(started.code, started.stderr).toBe(0);
+    const { runId } = runOf(started.stdout);
+    await waitUntil('staged delivery refusal', async () =>
+      (await aip(box, 'run', 'show', runId)).stdout.includes('staged changes'),
+    );
+    expect(git('rev-parse', 'HEAD')).toBe(base);
+    expect(git('diff', '--cached', '--name-only')).toBe('private.txt');
+    git('reset', '-q', 'HEAD', '--', 'private.txt');
+    const applied = await aip(box, 'run', 'apply', runId);
+    expect(applied.code, applied.stderr).toBe(0);
+    expect(git('rev-parse', 'HEAD^')).toBe(base);
+    expect(readFileSync(join(box.repo, 'lib.ts'), 'utf8')).toContain('value = 2');
+    expect(readFileSync(join(box.repo, 'private.txt'), 'utf8')).toBe('private\n');
+    expect(git('diff', '--cached')).toBe('');
+    const commit = git('rev-parse', 'HEAD');
+    await aip(box, 'run', 'apply', runId);
+    expect(git('rev-parse', 'HEAD')).toBe(commit);
+  });
+
   it('starts the daemon on first use and shows that there are no runs', async () => {
     const box = sandbox();
     expect(existsSync(box.socket)).toBe(false);

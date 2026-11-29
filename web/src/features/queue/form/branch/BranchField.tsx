@@ -74,6 +74,9 @@ export function BranchField({
           <SelectItem value="create">{t('queue.form.branchNew')}</SelectItem>
         </SelectContent>
       </Select>
+      {chosen?.strategy === 'existing' ? (
+        <p className="text-xs text-muted-foreground">{t('queue.form.branchSafety')}</p>
+      ) : null}
       {chosen?.strategy === 'create' ? (
         <>
           <Label htmlFor={`${state.idPrefix}-new-branch`}>{t('queue.form.branchName')}</Label>

@@ -1227,6 +1227,8 @@ export const es: Dictionary = {
       branchCreate: 'Crear la rama al entregar',
       branchAuto: 'Crear una rama al entregar',
       branchNew: 'Crear una nueva rama…',
+      branchSafety:
+        'Se admite la rama actual. Confirma o retira del índice los cambios preparados; las ediciones locales coincidentes bloquean la entrega. Una rama abierta en otro worktree debe liberarse allí antes de reintentar.',
       branchName: 'Nombre de la nueva rama',
       branchSelected: 'Rama {{name}} ({{strategy}})',
       branchStrategy: { existing: 'existente', create: 'crear' },

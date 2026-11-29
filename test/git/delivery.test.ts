@@ -5,12 +5,16 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import * as runner from '../../src/platform/git/runner.ts';
+import * as recovery from '../../src/platform/git/target/recovery.ts';
 
 import {
   CONFLICT_REASON,
@@ -137,6 +141,403 @@ function request(
 const editApp = (tree: string) => writeFileSync(join(tree, 'app.ts'), 'one\nTWO\nthree\n');
 
 describe('delivery to a target branch', () => {
+  it.each([false, true])(
+    'cleans a delivery first recorded between marker reads (live owner: %s)',
+    async (live) => {
+      const { repo, change } = await setup(editApp);
+      const base = sh(repo, 'rev-parse', 'HEAD');
+      const req = {
+        ...request(repo, change),
+        base,
+        sourceCommit: base,
+        sourceBranch: 'main',
+        target: { name: 'main', strategy: 'existing' as const },
+      };
+      const path = join(repo, '.git', 'aip-target-delivery.json');
+      let resume!: () => void;
+      let reached!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      const release = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      const originalRecovery = recovery.recoverCheckout;
+      const recoverySpy = vi
+        .spyOn(recovery, 'recoverCheckout')
+        .mockImplementationOnce(async (...args) => {
+          const result = await originalRecovery(...args);
+          expect(existsSync(path)).toBe(false);
+          reached();
+          await release;
+          return result;
+        });
+      const first = deliverToTarget(req);
+      let finish!: () => void;
+      let committed!: () => void;
+      const atCleanup = new Promise<void>((resolve) => {
+        committed = resolve;
+      });
+      const finishCleanup = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const originalRecord = recovery.recordCheckout;
+      const recordSpy = vi.spyOn(recovery, 'recordCheckout').mockImplementation(async (...args) => {
+        const clear = await originalRecord(...args);
+        return async () => {
+          committed();
+          await finishCleanup;
+          if (!live) throw new Error('interrupted before journal cleanup');
+          await clear();
+        };
+      });
+      let second: Promise<unknown> | undefined;
+      try {
+        await paused;
+        second = deliverToTarget(req).catch((error: unknown) => error);
+        await atCleanup;
+        if (!live) {
+          finish();
+          expect(await second).toEqual(new Error('interrupted before journal cleanup'));
+        }
+        const commit = sh(repo, 'rev-parse', 'HEAD');
+        const marker = sh(
+          repo,
+          'for-each-ref',
+          '--format=%(refname)',
+          `${RUN.slice(0, -3)}deliveries/`,
+        );
+        const journal = readFileSync(path, 'utf8');
+        writeFileSync(join(repo, 'other.ts'), 'local edit after delivery\n');
+        const index = sh(repo, 'write-tree');
+        const refs = sh(repo, 'show-ref');
+        resume();
+        const result = await first;
+        expect(result).toMatchObject(
+          live
+            ? { kind: 'refused', reason: expect.stringContaining('still in progress') }
+            : { kind: 'applied', commit },
+        );
+        expect(sh(repo, 'show-ref')).toBe(refs);
+        expect(sh(repo, 'write-tree')).toBe(index);
+        expect(readFileSync(join(repo, 'other.ts'), 'utf8')).toBe('local edit after delivery\n');
+        expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toBe('one\nTWO\nthree\n');
+        if (live) {
+          expect(readFileSync(path, 'utf8')).toBe(journal);
+          finish();
+          expect(await second).toMatchObject({ kind: 'applied', commit });
+        }
+        expect(existsSync(path)).toBe(false);
+        recordSpy.mockRestore();
+        sh(repo, 'update-ref', '-d', marker);
+        expect(await deliverToTarget({ ...req, runRef: 'refs/aip/next/run' })).toMatchObject({
+          kind: 'applied',
+        });
+        expect(sh(repo, 'rev-parse', 'HEAD^')).toBe(commit);
+        expect(sh(repo, 'diff', '--cached')).toBe('');
+        expect(readFileSync(join(repo, 'other.ts'), 'utf8')).toBe('local edit after delivery\n');
+        expect(existsSync(path)).toBe(false);
+      } finally {
+        resume();
+        finish();
+        await first;
+        await second;
+        recoverySpy.mockRestore();
+        recordSpy.mockRestore();
+      }
+    },
+  );
+
+  it('keeps journal ownership after ref commit until cleanup has finished', async () => {
+    const { repo, change } = await setup(editApp);
+    const base = sh(repo, 'rev-parse', 'HEAD');
+    const req = {
+      ...request(repo, change),
+      base,
+      sourceCommit: base,
+      sourceBranch: 'main',
+      target: { name: 'main', strategy: 'existing' as const },
+    };
+    const next = { ...req, runRef: 'refs/aip/next/run' };
+    const path = join(repo, '.git', 'aip-target-delivery.json');
+    let resume!: () => void;
+    let reached!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const original = recovery.recordCheckout;
+    const spy = vi.spyOn(recovery, 'recordCheckout').mockImplementation(async (...args) => {
+      const clear = await original(...args);
+      return async () => {
+        reached();
+        await release;
+        await clear();
+      };
+    });
+    const first = deliverToTarget(req);
+    try {
+      await paused;
+      expect(sh(repo, 'rev-parse', 'HEAD^')).toBe(base);
+      const refs = sh(repo, 'show-ref');
+      const index = sh(repo, 'write-tree');
+      const journal = readFileSync(path, 'utf8');
+      for (const pending of [next, req]) {
+        expect(await deliverToTarget(pending)).toMatchObject({
+          kind: 'refused',
+          reason: expect.stringContaining('still in progress'),
+        });
+      }
+      expect(readFileSync(path, 'utf8')).toBe(journal);
+      expect(sh(repo, 'show-ref')).toBe(refs);
+      expect(sh(repo, 'write-tree')).toBe(index);
+      expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toContain('TWO');
+    } finally {
+      resume();
+      await first;
+      spy.mockRestore();
+    }
+    expect(await first).toMatchObject({ kind: 'applied' });
+    expect(existsSync(path)).toBe(false);
+    const originalGit = runner.runGit;
+    const interrupted = vi
+      .spyOn(runner, 'runGit')
+      .mockImplementation(async (repository, args, options) => {
+        const result = await originalGit(repository, args, options);
+        if (repository === repo && args[0] === 'read-tree' && args[1] === '-m')
+          throw new Error('next delivery interrupted after checkout');
+        return result;
+      });
+    try {
+      await expect(deliverToTarget(next)).rejects.toThrow('next delivery interrupted');
+    } finally {
+      interrupted.mockRestore();
+    }
+    expect(existsSync(path)).toBe(true);
+    expect(await deliverToTarget(next)).toMatchObject({ kind: 'applied' });
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('reads an already delivered result even if another worktree now owns the target', async () => {
+    const { repo, change } = await setup(editApp);
+    const base = sh(repo, 'rev-parse', 'HEAD');
+    const req = {
+      ...request(repo, change),
+      base,
+      sourceCommit: base,
+      sourceBranch: 'main',
+      target: { name: 'main', strategy: 'existing' as const },
+    };
+    const applied = await deliverToTarget(req);
+    const other = join(repo, '..', 'occupied');
+    sh(repo, 'worktree', 'add', '--force', other, 'main');
+    const journalPath = join(repo, '.git', 'aip-target-delivery.json');
+    const journal = JSON.stringify({
+      ref: 'refs/heads/main',
+      marker: sh(repo, 'for-each-ref', '--format=%(refname)', `${RUN.slice(0, -3)}deliveries/`),
+      tip: base,
+      commit: sh(repo, 'rev-parse', 'HEAD'),
+    });
+    writeFileSync(journalPath, journal);
+    writeFileSync(join(other, 'other.ts'), 'staged elsewhere\n');
+    sh(other, 'add', 'other.ts');
+    const refs = sh(repo, 'show-ref');
+    const index = sh(repo, 'write-tree');
+    const otherIndex = sh(other, 'write-tree');
+    expect(await deliverToTarget(req)).toEqual(applied);
+    expect(sh(repo, 'show-ref')).toBe(refs);
+    expect(sh(repo, 'write-tree')).toBe(index);
+    expect(sh(other, 'write-tree')).toBe(otherIndex);
+    expect(readFileSync(join(other, 'other.ts'), 'utf8')).toBe('staged elsewhere\n');
+    expect(existsSync(journalPath)).toBe(false);
+  });
+
+  it.each([false, true])(
+    'does not recover a live delivery paused before checkout (interrupted: %s)',
+    async (interrupt) => {
+      const { repo, change } = await setup(editApp);
+      const base = sh(repo, 'rev-parse', 'HEAD');
+      const req = {
+        ...request(repo, change),
+        base,
+        sourceCommit: base,
+        sourceBranch: 'main',
+        target: { name: 'main', strategy: 'existing' as const },
+      };
+      const journalPath = join(repo, '.git', 'aip-target-delivery.json');
+      let resume!: () => void;
+      let reached!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      const release = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      const original = runner.runGit;
+      const spy = vi
+        .spyOn(runner, 'runGit')
+        .mockImplementation(async (repository, args, options) => {
+          if (repository === repo && args[0] === 'read-tree' && args[1] === '-m') {
+            reached();
+            await release;
+            const result = await original(repository, args, options);
+            if (interrupt) throw new Error('interrupted after checkout');
+            return result;
+          }
+          return original(repository, args, options);
+        });
+      const first = deliverToTarget(req);
+      // Attach the rejection handler before allowing the simulated interruption.
+      const outcome = first.then(
+        (value) => value,
+        (error: unknown) => error,
+      );
+      try {
+        await paused;
+        const journal = readFileSync(journalPath, 'utf8');
+        const refs = sh(repo, 'show-ref');
+        const index = sh(repo, 'write-tree');
+        expect(await deliverToTarget(req)).toMatchObject({
+          kind: 'refused',
+          reason: expect.stringContaining('still in progress'),
+        });
+        expect(readFileSync(journalPath, 'utf8')).toBe(journal);
+        expect(sh(repo, 'show-ref')).toBe(refs);
+        expect(sh(repo, 'write-tree')).toBe(index);
+        expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toBe('one\ntwo\nthree\n');
+      } finally {
+        resume();
+        await outcome;
+        spy.mockRestore();
+      }
+      if (interrupt) {
+        expect(existsSync(journalPath)).toBe(true);
+        const journal = readFileSync(journalPath, 'utf8');
+        const refs = sh(repo, 'show-ref');
+        const index = sh(repo, 'write-tree');
+        expect(await deliverToTarget({ ...req, runRef: 'refs/aip/another/run' })).toMatchObject({
+          kind: 'refused',
+          reason: expect.stringContaining('retry that exact delivery'),
+        });
+        expect(readFileSync(journalPath, 'utf8')).toBe(journal);
+        expect(sh(repo, 'show-ref')).toBe(refs);
+        expect(sh(repo, 'write-tree')).toBe(index);
+        expect(await deliverToTarget(req)).toMatchObject({ kind: 'applied' });
+      } else expect(await outcome).toMatchObject({ kind: 'applied' });
+      expect(existsSync(journalPath)).toBe(false);
+      expect(sh(repo, 'rev-parse', 'HEAD^')).toBe(base);
+      expect(sh(repo, 'diff', '--cached')).toBe('');
+      expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toContain('TWO');
+    },
+  );
+
+  it.each(['clean', 'unstaged', 'staged', 'conflict', 'deleted', 'untracked'])(
+    'delivers to the current branch safely with %s files and retries without duplicate commits',
+    async (state) => {
+      const { repo, change } = await setup(editApp);
+      const base = sh(repo, 'rev-parse', 'HEAD');
+      const req = {
+        ...request(repo, change),
+        base,
+        sourceCommit: base,
+        sourceBranch: 'main',
+        target: { name: 'main', strategy: 'existing' as const },
+      };
+      if (state === 'unstaged' || state === 'staged')
+        writeFileSync(join(repo, 'other.ts'), 'private edit\n');
+      if (state === 'staged') sh(repo, 'add', 'other.ts');
+      if (state === 'conflict') writeFileSync(join(repo, 'app.ts'), 'private conflict\n');
+      if (state === 'deleted') rmSync(join(repo, 'app.ts'));
+      if (state === 'untracked') writeFileSync(join(repo, 'notes.txt'), 'private untracked\n');
+      const before = sh(repo, 'status', '--porcelain');
+      const indexBefore = sh(repo, 'write-tree');
+      const result = await deliverToTarget(req);
+      if (state === 'staged' || state === 'conflict' || state === 'deleted') {
+        expect(result).toMatchObject({ kind: 'refused' });
+        expect(sh(repo, 'rev-parse', 'HEAD')).toBe(base);
+        expect(sh(repo, 'status', '--porcelain')).toBe(before);
+        expect(sh(repo, 'write-tree')).toBe(indexBefore);
+        expect(sh(repo, 'for-each-ref', `${RUN.slice(0, -3)}deliveries/`)).toBe('');
+        if (state === 'staged') {
+          expect(result).toMatchObject({ reason: expect.stringContaining('staged') });
+          sh(repo, 'reset', '-q', 'HEAD', '--', 'other.ts');
+        } else {
+          expect(result).toMatchObject({ files: ['app.ts'], conflict: true });
+          if (state === 'deleted') expect(existsSync(join(repo, 'app.ts'))).toBe(false);
+          else expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toBe('private conflict\n');
+          writeFileSync(join(repo, 'app.ts'), 'one\ntwo\nthree\n');
+        }
+      }
+      const applied = await deliverToTarget(req);
+      expect(applied).toMatchObject({ kind: 'applied', commit: expect.any(String) });
+      expect(await deliverToTarget(req)).toEqual(applied);
+      expect(sh(repo, 'rev-parse', 'HEAD^')).toBe(base);
+      expect(sh(repo, 'diff', '--cached')).toBe('');
+      expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toContain('TWO');
+      if (state === 'unstaged' || state === 'staged') {
+        expect(readFileSync(join(repo, 'other.ts'), 'utf8')).toBe('private edit\n');
+        expect(sh(repo, 'show', 'HEAD:other.ts')).toBe('other');
+      }
+      if (state === 'untracked')
+        expect(readFileSync(join(repo, 'notes.txt'), 'utf8')).toBe('private untracked\n');
+    },
+  );
+
+  it.each(['duplicate', 'unavailable'])(
+    'refuses a %s checkout without changing either tree',
+    async (state) => {
+      const { repo, change } = await setup(editApp);
+      const base = sh(repo, 'rev-parse', 'HEAD');
+      const other = join(repo, '..', 'occupied');
+      sh(repo, 'worktree', 'add', '--force', other, 'main');
+      if (state === 'unavailable') {
+        sh(repo, 'worktree', 'lock', other);
+        rmSync(other, { recursive: true });
+      }
+      const refs = sh(repo, 'show-ref');
+      const index = sh(repo, 'write-tree');
+      const result = await deliverToTarget({
+        ...request(repo, change),
+        base,
+        sourceCommit: base,
+        sourceBranch: 'main',
+        target: { name: 'main', strategy: 'existing' },
+      });
+      expect(result).toMatchObject({ kind: 'refused', reason: expect.stringContaining(other) });
+      expect(sh(repo, 'show-ref')).toBe(refs);
+      expect(sh(repo, 'write-tree')).toBe(index);
+      expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toBe('one\ntwo\nthree\n');
+      if (state === 'duplicate') {
+        expect(sh(other, 'write-tree')).toBe(index);
+        expect(sh(other, 'status', '--porcelain')).toBe('');
+        expect(readFileSync(join(other, 'app.ts'), 'utf8')).toBe('one\ntwo\nthree\n');
+      }
+    },
+  );
+
+  it('does not create missing existing targets or overwrite existing create targets', async () => {
+    const { repo, change } = await setup(editApp);
+    const base = sh(repo, 'rev-parse', 'HEAD');
+    for (const target of [
+      { name: 'missing', strategy: 'existing' as const },
+      { name: 'main', strategy: 'create' as const },
+    ]) {
+      expect(
+        await deliverToTarget({
+          ...request(repo, change),
+          base,
+          sourceCommit: base,
+          sourceBranch: 'main',
+          target,
+        }),
+      ).toMatchObject({ kind: 'refused' });
+    }
+    expect(sh(repo, 'rev-parse', 'HEAD')).toBe(base);
+    expect(sh(repo, 'branch', '--list', 'missing')).toBe('');
+  });
+
   it('creates from the source tip without touching the working copy or its staged changes', async () => {
     const { repo, change } = await setup(editApp);
     const base = sh(repo, 'rev-parse', 'HEAD');
@@ -257,6 +658,40 @@ describe('delivery to a target branch', () => {
     } finally {
       observeGit(null);
     }
+  });
+
+  it('refuses a current-branch change before locking without changing files or recording success', async () => {
+    const { repo, change } = await setup(editApp);
+    const base = sh(repo, 'rev-parse', 'HEAD');
+    const other = sh(repo, 'commit-tree', `${base}^{tree}`, '-p', base, '-m', 'concurrent');
+    observeGit(({ args }) => {
+      if (args[0] === 'commit-tree') {
+        observeGit(null);
+        sh(repo, 'update-ref', 'refs/heads/main', other, base);
+      }
+    });
+    const req = {
+      ...request(repo, change),
+      base,
+      sourceCommit: base,
+      sourceBranch: 'main',
+      target: { name: 'main', strategy: 'existing' as const },
+    };
+    try {
+      expect(await deliverToTarget(req)).toMatchObject({
+        kind: 'refused',
+        reason: expect.stringContaining('changed'),
+      });
+    } finally {
+      observeGit(null);
+    }
+    expect(sh(repo, 'rev-parse', 'HEAD')).toBe(other);
+    expect(sh(repo, 'status', '--porcelain')).toBe('');
+    expect(
+      sh(repo, 'for-each-ref', '--format=%(refname)', 'refs/aip/run000000003/deliveries'),
+    ).toBe('');
+    expect(await deliverToTarget(req)).toMatchObject({ kind: 'applied' });
+    expect(sh(repo, 'rev-parse', 'HEAD^')).toBe(other);
   });
 
   it('creates the branch even if there are no changes to apply', async () => {
