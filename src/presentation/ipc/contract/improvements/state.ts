@@ -63,9 +63,14 @@ export const improvementEntitySchema = z.discriminatedUnion('kind', [
     expectedSignal: text,
     patternId: text.optional(),
     sourceIds: z.array(text).optional(),
+    evidenceRootIds: z.array(text).optional(),
     hypothesis: text.optional(),
     target: z
-      .strictObject({ pipeline: text, step: text, changeKind: z.literal('additional_prompt') })
+      .strictObject({
+        pipeline: text,
+        step: text,
+        changeKind: z.enum(['additional_prompt', 'skill_reference']),
+      })
       .optional(),
     predictedSignal: z
       .strictObject({
@@ -80,9 +85,38 @@ export const improvementEntitySchema = z.discriminatedUnion('kind', [
     hypothesisId: text,
     baseDigest: text,
     resultDigest: text,
-    baseSnapshot: z.string(),
-    resultSnapshot: z.string(),
-    diff: z.string(),
+    // Executable config and its raw diff are private, including in history events.
+    baseSnapshot: z.literal(''),
+    resultSnapshot: z.literal(''),
+    diff: z.literal(''),
+    provenance: z
+      .strictObject({
+        operation: z.discriminatedUnion('kind', [
+          z.strictObject({ kind: z.literal('additional_prompt'), text }),
+          z.strictObject({
+            kind: z.literal('skill_reference'),
+            skill: text,
+            replaces: text.optional(),
+          }),
+        ]),
+        target: z.strictObject({
+          pipeline: text,
+          step: text,
+          changeKind: z.enum(['additional_prompt', 'skill_reference']),
+        }),
+        baselineVersions: z.record(z.string(), text),
+        evidence: z.array(text),
+        expectedSignal: text,
+        previousDecisions: z.array(text).optional(),
+        generator: z.strictObject({
+          id: text,
+          model: text,
+          schemaVersion: integer,
+          attempt: integer.min(1),
+          policyRevision: text,
+        }),
+      })
+      .optional(),
   }),
   z.strictObject({
     ...version,
@@ -181,7 +215,8 @@ export const improvementDetailSchema = z.strictObject({
         .strictObject({
           id: text,
           kind: z.enum(['analysis', 'generation', 'probe', 'decision']),
-          payload: z.record(z.string(), z.unknown()),
+          // Internal work requests may contain executable configuration and secrets.
+          payload: z.strictObject({}),
         })
         .optional(),
     }),

@@ -12,7 +12,7 @@ export const analysisResponseSchema = z
       .object({
         pipeline: identifier,
         step: identifier,
-        changeKind: z.literal('additional_prompt'),
+        changeKind: z.enum(['additional_prompt', 'skill_reference']),
       })
       .strict(),
     predictedSignal: z

@@ -1,6 +1,7 @@
 import { invalid } from '../../../platform/errors/index.ts';
 import { canonical } from '../types/canonical.ts';
 import type { Hypothesis, ImprovementEntity, ImprovementState } from '../types/index.ts';
+import { validateCandidateProvenance } from './generation/snapshots.ts';
 
 function requireValue(condition: unknown, message: string): asserts condition {
   if (!condition) throw invalid('improvements.entity', message);
@@ -60,7 +61,7 @@ function validatePredecessor(entity: ImprovementEntity, state: ImprovementState)
       );
       validateHypothesis(entity, state);
       break;
-    case 'candidate':
+    case 'candidate': {
       requireValue(
         has('hypothesis', entity.hypothesisId) &&
           entity.baseDigest &&
@@ -72,7 +73,12 @@ function validatePredecessor(entity: ImprovementEntity, state: ImprovementState)
           entity.diff,
         'Candidate snapshots and hypothesis required',
       );
+      const hypothesis = state.entities.find(
+        (item) => item.kind === 'hypothesis' && item.id === entity.hypothesisId,
+      );
+      if (hypothesis?.kind === 'hypothesis') validateCandidateProvenance(entity, hypothesis);
       break;
+    }
     case 'experiment':
       requireValue(
         has('candidate', entity.candidateId) &&
@@ -116,12 +122,20 @@ function validateHypothesis(entity: Hypothesis, state: ImprovementState): void {
       entity.patternId === problem?.patternKey &&
       entity.target?.pipeline === state.pipeline &&
       text(entity.target?.step) &&
-      entity.target?.changeKind === 'additional_prompt' &&
+      ['additional_prompt', 'skill_reference'].includes(entity.target?.changeKind ?? '') &&
       ['review_return', 'rejection', 'apply_conflict', 'attempt_limit'].includes(
         entity.predictedSignal?.code ?? '',
       ) &&
       ['increase', 'decrease'].includes(entity.predictedSignal?.direction ?? ''),
     'Structured hypothesis, target and predicted signal required',
+  );
+  requireValue(
+    entity.evidenceRootIds === undefined ||
+      (Array.isArray(entity.evidenceRootIds) &&
+        entity.evidenceRootIds.length >= 2 &&
+        new Set(entity.evidenceRootIds).size === entity.evidenceRootIds.length &&
+        entity.evidenceRootIds.every((root) => entity.sourceRootIds.includes(root))),
+    'Hypothesis evidence roots must be an independent subset of problem roots',
   );
   requireValue(
     Array.isArray(entity.sourceIds) &&

@@ -60,8 +60,12 @@ unverifiable model is a blocking reason, not permission to choose a fallback.
 
 - `projects` contains canonical repository paths; `pipelines` contains pipeline ids.
   Project allowlists intersect shared allowlists. Empty shared lists allow nothing.
-- `changes` is also an intersection. Only `additional_prompt` of an existing step is
-  supported. An empty list prevents generation.
+- `changes` is also an intersection. Supported kinds are `additional_prompt` (replace
+  the extra instruction of one existing step) and `skill_reference` (add or replace
+  one existing local skill reference for that step, without editing or installing
+  skills). Existing `[additional_prompt]` settings do not enable skill changes;
+  explicitly include `skill_reference` in the shared allowlist and any project
+  allowlist. An empty list prevents generation.
 - `history_window`, `analysis_period`, `cooldown`, and stage `timeout` use finite,
   positive seconds. The history window takes the smaller value; the root threshold,
   analysis period and cooldown take the larger value. `min_roots` is a safe integer ≥2.
@@ -95,6 +99,53 @@ If a writer crashes, an adjacent `.aip-edit.lock` file may remain; remove it onl
 after confirming no writer is active. Invalid saved settings block work rather
 than falling back to permissive defaults. No policy edit changes neighbouring YAML
 sections.
+
+## Candidate response restrictions
+
+Generation accepts exactly one versioned operation, never YAML, arbitrary file paths
+or patches. The hypothesis owns the pipeline, step, evidence and expected signal;
+the model cannot replace them. Unknown steps, disallowed change kinds, malformed JSON,
+unsupported schema versions, extra fields, multiple operations and model or stage
+changes are rejected with a reason. A missing skill, unavailable model, no-op, changed
+base or any direct or indirect weakening of permissions, commands, network, safety,
+review or human-only checks also prevents publication. Refusal never produces a
+partially accepted candidate or starts a probe.
+Prompt operations append to existing instructions rather than removing them. A skill
+replacement must preserve the complete previous skill content as a prefix; otherwise
+it is refused because preserving its safety and review obligations cannot be assured.
+
+In `automatic_probes`, a confirmed hypothesis is consumed from its durable preparation
+intent. Generation has its own global and project reservation, timeout and attempt
+ceiling; the initial implementation makes at most one paid attempt per hypothesis.
+Only a bounded, tool-free native Claude route is supported; unavailable or unverifiable
+routes do not fall back. An interrupted paid attempt retains its unknown expenditure
+and is not sent again after restart.
+Custom runtime command wrappers cannot inherit the native bounded route's guarantee.
+The executable is pinned from the daemon's trusted PATH; a project's PATH override
+cannot redirect either its version check or paid invocation and is refused.
+Both processes use only the daemon's trusted environment. Project runtime environment
+settings are refused, except a PATH identical to the daemon's; loader variables,
+interpreter options and project credentials cannot reach even the version check.
+The model receives the target instructions and a runtime-scoped local skill-name
+catalog, not the full configuration snapshot, runtime environment or MCP credentials.
+
+The candidate retains immutable executable baseline/result snapshots, SHA-256 hashes,
+an exact replayable data diff, the target, evidence, expected effect and generator
+provenance. A skill edit selects an isolated specialist clone for just the target step.
+Executable snapshots and raw configuration diffs remain in trusted storage; list/show
+responses redact these fields and opaque history intent payloads, including for local
+clients. Public metadata retains hashes, operations and evidence references.
+Neither preparation nor refusal writes configuration, skills, worktree files, index
+or HEAD, and preparation does not launch probes or delivery. Source or skill drift
+marks the work stale rather than rebasing it. Repeated intents reuse their saved
+outcome; identical diffs link their sources to a single candidate. A refusal suppresses
+the same problem pattern or scoped operation until a full effective threshold of independent new roots
+is available in the validated, cited evidence; uncited historical Problem roots do
+not count. The source variant is also selected from those cited roots, while the
+Problem's historical roots remain immutable. Rewording a hypothesis or changing
+only the base hash is insufficient.
+Failure to store historical refusal records leaves preparation retryable, without
+rejecting the current operation; an already paid response is reused on recovery.
 
 ## Panel
 

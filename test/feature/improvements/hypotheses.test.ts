@@ -74,6 +74,7 @@ function setup(mode: ImprovementPolicy['mode'] = 'proposals') {
     tokens: 7,
   }));
   const reserve = vi.fn();
+  let harness = 'original';
   function open(afterReserve?: () => Promise<void>) {
     const database = new Database(file);
     databases.push(database);
@@ -89,6 +90,7 @@ function setup(mode: ImprovementPolicy['mode'] = 'proposals') {
         return reservation;
       },
       validateResponse: parseAnalysisResponse,
+      sourceVersions: () => ({ harness }),
       analyzer: {
         guarantee: () => ({
           model: 'fake',
@@ -127,6 +129,9 @@ function setup(mode: ImprovementPolicy['mode'] = 'proposals') {
     reserve,
     scan,
     facts,
+    changeSource: () => {
+      harness = 'changed';
+    },
     advance: () => {
       now += 20_000;
     },
@@ -152,6 +157,43 @@ it('reconsiders a refused admission under a new policy without requiring new roo
   expect(fixture.analyze).toHaveBeenCalledTimes(1);
   expect(service.state.list({ repository: '/project' }).items[0]?.stage).toBe('hypothesis');
 });
+
+it.each(['paid', 'restart'] as const)(
+  'marks %s source drift stale using the saved Problem versions',
+  async (boundary) => {
+    const fixture = setup('automatic_probes');
+    const service = fixture.open();
+    seed(service, fixture.facts());
+    if (boundary === 'paid') {
+      const original = fixture.analyze.getMockImplementation()!;
+      fixture.analyze.mockImplementation(async (request, signal) => {
+        fixture.changeSource();
+        return original(request, signal);
+      });
+    } else {
+      fixture.policy.limits.analysis = { ...limits, per_attempt_cost: 1 };
+      await service.hypotheses.scan(fixture.scan());
+      expect(fixture.analyze).not.toHaveBeenCalled();
+      fixture.changeSource();
+      fixture.policy.limits.analysis = { ...limits };
+      fixture.policy.revision = 'reopened';
+    }
+    await fixture.open().hypotheses.scan(fixture.scan());
+    const state = service.state.list({ repository: '/project' }).items[0]!;
+    expect(state).toMatchObject({
+      stage: 'stale',
+      reason: { code: 'improvements.analysis_stale' },
+    });
+    expect(state.entities).toMatchObject([
+      { kind: 'problem', sourceVersions: { harness: 'original' } },
+    ]);
+    expect(fixture.analyze).toHaveBeenCalledTimes(boundary === 'paid' ? 1 : 0);
+    expect(service.detection.claims()[0]?.reason).toBe('improvements.analysis_stale');
+    expect(service.handoff.dispatch()).toBe(0);
+    await fixture.open().hypotheses.scan(fixture.scan());
+    expect(fixture.analyze).toHaveBeenCalledTimes(boundary === 'paid' ? 1 : 0);
+  },
+);
 
 it('does not reserve or send expired evidence when a refused admission condition changes', async () => {
   const fixture = setup();
@@ -596,6 +638,7 @@ it.each(['unavailable', 'refused'] as const)(
     expect(service.detection.claims()[0]?.snapshot.sourceRootIds).toEqual(['root-b', 'root-c']);
     expect(service.state.list({ repository: '/project' }).items[0]?.entities[1]).toMatchObject({
       sourceIds: ['fact-b', 'fact-c'],
+      evidenceRootIds: ['root-b', 'root-c'],
       sourceRootIds: deferral === 'refused' ? ['root-a', 'root-b', 'root-c'] : ['root-b', 'root-c'],
     });
   },

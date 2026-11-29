@@ -6,6 +6,31 @@ import type {
 } from '../types/analysis.ts';
 import { canonical } from '../types/canonical.ts';
 import { isAppError } from '../../../platform/errors/index.ts';
+import type { AnalysisResponse, HypothesisTarget, Problem } from '../types/entities.ts';
+
+export interface ValidationContext {
+  repository: string;
+  pipeline: string;
+  patternId: string;
+  sources: { sourceId: string; rootId: string }[];
+  minIndependentRoots: number;
+  targets: readonly HypothesisTarget[];
+  changes: readonly HypothesisTarget['changeKind'][];
+}
+
+export function analysisSourceChanged(
+  problem: Problem,
+  read?: (scope: { repository: string; pipeline: string }) => Record<string, string>,
+): boolean {
+  if (!read) return false;
+  try {
+    return (
+      canonical(problem.sourceVersions) !== canonical({ normalization: '1', ...read(problem) })
+    );
+  } catch {
+    return true; // Broken or removed source is drift, not malformed model output.
+  }
+}
 
 /** A known model refusal does not prove zero usage; only local input rejection does. */
 export function analysisFailure(error: unknown, aborted: boolean, cancelled: boolean) {

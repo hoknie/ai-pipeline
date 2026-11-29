@@ -6,6 +6,25 @@ import { createImprovementsServices } from '../../../src/feature/improvements/se
 import { resolveImprovementPolicy } from '../../../src/feature/swarm-config/services/improvements/resolve.ts';
 import type { ImprovementSettings } from '../../../src/feature/swarm-config/types/index.ts';
 
+it('does not start generation when stopped during the production handoff', async () => {
+  const controller = new AbortController();
+  const dispatch = vi.fn(() => controller.abort());
+  const generate = vi.fn();
+  const deps = {
+    services: () => ({
+      analysis: { recover: vi.fn() },
+      handoff: { dispatch },
+      generation: { dispatch: generate },
+    }),
+    registry: { entries: () => [] },
+  };
+  await improvementDiscovery(deps as unknown as Parameters<typeof improvementDiscovery>[0]).scan(
+    controller.signal,
+  );
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(generate).not.toHaveBeenCalled();
+});
+
 it.each<[string, Partial<ImprovementSettings>, Partial<ImprovementSettings>]>([
   ['global_disabled', { mode: 'off' }, {}],
   ['project_consent_required', {}, { mode: 'off' }],
@@ -31,6 +50,9 @@ it.each<[string, Partial<ImprovementSettings>, Partial<ImprovementSettings>]>([
 it('isolates invalid project configuration and still analyzes and dispatches a healthy project', async () => {
   const scan = vi.fn(async () => {});
   const dispatch = vi.fn();
+  const generate = vi.fn(async (_signal: AbortSignal) => {
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
   const recordTerminal = vi.fn();
   const log = vi.fn();
   const sources = ['one', 'two'].map((id) => {
@@ -49,6 +71,7 @@ it('isolates invalid project configuration and still analyzes and dispatches a h
       detection: { watermark: () => 0, recordTerminal },
       hypotheses: { scan },
       handoff: { dispatch },
+      generation: { dispatch: generate },
     }),
     registry: { entries: () => [{ path: '/broken' }, { path: '/healthy' }] },
     config: {
@@ -61,7 +84,7 @@ it('isolates invalid project configuration and still analyzes and dispatches a h
         analysis_period: 1,
         history_window: 100,
       }),
-      resolveImprovementPolicy: () => ({ mode: 'proposals' }),
+      resolveImprovementPolicy: () => ({ mode: 'proposals', changes: ['additional_prompt'] }),
     },
     runs: { states: { page: () => ({ runs: sources, next: null }) } },
     now: () => 1000,
@@ -69,9 +92,11 @@ it('isolates invalid project configuration and still analyzes and dispatches a h
     log,
   };
   // Narrow stand-ins exercise the actual application adapter, not its scheduler.
-  await improvementDiscovery(deps as unknown as Parameters<typeof improvementDiscovery>[0]).scan(
-    new AbortController().signal,
+  const controller = new AbortController();
+  const discovery = improvementDiscovery(
+    deps as unknown as Parameters<typeof improvementDiscovery>[0],
   );
+  await discovery.scan(controller.signal);
   expect(log).toHaveBeenCalledWith('improvements: /broken: invalid YAML');
   expect(recordTerminal).toHaveBeenCalledTimes(1);
   expect(recordTerminal).toHaveBeenCalledWith(
@@ -87,6 +112,11 @@ it('isolates invalid project configuration and still analyzes and dispatches a h
     expect.any(AbortSignal),
   );
   expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(generate).toHaveBeenCalledExactlyOnceWith(controller.signal);
+  controller.abort();
+  await discovery.scan(controller.signal);
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(generate).toHaveBeenCalledTimes(1);
 });
 
 it.each(['missing_model', 'zero_tokens'] as const)(

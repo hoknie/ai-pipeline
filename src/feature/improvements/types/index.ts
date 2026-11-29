@@ -5,3 +5,4 @@ export { AgentBudgetError, type AgentBudgetErrorDetails } from './budget-error.t
 export type { PolicyBudgetRequest } from './policy-budget.ts';
 export * from './detection.ts';
 export * from './analysis.ts';
+export type * from './generation.ts';

@@ -34,3 +34,9 @@ export * from './improvements/schema.ts';
 export * from './improvements/resolve.ts';
 export * from './improvements/load.ts';
 export { improvementSourcesCoincide } from './improvements/sources.ts';
+export {
+  materializeImprovementCandidate,
+  replayImprovementCandidate,
+} from './improvements/candidate.ts';
+export { candidateDigest, candidateSnapshot } from './improvements/candidate-safety.ts';
+export { loadImprovementBaseline } from './improvements/baseline.ts';

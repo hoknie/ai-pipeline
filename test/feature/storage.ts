@@ -163,6 +163,11 @@ export function dropQueueFilter(database: import('node:sqlite').DatabaseSync): v
 export function dropImprovementTables(database: import('node:sqlite').DatabaseSync): void {
   dropColumn(database, 'runs', 'origin');
   for (const table of [
+    'improvement_candidate_suppressions',
+    'improvement_candidate_sources',
+    'improvement_candidate_fingerprints',
+    'improvement_generation_intents',
+    'improvement_generation_calls',
     'improvement_analysis_dispatches',
     'improvement_detection_resets',
     'improvement_detection_claims',

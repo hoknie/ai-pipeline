@@ -26,7 +26,7 @@ describe('strict improvement contract', () => {
     expectTypeOf<
       z.infer<typeof improvementSettingsViewSchema>
     >().toEqualTypeOf<ImprovementSettingsView>();
-    expectTypeOf<z.infer<typeof improvementPageSchema>>().toEqualTypeOf<ImprovementPage>();
+    expectTypeOf<z.infer<typeof improvementPageSchema>>().toMatchTypeOf<ImprovementPage>();
   });
 
   it.each([

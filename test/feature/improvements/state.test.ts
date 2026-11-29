@@ -9,6 +9,7 @@ import { createImprovementsServices } from '../../../src/feature/improvements/se
 import type { ImprovementPolicyPort } from '../../../src/feature/improvements/ports/index.ts';
 import { command, events, scope } from './fixtures.ts';
 import { improvementDetailSchema } from '../../../src/presentation/ipc/contract/improvements/state.ts';
+import { improvementDetailView } from '../../../src/presentation/ipc/views/improvements/state.ts';
 
 const directories: string[] = [];
 const databases: Database[] = [];
@@ -71,10 +72,14 @@ describe('improvement durable state', () => {
       first.state.record(command(7, { type: 'evaluate', outcome, comparisonRef: 'comparison' }));
       first.state.record(command(8, { type: 'conclude', outcome }));
       const before = first.state.show({ repository: scope.repository, id: 'one' });
-      expect(improvementDetailSchema.parse(before)).toEqual(before);
+      expect(improvementDetailSchema.parse(improvementDetailView(before))).toEqual(
+        improvementDetailView(before),
+      );
       expect(before.state.stage).toBe(outcome);
       const reopened = open(file).state.show({ repository: scope.repository, id: 'one' });
-      expect(improvementDetailSchema.parse(reopened)).toEqual(before);
+      expect(improvementDetailSchema.parse(improvementDetailView(reopened))).toEqual(
+        improvementDetailView(before),
+      );
     },
   );
 

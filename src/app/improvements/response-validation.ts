@@ -12,11 +12,13 @@ export function responseValidation(config: ConfigService): Validator {
       .pipelines.find((item) => item.id === context.pipeline);
     return parseAnalysisResponse(value, {
       ...context,
-      targets: (pipeline?.steps ?? []).map((step) => ({
-        pipeline: context.pipeline,
-        step: step.id,
-        changeKind: 'additional_prompt',
-      })),
+      targets: (pipeline?.steps ?? []).flatMap((step) =>
+        context.changes.map((changeKind) => ({
+          pipeline: context.pipeline,
+          step: step.id,
+          changeKind,
+        })),
+      ),
     });
   };
 }

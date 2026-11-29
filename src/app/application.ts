@@ -28,8 +28,8 @@ import { createImprovements } from './improvements/create.ts';
 import { improvementAdmission } from './improvements/admission.ts';
 import { probeAdmissionPolicy } from './improvements/probe-policy.ts';
 import { createImprovementAvailability } from './improvements/availability.ts';
-import { improvementDiscovery } from './improvements/discovery.ts';
-import { improvementAnalyzer } from './improvements/analyzer.ts';
+import { improvementExecution } from './improvements/generator.ts';
+import type { GeneratorPort } from '../feature/improvements/ports/index.ts';
 import type { AnalyzerPort } from '../feature/improvements/ports/index.ts';
 import { createNotifications } from './notifications/index.ts';
 import { createLifecycle } from './lifecycle.ts';
@@ -69,6 +69,7 @@ export interface ApplicationOptions {
   >;
   /** Trusted bounded analyzer adapter; runtimes without enforceable bounds fail closed. */
   improvementAnalyzer?: AnalyzerPort;
+  improvementGenerator?: GeneratorPort;
 }
 
 /** The daemon as the socket serves it: the services of the features, the views, the events. */
@@ -97,29 +98,6 @@ export interface ApplicationContext {
 const stderr = (message: string): void => console.error(`[aip] ${message}`);
 
 type Lower = ReturnType<typeof createLower>;
-
-function improvementExecution(
-  context: ApplicationContext,
-  lower: Lower,
-  runs: RunsServices,
-  availability: ReturnType<typeof createImprovementAvailability>,
-  services: () => DaemonServices['improvements'],
-) {
-  return {
-    analyzer:
-      context.options.improvementAnalyzer ?? improvementAnalyzer(lower.config, lower.agents),
-    discovery: improvementDiscovery({
-      services,
-      config: lower.config,
-      registry: lower.registry,
-      runs,
-      now: context.now,
-      availability: availability.read,
-      log: context.options.log ?? stderr,
-    }),
-    log: context.options.log ?? stderr,
-  };
-}
 
 /** The runs and the background processes: each needs the other, the processes get closures. */
 function createRuns(context: ApplicationContext, lower: Lower) {

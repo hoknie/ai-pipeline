@@ -71,6 +71,7 @@ export function createLifecycle(
       await notifications.channels.start();
       auditPruner.start();
       skillCachePruner.start();
+      services.improvements.generation.recover();
       services.improvements.discovery.start();
       warnAboutUsersWithoutRole(services, log);
     },

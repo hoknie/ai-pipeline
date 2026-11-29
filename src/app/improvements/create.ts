@@ -16,6 +16,21 @@ import type {
 } from '../../feature/improvements/ports/index.ts';
 import { statePolicy } from './state-policy.ts';
 import { responseValidation } from './response-validation.ts';
+import type {
+  GeneratorPort,
+  GenerationPreparationPort,
+} from '../../feature/improvements/ports/index.ts';
+import type { Hypothesis } from '../../feature/improvements/types/index.ts';
+
+function targetAvailable(config: ConfigService, hypothesis: Hypothesis) {
+  return Boolean(
+    hypothesis.target &&
+    config
+      .load(hypothesis.repository)
+      .pipelines.find((pipeline) => pipeline.id === hypothesis.target?.pipeline)
+      ?.steps.some((step) => step.id === hypothesis.target?.step),
+  );
+}
 
 function admissionCondition(
   config: ConfigService,
@@ -40,6 +55,9 @@ export function createImprovements(
   refreshAvailability: (repository: string) => Promise<ImprovementAvailability>,
   execution?: {
     analyzer?: AnalyzerPort;
+    generator?: GeneratorPort;
+    preparation?: GenerationPreparationPort;
+    sourceVersions?: (scope: { repository: string; pipeline: string }) => Record<string, string>;
     discovery?: ImprovementDiscoveryPort;
     log?: (message: string) => void;
   },
@@ -56,14 +74,7 @@ export function createImprovements(
     reserveAgent,
     admissionCondition: admissionCondition(config, availability),
     validateResponse: responseValidation(config),
-    targetAvailable: (hypothesis) =>
-      Boolean(
-        hypothesis.target &&
-        config
-          .load(hypothesis.repository)
-          .pipelines.find((pipeline) => pipeline.id === hypothesis.target?.pipeline)
-          ?.steps.some((step) => step.id === hypothesis.target?.step),
-      ),
+    targetAvailable: (hypothesis) => targetAvailable(config, hypothesis),
     policy: statePolicy(config, availability),
   });
   budget = new PolicyBudgetService(
@@ -85,6 +96,7 @@ export function createImprovements(
     repositoryMove: services.repositoryMove,
     detection: services.detection,
     analysis: services.analysis,
+    generation: services.generation,
     hypotheses: services.hypotheses,
     handoff: services.handoff,
     discovery: services.discovery,
