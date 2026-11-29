@@ -28,15 +28,26 @@ delivery:
 - `branch` creates an `aip/<run-id>` branch with the result and leaves the working tree alone.
 
 For a local task with automatic delivery in `commit` mode, an optional target
-branch directs the delivery commit to a different local branch without checking
-it out. Choose an existing branch (`existing`) or explicitly request a new one
+branch directs the delivery commit to a selected local branch. A free branch is
+updated without checking it out. Choose an existing branch (`existing`) or explicitly request a new one
 (`create`). Without a target, `commit` keeps its usual current-branch behavior.
 The target is not available for manual delivery except when retrying a failed
 automatic delivery. It is unavailable for other modes and server mode; it is
 separate from the `branch` delivery mode and does not push a branch.
 
 An existing target must descend from the source commit recorded when the run
-started and must not be checked out in any worktree. A new target starts from
+started. If it is checked out in the task's working repository, delivery updates
+HEAD, the index and the working files together. Unrelated unstaged and untracked
+files stay untouched and are not included in the commit. Staged changes cause a
+separate refusal: commit or unstage them before retrying. Local edits to files
+being replaced, including unstaged deletions, cause a conflict refusal naming the files; no conflict markers
+are written, even with `--force`. Save those edits and retry `aip run apply`.
+A branch checked out in another worktree is refused with that worktree's path:
+release the branch there before retrying. This also applies when the same branch
+is checked out both locally and in another worktree, or the other registered
+worktree is unavailable. That worktree is never modified.
+`existing` never creates a missing branch; `create` never overwrites one.
+A new target starts from
 the current tip of the run's source branch, which must still exist and descend
 from that source commit; the new branch is created only when delivery succeeds.
 Conflicts, an occupied branch or a concurrent update leave the target unchanged

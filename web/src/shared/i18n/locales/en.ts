@@ -1201,6 +1201,8 @@ export const en = {
       branchCreate: 'Create this branch on delivery',
       branchAuto: 'Create a branch on delivery',
       branchNew: 'Create a new branch…',
+      branchSafety:
+        'The current branch is supported. Commit or unstage staged edits first; overlapping local edits block delivery. A branch open in another worktree must be released there before retrying.',
       branchName: 'New branch name',
       branchSelected: '{{name}} ({{strategy}})',
       branchStrategy: { existing: 'existing', create: 'create' },

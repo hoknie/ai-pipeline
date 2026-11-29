@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { authorEnvironment } from './authorship.ts';
 import type { DeliveryOutcome, DeliveryRequest } from './delivery.ts';
 import { git, runGit, runGitBuffer } from './runner.ts';
+import { advanceCheckedOut, sameWorktree, targetWorktree } from './target/checked-out.ts';
+import { recoverCheckout } from './target/recovery.ts';
 
 export interface TargetDeliveryRequest extends DeliveryRequest {
   target: { name: string; strategy: 'existing' | 'create' };
@@ -16,7 +18,7 @@ export interface TargetDeliveryRequest extends DeliveryRequest {
   sourceBranch: string | null;
 }
 
-/** Apply the run to an isolated index, then atomically advance a free local branch. */
+/** Apply the run to an isolated index, then atomically advance the selected local branch. */
 export async function deliverToTarget(request: TargetDeliveryRequest): Promise<DeliveryOutcome> {
   const { repository, target } = request;
   const ref = `refs/heads/${target.name}`;
@@ -31,32 +33,25 @@ export async function deliverToTarget(request: TargetDeliveryRequest): Promise<D
   if (!/^refs\/aip\/[^/]+\/run$/.test(request.runRef))
     return refused('target delivery requires a run ref');
   const { marker, pathspec, paths } = await deliveryDetails(request);
+  // Reading a completed delivery must not depend on the current checkout location.
+  const completed = await recordedDelivery(repository, ref, marker, paths);
+  if (completed) return completed;
+  const occupied = await targetWorktree(repository, ref);
+  if (occupied && !sameWorktree(repository, occupied))
+    return refused(
+      `target branch is checked out in another worktree: ${occupied}; release the branch there and retry`,
+    );
+  const recovery = await recoverCheckout(repository, ref, marker);
+  if (recovery) return refused(recovery);
   const existing = await runGit(repository, ['show-ref', '--verify', '--hash', ref], {
     allowFailure: true,
   });
-  const recorded = await runGit(repository, ['show-ref', '--verify', '--hash', marker], {
-    allowFailure: true,
-  });
-  if (recorded.code === 0) {
-    const commit = recorded.stdout.trim();
-    if (
-      existing.code !== 0 ||
-      (
-        await runGit(repository, ['merge-base', '--is-ancestor', commit, existing.stdout.trim()], {
-          allowFailure: true,
-        })
-      ).code !== 0
-    )
-      return refused('target branch no longer contains the recorded delivery');
-    return { kind: 'applied', files: paths, conflicts: [], commit, userEdits: [] };
-  }
+  const recovered = await recordedDelivery(repository, ref, marker, paths);
+  if (recovered) return recovered;
   if (target.strategy === 'existing' && existing.code !== 0)
     return refused('target branch does not exist');
   if (target.strategy === 'create' && existing.code === 0)
     return refused('target branch already exists');
-  const worktrees = await git(repository, 'worktree', 'list', '--porcelain');
-  if (worktrees.split('\n').includes(`branch ${ref}`))
-    return refused('target branch is checked out in a worktree');
   if (target.strategy === 'create' && !request.sourceBranch)
     return refused('the run has no source branch');
   const source =
@@ -78,6 +73,30 @@ export async function deliverToTarget(request: TargetDeliveryRequest): Promise<D
   )
     return refused('target branch does not descend from the run base');
   return applyTarget(request, { ref, marker, pathspec, paths, tip });
+}
+
+async function recordedDelivery(
+  repository: string,
+  ref: string,
+  marker: string,
+  paths: string[],
+): Promise<DeliveryOutcome | null> {
+  const recorded = await runGit(repository, ['show-ref', '--verify', '--hash', marker], {
+    allowFailure: true,
+  });
+  if (recorded.code !== 0) return null;
+  const commit = recorded.stdout.trim();
+  if (
+    (await runGit(repository, ['merge-base', '--is-ancestor', commit, ref], { allowFailure: true }))
+      .code !== 0
+  )
+    return refused('target branch no longer contains the recorded delivery');
+  // Both marker reads must retire their completed journal before callers may
+  // remove the run refs, and must refuse while its transaction still owns it.
+  const cleanup = await recoverCheckout(repository, ref, marker, true);
+  return cleanup
+    ? refused(cleanup)
+    : { kind: 'applied', files: paths, conflicts: [], commit, userEdits: [] };
 }
 
 async function deliveryDetails(
@@ -170,6 +189,16 @@ async function applyTarget(
       { ...env, ...authorEnvironment(request.identity) },
     );
     const expected = target.strategy === 'existing' ? tip : '0'.repeat(tip.length);
+    const occupied = await targetWorktree(repository, ref);
+    if (occupied) {
+      if (target.strategy !== 'existing' || !sameWorktree(repository, occupied))
+        return refused(
+          `target branch is checked out in another worktree: ${occupied}; release the branch there and retry`,
+        );
+      const failure = await advanceCheckedOut(repository, ref, marker, tip, commit);
+      if (failure) return failure;
+      return { kind: 'applied', files: paths, conflicts: [], commit, userEdits: [] };
+    }
     const updated = await runGit(repository, ['update-ref', '--stdin'], {
       allowFailure: true,
       input: `start\nupdate ${ref} ${commit} ${expected}\ncreate ${marker} ${commit}\nprepare\ncommit\n`,

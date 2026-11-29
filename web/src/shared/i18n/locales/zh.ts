@@ -1173,6 +1173,8 @@ export const zh: Dictionary = {
       branchCreate: '交付时创建分支',
       branchAuto: '交付时自动创建分支',
       branchNew: '创建新分支…',
+      branchSafety:
+        '支持当前分支。请先提交或取消暂存更改；重叠的本地更改会阻止交付。在其他工作树中打开的分支必须先在那里释放，然后重试。',
       branchName: '新分支名称',
       branchSelected: '{{name}}（{{strategy}}）',
       branchStrategy: { existing: '已有', create: '创建' },
