@@ -64,7 +64,7 @@ export function VisualEditor({
         editor.focus();
       }}
       className={cn(
-        'relative rounded-md border border-input bg-card px-2.5 py-1.5 text-sm',
+        'relative flex flex-col rounded-md border border-input bg-card px-2.5 py-1.5 text-sm',
         grow && 'flex-1',
       )}
       style={{ minHeight: height }}

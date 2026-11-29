@@ -95,7 +95,7 @@ export function EditableBlock({
     <div
       ref={host}
       data-editor-host=""
-      className="min-w-0 [&_.ProseMirror]:min-h-6 [&_.ProseMirror]:outline-none [&_strong]:font-bold [&_em]:italic [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_h4]:text-base [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-bold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_hr]:my-4 [&_hr]:border-t [&_hr]:border-border [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_blockquote]:border-l-2 [&_blockquote]:pl-3"
+      className="flex min-w-0 flex-1 flex-col [&_.ProseMirror]:flex-1 [&_.ProseMirror]:min-h-6 [&_.ProseMirror]:outline-none [&_strong]:font-bold [&_em]:italic [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_h4]:text-base [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-bold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_hr]:my-4 [&_hr]:border-t [&_hr]:border-border [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_blockquote]:border-l-2 [&_blockquote]:pl-3"
     />
   );
 }
