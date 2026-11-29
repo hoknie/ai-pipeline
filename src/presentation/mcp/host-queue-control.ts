@@ -4,6 +4,7 @@ import { formatQueue, formatRunCreated } from '../format/index.ts';
 import { repositoryArgument } from '../ipc/client/index.ts';
 import type { GlobalQueueView, QueueView, RunCreated } from '../ipc/contract/index.ts';
 import { attempt } from './tools.ts';
+import { dashboardActionMeta } from './dashboard/meta.ts';
 import { withData, type HostKit } from './host-kit.ts';
 
 export function registerQueueParallel(kit: HostKit): void {
@@ -97,6 +98,7 @@ export function registerQueuePause(kit: HostKit): void {
   server.registerTool(
     'swarm_queue_pause',
     {
+      _meta: dashboardActionMeta,
       title: 'Pause the queue',
       description: 'Stop taking new tasks. Runs that already started keep going.',
       inputSchema: { repo },
@@ -137,6 +139,7 @@ export function registerRunPause(kit: HostKit): void {
   server.registerTool(
     'swarm_run_pause',
     {
+      _meta: dashboardActionMeta,
       title: 'Pause a run',
       description:
         'Pause an unfinished run. The running agents are stopped, no new step starts, and the run moves to the end of its queue and frees its place. Continue it with swarm_queue_run_now on its queue item: the interrupted step goes on in the same session.',
@@ -191,6 +194,7 @@ export function registerQueueRunNow(kit: HostKit): void {
   server.registerTool(
     'swarm_queue_run_now',
     {
+      _meta: dashboardActionMeta,
       title: 'Run a queued task now',
       description:
         'Turn a waiting task into a run immediately, whatever the state and parallel limit of the queue. If every place is taken, the last run that took a place is frozen (it finishes its current step, starts no new one and continues when a place is free); only when nothing can be frozen does the run go over the parallel limit. For a paused or frozen run this is Continue.',

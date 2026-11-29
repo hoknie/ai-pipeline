@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { DELIVERY_MODES } from '../../feature/swarm-config/types/index.ts';
 import { deliveryBranchSchema } from '../ipc/contract/runs.ts';
 import { ALLOW_DUPLICATE, attempt, hintDuplicate, HOST_DUPLICATE_HINT } from './tools.ts';
+import { dashboardActionMeta } from './dashboard/meta.ts';
 import { withData, type HostKit } from './host-kit.ts';
 import { linkInputs, present } from './host-links.ts';
 
@@ -243,6 +244,7 @@ export function registerQueueStart(kit: HostKit): void {
   server.registerTool(
     'swarm_queue_start',
     {
+      _meta: dashboardActionMeta,
       title: 'Start the queue',
       description:
         'Start taking tasks from the beginning of the queue, `parallel` runs at a time. Also continues a queue that stopped on a problem: the current problems become known.',

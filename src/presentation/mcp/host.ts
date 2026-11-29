@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { hostKit, type HostOptions } from './host-kit.ts';
+import { registerDashboard } from './dashboard/index.ts';
 import { registerTaskLinks } from './host-links.ts';
 import {
   registerAnswer,
@@ -37,6 +38,7 @@ export type { HostOptions } from './host-kit.ts';
 export function createHostServer(options: HostOptions): McpServer {
   const kit = hostKit(options);
   for (const register of [
+    registerDashboard,
     registerRun,
     registerStatus,
     registerGroup,
