@@ -7,6 +7,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // A chunk above this size makes Vite warn; the budget is fixed here, not read from the build config.
 const maxChunkBytes = 500_000;
+// The isolated classic worker embeds both diagram engines and Graphviz Wasm.
+// Its CSP forbids loading further scripts, so it cannot use the panel's chunk budget.
+const maxDiagramWorkerBytes = 6_000_000;
+const diagramWorker = /^diagram\.worker-[\w-]+\.js$/;
 
 let outDir = '';
 
@@ -28,14 +32,19 @@ describe('web bundle', () => {
     if (outDir) rmSync(outDir, { recursive: true, force: true });
   });
 
-  it('keeps every script chunk within the size budget', () => {
+  it('keeps panel chunks and the isolated diagram worker within their size budgets', () => {
     const assets = join(outDir, 'assets');
     const files = readdirSync(assets).filter((name) => name.endsWith('.js'));
     expect(files.length).toBeGreaterThan(0);
+    expect(files.filter((name) => diagramWorker.test(name))).toHaveLength(1);
     const oversized = files
-      .map((name) => ({ name, size: statSync(join(assets, name)).size }))
-      .filter((file) => file.size > maxChunkBytes)
-      .map((file) => `${file.name}: ${file.size} bytes`);
-    expect(oversized, `chunks larger than ${maxChunkBytes} bytes`).toEqual([]);
+      .map((name) => ({
+        name,
+        size: statSync(join(assets, name)).size,
+        budget: diagramWorker.test(name) ? maxDiagramWorkerBytes : maxChunkBytes,
+      }))
+      .filter((file) => file.size > file.budget)
+      .map((file) => `${file.name}: ${file.size} bytes (budget ${file.budget})`);
+    expect(oversized, 'scripts larger than their size budget').toEqual([]);
   });
 });
