@@ -1314,6 +1314,7 @@ export const en = {
       edit: 'Edit',
       cancel: 'Cancel',
       runNow: 'Run now',
+      starting: 'Starting…',
       paused: 'Paused',
       frozen: 'Frozen',
       continue: 'Continue',
