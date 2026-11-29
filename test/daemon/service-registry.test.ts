@@ -81,7 +81,7 @@ function filesUnder(directory: string): string[] {
     const path = join(directory, name);
     const stat = gone(() => statSync(path));
     if (!stat) return [];
-    return stat.isDirectory() ? filesUnder(path) : [path];
+    return stat.isDirectory() ? filesUnder(path) : stat.isFile() ? [path] : [];
   });
 }
 

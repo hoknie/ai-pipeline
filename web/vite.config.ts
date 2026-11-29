@@ -31,6 +31,26 @@ export default defineConfig({
               test: /node_modules\/(react-markdown|remark-|mdast-|micromark|hast-|unist-|unified|vfile|property-information)/,
               priority: 20,
             },
+            {
+              name: 'vendor-editor',
+              test: /node_modules\/(prosemirror-|markdown-it|linkify-it|uc.micro|punycode.js|entities|orderedmap|rope-sequence|w3c-keyname)/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-ui',
+              test: /node_modules\/(@radix-ui\/|radix-ui\/|cmdk\/|sonner\/|lucide-react\/)/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-graph',
+              test: /node_modules\/(@xyflow\/|d3-|zustand\/)/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-highlight',
+              test: /node_modules\/(lowlight|highlight.js)\//,
+              priority: 20,
+            },
             { name: 'locales', test: /web\/src\/shared\/i18n\/locales\//, priority: 20 },
           ],
         },
