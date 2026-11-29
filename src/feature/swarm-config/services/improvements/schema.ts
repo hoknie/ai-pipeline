@@ -57,11 +57,14 @@ function check(value: unknown, rule: unknown, path: string, errors: FieldError[]
       if (
         typeof item !== 'string' ||
         item.trim() === '' ||
-        (rule === 'changes' && item !== 'additional_prompt')
+        (rule === 'changes' && !['additional_prompt', 'skill_reference'].includes(item))
       )
         errors.push({
           path: `${path}[${index}]`,
-          message: rule === 'changes' ? 'must be additional_prompt' : 'must be a nonempty string',
+          message:
+            rule === 'changes'
+              ? 'must be additional_prompt or skill_reference'
+              : 'must be a nonempty string',
         });
     });
   } else if (rule === 'string') {

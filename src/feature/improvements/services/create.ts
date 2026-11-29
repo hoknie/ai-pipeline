@@ -23,6 +23,12 @@ import type {
 import { unavailable } from '../../../platform/errors/index.ts';
 import { ImprovementRepositoryMoveRepository } from '../repositories/repository-move.ts';
 import { ImprovementRepositoryMoveService } from './repository-move.ts';
+import { GenerationRepository } from '../repositories/generation.ts';
+import { GenerationCallRepository } from '../repositories/generation-call.ts';
+import { GenerationCallService } from './generation/call.ts';
+import { GenerationService } from './generation/service.ts';
+import type { GeneratorPort } from '../ports/generation.ts';
+import type { GenerationPreparationPort } from '../ports/generation-preparation.ts';
 
 const unboundedAnalyzer: AnalyzerPort = {
   guarantee: () => ({
@@ -46,19 +52,51 @@ export interface ImprovementsServices {
   hypotheses: HypothesesService;
   handoff: HypothesisHandoffService;
   discovery: ImprovementDiscoveryService;
+  generation: GenerationService;
 }
-export function createImprovementsServices(dependencies: {
+interface ImprovementsDependencies {
   database: Database;
   policy: ImprovementPolicyPort;
   now: () => number;
   analyzer?: AnalyzerPort;
+  generator?: GeneratorPort;
+  preparation?: GenerationPreparationPort;
+  sourceVersions?: (scope: { repository: string; pipeline: string }) => Record<string, string>;
   admissionCondition?: (input: AnalysisInput) => string;
   reserveAgent?: (request: PolicyBudgetRequest) => Promise<AgentBudgetReservation>;
   validateResponse?: ConstructorParameters<typeof HypothesesService>[0]['validate'];
   targetAvailable?: (hypothesis: Hypothesis) => boolean;
   discovery?: ImprovementDiscoveryPort;
   log?: (message: string) => void;
-}): ImprovementsServices {
+}
+
+function createGenerationCall(
+  dependencies: ImprovementsDependencies,
+  agentBudget: AgentBudgetService,
+) {
+  return new GenerationCallService(
+    new GenerationCallRepository(dependencies.database),
+    {
+      reserve:
+        dependencies.reserveAgent ??
+        (async () => {
+          throw unavailable('improvements.generation_unavailable', 'Generation unavailable');
+        }),
+    },
+    agentBudget,
+    dependencies.generator ?? {
+      guarantee: () => null,
+      generate: async () => {
+        throw unavailable('improvements.generation_unavailable', 'Generation unavailable');
+      },
+    },
+    dependencies.now,
+  );
+}
+
+export function createImprovementsServices(
+  dependencies: ImprovementsDependencies,
+): ImprovementsServices {
   const agentBudget = new AgentBudgetService(
     dependencies.database,
     new AgentBudgetRepository(dependencies.database),
@@ -90,6 +128,7 @@ export function createImprovementsServices(dependencies: {
     dependencies.analyzer ?? unboundedAnalyzer,
     dependencies.now,
   );
+  const generationCall = createGenerationCall(dependencies, agentBudget);
   return {
     repositoryMove: new ImprovementRepositoryMoveService(
       new ImprovementRepositoryMoveRepository(dependencies.database),
@@ -98,10 +137,17 @@ export function createImprovementsServices(dependencies: {
     state,
     detection,
     analysis,
+    generation: new GenerationService({
+      repository: new GenerationRepository(dependencies.database),
+      state,
+      call: generationCall,
+      preparation: dependencies.preparation,
+    }),
     hypotheses: new HypothesesService({
       state,
       detection,
       analysis,
+      sourceVersions: dependencies.sourceVersions,
       validate:
         dependencies.validateResponse ??
         (() => {

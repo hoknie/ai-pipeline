@@ -25,6 +25,8 @@ export interface Hypothesis extends ImprovementVersion {
   /** Absent only on hypotheses persisted before structured analysis was introduced. */
   patternId?: string;
   sourceIds?: string[];
+  /** Independent roots of the validated evidence subset, not all historical Problem roots. */
+  evidenceRootIds?: string[];
   hypothesis?: string;
   target?: HypothesisTarget;
   predictedSignal?: PredictedSignal;
@@ -32,7 +34,7 @@ export interface Hypothesis extends ImprovementVersion {
 export interface HypothesisTarget {
   pipeline: string;
   step: string;
-  changeKind: 'additional_prompt';
+  changeKind: 'additional_prompt' | 'skill_reference';
 }
 export interface PredictedSignal {
   code: 'review_return' | 'rejection' | 'apply_conflict' | 'attempt_limit';
@@ -54,6 +56,22 @@ export interface Candidate extends ImprovementVersion {
   baseSnapshot: string;
   resultSnapshot: string;
   diff: string;
+  /** Absent on candidates persisted before isolated generation was introduced. */
+  provenance?: {
+    operation: import('./generation.ts').GenerationOperation;
+    target: HypothesisTarget;
+    baselineVersions: Record<string, string>;
+    evidence: string[];
+    expectedSignal: string;
+    previousDecisions?: string[];
+    generator: {
+      id: string;
+      model: string;
+      schemaVersion: number;
+      attempt: number;
+      policyRevision: string;
+    };
+  };
 }
 export interface Experiment extends ImprovementVersion {
   kind: 'experiment';

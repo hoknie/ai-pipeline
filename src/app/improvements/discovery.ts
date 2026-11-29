@@ -7,7 +7,8 @@ import { createHistoryPort } from './history.ts';
 
 /** Reconcile mutable snapshots: a delivery can be recorded long after task completion. */
 export function improvementDiscovery(deps: {
-  services: () => Pick<ImprovementsServices, 'analysis' | 'detection' | 'hypotheses' | 'handoff'>;
+  services: () => Pick<ImprovementsServices, 'analysis' | 'detection' | 'hypotheses' | 'handoff'> &
+    Partial<Pick<ImprovementsServices, 'generation'>>;
   config: ConfigService;
   registry: RegistryService;
   runs: RunsServices;
@@ -56,11 +57,13 @@ export function improvementDiscovery(deps: {
                 repository: entry.path,
                 pipeline: pipeline.id,
                 policy: { ...effective, mode: policy.mode },
-                targets: pipeline.steps.map((step) => ({
-                  pipeline: pipeline.id,
-                  step: step.id,
-                  changeKind: 'additional_prompt',
-                })),
+                targets: pipeline.steps.flatMap((step) =>
+                  effective.changes.map((changeKind) => ({
+                    pipeline: pipeline.id,
+                    step: step.id,
+                    changeKind,
+                  })),
+                ),
               },
               signal,
             );
@@ -72,6 +75,7 @@ export function improvementDiscovery(deps: {
         }
       }
       if (!signal.aborted) services.handoff.dispatch();
+      if (!signal.aborted) await services.generation?.dispatch(signal);
     },
   };
 }

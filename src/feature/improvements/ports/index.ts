@@ -4,3 +4,5 @@ export type { PolicyBudgetPort } from './policy-budget.ts';
 export * from './analysis.ts';
 export * from './discovery.ts';
 export * from './history.ts';
+export type * from './generation.ts';
+export type * from './generation-preparation.ts';

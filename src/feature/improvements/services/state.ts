@@ -84,7 +84,7 @@ export class ImprovementStateService {
   }
 
   /** Domain input for future executors, deliberately not a transport set-state operation. */
-  record(command: ImprovementCommand): ImprovementState {
+  record(command: ImprovementCommand, writeEffect?: () => void): ImprovementState {
     const { repository, policy, now } = this.dependencies;
     const fingerprint = canonical(command);
     return repository.transaction(() => {
@@ -152,11 +152,14 @@ export class ImprovementStateService {
         result = transition(versioned, command.event, effective.mode);
       }
       repository.write(command, fingerprint, result);
+      writeEffect?.();
       return result;
     });
   }
 
   private validateCommand(command: ImprovementCommand): void {
+    if (command.event.type === 'candidate' && !command.event.entity.provenance)
+      throw invalid('improvements.candidate', 'New candidate requires operation provenance');
     if (
       !command.id ||
       !command.eventId ||

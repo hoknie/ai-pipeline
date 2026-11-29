@@ -40,9 +40,11 @@ export class AgentBudgetRepository {
     const rows = this.database
       .prepare(
         `SELECT * FROM improvement_agent_budgets
-      WHERE repository = ? AND id = ? ORDER BY stage, attempt`,
+      WHERE repository = ? AND (id = ? OR id IN (
+        SELECT id FROM improvement_generation_intents WHERE improvement_id = ?
+      )) ORDER BY stage, attempt`,
       )
-      .all(repository, id) as Row[];
+      .all(repository, id, id) as Row[];
     return rows.map(reservation);
   }
 

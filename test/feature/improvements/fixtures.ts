@@ -4,6 +4,35 @@ import type {
   ImprovementEvent,
   ImprovementState,
 } from '../../../src/feature/improvements/types/index.ts';
+import { buildCandidateSnapshots } from '../../../src/feature/improvements/services/generation/snapshots.ts';
+import { generationMaterialization } from './generation-fixture.ts';
+
+/** New submissions are executable and attributed; entity() retains historical records. */
+export function executableCandidate(rev = 5) {
+  const legacy = entity('candidate', rev) as Extract<ImprovementEntity, { kind: 'candidate' }>;
+  const snapshots = generationMaterialization('old', {
+    kind: 'additional_prompt',
+    text: 'Check assertions',
+  });
+  return {
+    ...legacy,
+    ...buildCandidateSnapshots(snapshots.baseSnapshot, snapshots.resultSnapshot),
+    provenance: {
+      operation: { kind: 'additional_prompt' as const, text: 'Check assertions' },
+      target: { pipeline: 'build', step: 'review', changeKind: 'additional_prompt' as const },
+      baselineVersions: { config: 'v1' },
+      evidence: ['fact', 'fact-b'],
+      expectedSignal: 'fewer failures',
+      generator: {
+        id: 'generator',
+        model: 'fake',
+        schemaVersion: 1,
+        attempt: 1,
+        policyRevision: 'policy',
+      },
+    },
+  };
+}
 
 export const scope = { repository: '/project', pipeline: 'build' };
 export function entity(kind: ImprovementEntity['kind'], rev: number): ImprovementEntity {
@@ -96,7 +125,7 @@ export function events(): ImprovementEvent[] {
     { type: 'generate' },
     {
       type: 'candidate',
-      entity: entity('candidate', 5) as Extract<ImprovementEntity, { kind: 'candidate' }>,
+      entity: executableCandidate(),
     },
     {
       type: 'probe',
@@ -109,7 +138,10 @@ export function events(): ImprovementEvent[] {
     },
     {
       type: 'decide',
-      entity: entity('decision', 9) as Extract<ImprovementEntity, { kind: 'decision' }>,
+      entity: {
+        ...(entity('decision', 9) as Extract<ImprovementEntity, { kind: 'decision' }>),
+        shownDigest: executableCandidate().resultDigest,
+      },
     },
   ];
 }

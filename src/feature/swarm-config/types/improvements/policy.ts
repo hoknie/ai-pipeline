@@ -15,7 +15,7 @@ export interface ImprovementSettings {
   mode?: ImprovementMode;
   projects?: string[];
   pipelines?: string[];
-  changes?: 'additional_prompt'[];
+  changes?: ('additional_prompt' | 'skill_reference')[];
   history_window?: number;
   min_roots?: number;
   analysis_period?: number;
@@ -62,7 +62,7 @@ export interface ImprovementPolicy {
   model: string | null;
   projects: string[];
   pipelines: string[];
-  changes: 'additional_prompt'[];
+  changes: ('additional_prompt' | 'skill_reference')[];
   origins: Record<string, ('default' | 'global' | 'project')[]>;
   unavailableReason: ImprovementReason | null;
   revision: string;

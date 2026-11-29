@@ -6,6 +6,7 @@ import {
   improvementDetailResultSchema,
 } from '../../contract/index.ts';
 import { improvementResources } from '../../views/improvements/resources.ts';
+import { improvementDetailView, improvementStateView } from '../../views/improvements/state.ts';
 import type { HandlerTable } from '../types.ts';
 import { canReadImprovement } from './access.ts';
 import { detectionView } from './detection.ts';
@@ -57,7 +58,10 @@ export const improvementHandlers = {
       improvementListResultSchema.parse({
         ...page,
         detection: detectionView(repository, params.pipeline, context),
-        items: page.items.map((item) => ({ ...item, resources: resources(item.id) })),
+        items: page.items.map((item) => ({
+          ...improvementStateView(item),
+          resources: resources(item.id),
+        })),
       });
     if (context.actor.kind !== 'user') return pageView(state.list({ ...params, repository }));
     const allowed = state
@@ -88,7 +92,7 @@ export const improvementHandlers = {
     )
       throw notFound('improvements.missing', 'Improvement not found');
     return improvementDetailResultSchema.parse({
-      ...detail,
+      ...improvementDetailView(detail),
       resources: improvementResources(
         context.services.improvements.agentBudget.reservations(repository, params.id),
       ),

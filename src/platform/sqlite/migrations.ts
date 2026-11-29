@@ -8,6 +8,7 @@ import { LATER_MIGRATIONS, STATS_MIGRATION } from './parts.ts';
 import { IMPROVEMENT_ENTITIES_MIGRATION } from './migrations/improvement-entities.ts';
 import { IMPROVEMENT_DETECTION_MIGRATION } from './migrations/improvement-detection.ts';
 import { IMPROVEMENT_ANALYSIS_MIGRATION } from './improvements/analysis-migration.ts';
+import { GENERATION_MIGRATIONS } from './improvements/generation-migrations.ts';
 
 export const MIGRATIONS: string[] = [
   `
@@ -296,6 +297,7 @@ export const MIGRATIONS: string[] = [
   IMPROVEMENT_DETECTION_MIGRATION,
   IMPROVEMENT_ANALYSIS_MIGRATION,
   `ALTER TABLE runs ADD COLUMN origin TEXT`,
+  ...GENERATION_MIGRATIONS,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

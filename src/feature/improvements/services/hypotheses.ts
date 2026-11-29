@@ -6,16 +6,8 @@ import type { ImprovementCommand, ImprovementEvent } from '../types/index.ts';
 import type { AnalysisService } from './analysis.ts';
 import type { DetectionService } from './detection.ts';
 import type { ImprovementStateService } from './state.ts';
-
-interface ValidationContext {
-  repository: string;
-  pipeline: string;
-  patternId: string;
-  sources: { sourceId: string; rootId: string }[];
-  minIndependentRoots: number;
-  targets: readonly HypothesisTarget[];
-  changes: readonly HypothesisTarget['changeKind'][];
-}
+import { analysisSourceChanged, type ValidationContext } from './analysis-guards.ts';
+import { citedRoots, hypothesisProblem, markHypothesisSourceDrift } from './hypotheses/source.ts';
 export interface HypothesisScan {
   repository: string;
   pipeline: string;
@@ -41,6 +33,7 @@ export class HypothesesService {
     state: ImprovementStateService;
     analysis: AnalysisService;
     validate: (value: unknown, context: ValidationContext) => AnalysisResponse;
+    sourceVersions?: (scope: { repository: string; pipeline: string }) => Record<string, string>;
   };
   constructor(deps: HypothesesService['deps']) {
     this.deps = deps;
@@ -97,13 +90,22 @@ export class HypothesesService {
     }
     if (this.unavailable(claim, scan)) return;
     const facts = [...new Map(claim.snapshot.facts.map((fact) => [fact.rootId, fact])).values()];
-    const problem = this.problem(id, claim, scan, facts);
-    const record = this.recorder(id, scan);
+    const saved = this.saved(scan.repository, id);
+    const problem =
+      saved?.entities.find((entity) => entity.kind === 'problem') ??
+      hypothesisProblem(
+        id,
+        claim,
+        scan.policy.revision,
+        facts,
+        this.deps.sourceVersions?.(scan) ?? {},
+      );
     try {
-      const saved = this.saved(scan.repository, id);
+      const record = this.recorder(id, scan);
       if (saved && !['observed', 'analyzing', 'hypothesis'].includes(saved.stage)) return;
       if (!saved) record(1, { type: 'observe', entity: problem });
       if (!saved || saved.stage === 'observed') record((saved?.rev ?? 1) + 1, { type: 'analyze' });
+      if (markHypothesisSourceDrift(problem, claim, scan.policy.revision, this.deps)) return;
       if (
         claim.status === 'claimed' &&
         !this.deps.detection.updateClaim(claim.id, 'claimed', { status: 'sent' })
@@ -113,6 +115,7 @@ export class HypothesesService {
       const current = this.saved(scan.repository, id);
       const latest = this.deps.detection.claims().find((item) => item.id === claim.id);
       if (latest?.status !== 'sent' || current?.stage !== 'analyzing') return;
+      if (markHypothesisSourceDrift(problem, latest, scan.policy.revision, this.deps)) return;
       if (result.status !== 'completed') {
         if (result.status === 'refused') {
           this.deps.detection.updateClaim(claim.id, 'sent', {
@@ -132,17 +135,15 @@ export class HypothesesService {
         });
         return;
       }
-      const response = this.deps.validate(result.response, {
-        repository: scan.repository,
-        pipeline: scan.pipeline,
-        patternId: problem.patternKey,
-        sources: facts.map((fact) => ({ sourceId: fact.id, rootId: fact.rootId })),
-        minIndependentRoots: scan.policy.min_roots,
-        targets: scan.targets,
-        changes: scan.policy.changes,
-      });
-      const hypothesisId = `${id}:hypothesis`;
-      this.saveHypothesis(problem, hypothesisId, response, scan, current.rev + 1, record);
+      const response = this.validateResponse(result.response, problem, scan, facts);
+      const hypothesisId = this.saveHypothesis(
+        problem,
+        response,
+        facts,
+        scan,
+        current.rev + 1,
+        record,
+      );
       this.deps.detection.updateClaim(claim.id, 'sent', {
         status: 'completed',
         result: { hypothesisId },
@@ -164,6 +165,23 @@ export class HypothesesService {
         event,
         ...(intent ? { intent } : {}),
       });
+  }
+
+  private validateResponse(
+    value: unknown,
+    problem: Problem,
+    scan: HypothesisScan,
+    facts: TerminalFact[],
+  ) {
+    return this.deps.validate(value, {
+      repository: scan.repository,
+      pipeline: scan.pipeline,
+      patternId: problem.patternKey,
+      sources: facts.map((fact) => ({ sourceId: fact.id, rootId: fact.rootId })),
+      minIndependentRoots: scan.policy.min_roots,
+      targets: scan.targets,
+      changes: scan.policy.changes,
+    });
   }
 
   private unavailable(claim: DetectionClaim, scan: HypothesisScan): boolean {
@@ -215,6 +233,7 @@ export class HypothesesService {
         if (state?.stage === 'paused' && state.suspended?.from === 'analyzing') return 'paused';
         return (
           state?.stage === 'analyzing' &&
+          !analysisSourceChanged(problem, this.deps.sourceVersions) &&
           this.deps.detection.freshSnapshot(latest, detectionPolicy(scan))?.facts.length ===
             facts.length
         );
@@ -224,8 +243,8 @@ export class HypothesesService {
 
   private saveHypothesis(
     problem: Problem,
-    hypothesisId: string,
     response: AnalysisResponse,
+    facts: TerminalFact[],
     scan: HypothesisScan,
     revision: number,
     record: (
@@ -233,12 +252,9 @@ export class HypothesesService {
       event: ImprovementEvent,
       intent?: ImprovementCommand['intent'],
     ) => unknown,
-  ): void {
+  ): string {
+    const hypothesisId = `${problem.improvementId}:hypothesis`;
     // The observed problem's provenance is immutable; sourceIds below identify the fresh subset.
-    const roots =
-      this.saved(problem.repository, problem.improvementId)?.entities.find(
-        (entity) => entity.kind === 'problem',
-      )?.sourceRootIds ?? problem.sourceRootIds;
     record(
       revision,
       {
@@ -246,12 +262,13 @@ export class HypothesesService {
         entity: {
           repository: problem.repository,
           pipeline: problem.pipeline,
-          policyRevision: problem.policyRevision,
+          policyRevision: scan.policy.revision,
           improvementId: problem.improvementId,
           kind: 'hypothesis',
           id: hypothesisId,
           sourceVersions: problem.sourceVersions,
-          sourceRootIds: roots,
+          sourceRootIds: problem.sourceRootIds,
+          evidenceRootIds: citedRoots(facts, response.sourceIds),
           rev: revision,
           problemId: problem.id,
           expectedSignal: `${response.predictedSignal.code}:${response.predictedSignal.direction}`,
@@ -262,42 +279,20 @@ export class HypothesesService {
         ? { id: `handoff:${hypothesisId}`, kind: 'generation', payload: { hypothesisId } }
         : undefined,
     );
-  }
-
-  private problem(
-    id: string,
-    claim: DetectionClaim,
-    scan: HypothesisScan,
-    facts: TerminalFact[],
-  ): Problem {
-    return {
-      id: `${id}:problem`,
-      kind: 'problem',
-      improvementId: id,
-      repository: scan.repository,
-      pipeline: scan.pipeline,
-      rev: 1,
-      policyRevision: scan.policy.revision,
-      sourceVersions: { normalization: '1' },
-      sourceRootIds: facts.map((fact) => fact.rootId).sort(),
-      patternKey: digest(claim.patternKey),
-      factRefs: facts.map((fact) => fact.id),
-    };
+    return hypothesisId;
   }
 
   private fail(id: string, claim: DetectionClaim, scan: HypothesisScan): void {
     const current = this.saved(scan.repository, id);
     if (current && !['observed', 'analyzing'].includes(current.stage)) return;
-    if (current && ['observed', 'analyzing'].includes(current.stage)) {
+    if (current) {
       this.deps.state.failCurrent({ repository: scan.repository, id }, `${id}:invalid`, {
         code: 'improvements.analysis_invalid',
       });
     }
-    this.deps.detection.updateClaim(claim.id, claim.status === 'claimed' ? 'claimed' : 'sent', {
-      status: 'failed',
-      reason: 'improvements.analysis_invalid',
-    });
-    this.deps.detection.updateClaim(claim.id, 'sent', {
+    const latest = this.deps.detection.claims().find((item) => item.id === claim.id);
+    if (!latest || !['claimed', 'sent'].includes(latest.status)) return;
+    this.deps.detection.updateClaim(claim.id, latest.status, {
       status: 'failed',
       reason: 'improvements.analysis_invalid',
     });
