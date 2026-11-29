@@ -104,6 +104,40 @@ async function ipc(cookieOrToken: string, method: string, params: unknown = {}, 
 }
 
 describe('panel in server mode', () => {
+  it('authenticates improvement routes and keeps project writes separate from global writes', async () => {
+    const h = await start();
+    const path = `/api/improvements/settings?scope=project&repository=${encodeURIComponent(h.repo)}`;
+    expect((await send('GET', path)).status).toBe(401);
+    expect(
+      (await send('PUT', '/api/improvements/settings', { ...json, origin: PUBLIC }, '{}')).status,
+    ).toBe(401);
+    const cookie = await signIn(h, 'improvement-writer@example.com');
+    const headers = { ...json, cookie, origin: PUBLIC };
+    const read = await send('GET', path, headers);
+    expect(read.status).toBe(200);
+    const view = JSON.parse(read.body) as { revision: string };
+    const set = {
+      scope: 'project',
+      repository: h.repo,
+      patch: { mode: 'off' },
+      expectedRevision: view.revision,
+    };
+    const write = await send('PUT', '/api/improvements/settings', headers, JSON.stringify(set));
+    expect(write, write.body).toMatchObject({ status: 200 });
+    expect(JSON.parse(write.body)).toMatchObject({ ok: true });
+    expect(
+      (
+        await send(
+          'PUT',
+          '/api/improvements/settings',
+          headers,
+          JSON.stringify({ scope: 'global', patch: {}, expectedRevision: 'v' }),
+        )
+      ).status,
+    ).toBe(403);
+    expect((await send('GET', `${path}&execute=true`, headers)).status).toBe(400);
+  });
+
   it('redirects a page without a session to the login page and answers the API with 401', async () => {
     await start();
     const page = await send('GET', '/');

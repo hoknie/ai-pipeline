@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { listYaml, readYaml } from '../repositories/config-files.ts';
 import { projectCommandProblems } from './sections/providers.ts';
 import { validateConfig } from './validate.ts';
+import { validateImprovementSettings } from './improvements/schema.ts';
 import { ConfigLoadError, type FieldError } from '../types/errors.ts';
 import {
   type ConfigPaths,
@@ -99,6 +100,16 @@ export function assembleLevel(files: LevelFiles): Level {
   };
 }
 
+function improvementProblems(level: Level): FieldError[] {
+  const swarm = isMapping(level.tree) ? level.tree.swarm : undefined;
+  if (!isMapping(swarm) || !Object.hasOwn(swarm, 'improvements')) return [];
+  const file = level.origins.get('swarm.improvements');
+  return validateImprovementSettings(swarm.improvements).errors.map((error) => ({
+    ...error,
+    ...(file === undefined ? {} : { file }),
+  }));
+}
+
 function depthOf(path: string): number {
   return path.split('.').length;
 }
@@ -176,6 +187,7 @@ function sharedDefaultProviderProblems(global: Level): FieldError[] {
 export function resolveLevels(global: Level, project: Level): LoadedConfig {
   const origins = mergeOrigins(global, project);
   const problems = [...global.problems, ...project.problems];
+  problems.push(...improvementProblems(global), ...improvementProblems(project));
   const projectSwarm = isMapping(project.tree) ? project.tree.swarm : undefined;
   for (const section of GLOBAL_ONLY_SECTIONS) {
     if (!isMapping(projectSwarm) || !(section in projectSwarm)) continue;

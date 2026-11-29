@@ -34,6 +34,10 @@ const SAMPLES: Record<Method, unknown> = {
   pipelines: repository,
   system_stages: repository,
   config: repository,
+  improvement_settings_get: { scope: 'global' },
+  improvement_settings_set: { scope: 'global', patch: { mode: 'off' }, expectedRevision: 'v1' },
+  improvement_list: repository,
+  improvement_show: { ...repository, id: 'i1' },
   config_catalog: repository,
   config_models: { ...repository, refresh: true },
   config_providers: repository,
@@ -244,9 +248,9 @@ describe('provider requests of the shared level', () => {
 });
 
 describe('IPC requests', () => {
-  it('has 160 methods, each in the request schema once', () => {
+  it('has 164 methods, each in the request schema once', () => {
     const declared = requestSchema.options.map((option) => option.shape.method.value);
-    expect(methods).toHaveLength(160);
+    expect(methods).toHaveLength(164);
     expect(new Set(declared).size).toBe(declared.length);
     expect([...declared].sort()).toEqual([...methods].sort());
   });

@@ -14,11 +14,12 @@ export const SETTINGS_GROUPS_BY_SCOPE = {
     'runtimes',
     'swarm',
     'observers',
+    'improvements',
     'integrations',
     'projects',
     'system',
   ],
-  project: ['general', 'agents', 'delivery', 'queue', 'swarm', 'tags'],
+  project: ['general', 'agents', 'delivery', 'queue', 'swarm', 'improvements', 'tags'],
 } as const;
 
 export type SettingsGroup =
@@ -135,6 +136,7 @@ export function groupOf(path: string): SettingsGroup {
   if (section === 'delivery') return 'delivery';
   if (section === 'runtimes') return 'runtimes';
   if (section === 'queue') return 'queue';
+  if (section === 'improvements') return 'improvements';
   if (section === 'web' || section === 'network') return 'system';
   return DEFAULT_SETTINGS_GROUP;
 }

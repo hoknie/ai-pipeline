@@ -1,0 +1,105 @@
+import { invalid } from '../../../platform/errors/index.ts';
+import { canonical } from '../types/canonical.ts';
+import type { ImprovementEntity, ImprovementState } from '../types/index.ts';
+
+function requireValue(condition: unknown, message: string): asserts condition {
+  if (!condition) throw invalid('improvements.entity', message);
+}
+
+export function validateEntity(entity: ImprovementEntity, state: ImprovementState): void {
+  requireValue(
+    entity.id &&
+      entity.improvementId === state.id &&
+      entity.repository === state.repository &&
+      entity.pipeline === state.pipeline,
+    'Improvement entity scope mismatch',
+  );
+  requireValue(
+    entity.rev === state.rev && entity.policyRevision === state.policyRevision,
+    'Improvement entity revision mismatch',
+  );
+  requireValue(
+    entity.sourceRootIds.length >= 2 &&
+      new Set(entity.sourceRootIds).size === entity.sourceRootIds.length &&
+      entity.sourceRootIds.every(Boolean),
+    'Independent source roots required',
+  );
+  requireValue(
+    Object.keys(entity.sourceVersions).length > 0 &&
+      Object.values(entity.sourceVersions).every(Boolean),
+    'Source versions required',
+  );
+  requireValue(
+    !state.entities.some((item) => item.id === entity.id || item.kind === entity.kind),
+    'Improvement entity already exists',
+  );
+  const problem = state.entities.find((item) => item.kind === 'problem');
+  if (problem)
+    requireValue(
+      canonical(problem.sourceRootIds) === canonical(entity.sourceRootIds) &&
+        canonical(problem.sourceVersions) === canonical(entity.sourceVersions),
+      'Improvement source versions mismatch',
+    );
+  validatePredecessor(entity, state);
+}
+
+function validatePredecessor(entity: ImprovementEntity, state: ImprovementState): void {
+  const has = (kind: ImprovementEntity['kind'], id: string) =>
+    state.entities.some((item) => item.kind === kind && item.id === id);
+  switch (entity.kind) {
+    case 'problem':
+      requireValue(
+        entity.patternKey && entity.factRefs.length > 0 && entity.factRefs.every(Boolean),
+        'Problem evidence required',
+      );
+      break;
+    case 'hypothesis':
+      requireValue(
+        has('problem', entity.problemId) && entity.expectedSignal,
+        'Problem and expected signal required',
+      );
+      break;
+    case 'candidate':
+      requireValue(
+        has('hypothesis', entity.hypothesisId) &&
+          entity.baseDigest &&
+          entity.resultDigest &&
+          typeof entity.baseSnapshot === 'string' &&
+          entity.baseSnapshot.trim().length > 0 &&
+          typeof entity.resultSnapshot === 'string' &&
+          entity.resultSnapshot.trim().length > 0 &&
+          entity.diff,
+        'Candidate snapshots and hypothesis required',
+      );
+      break;
+    case 'experiment':
+      requireValue(
+        has('candidate', entity.candidateId) &&
+          entity.sourceRootIds.includes(entity.sourceRootId) &&
+          entity.runExperimentId &&
+          entity.admissionId,
+        'Experiment source and admission required',
+      );
+      break;
+    case 'proposal':
+      requireValue(
+        has('experiment', entity.experimentId) &&
+          entity.recommendation === 'positive' &&
+          entity.comparisonRef,
+        'Positive experiment comparison required',
+      );
+      break;
+    case 'decision': {
+      const candidate = state.entities.find((item) => item.kind === 'candidate');
+      requireValue(
+        has('proposal', entity.proposalId) &&
+          entity.actor &&
+          Number.isFinite(entity.at) &&
+          candidate?.resultDigest === entity.shownDigest &&
+          entity.shownRevision === state.rev - 1,
+        'Decision must identify the shown candidate and revision',
+      );
+      break;
+    }
+  }
+}

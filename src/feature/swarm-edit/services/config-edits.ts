@@ -4,6 +4,8 @@ import type { ModelCatalogs, RuntimeCatalogs } from '../../agents/types/index.ts
 import type { RegistryService } from '../../repos/services/index.ts';
 import { pipelineTopologies, pipelineTopology } from '../../runs/types/index.ts';
 import type { ConfigService } from '../../swarm-config/services/index.ts';
+import type { ImprovementSettingsRequest } from '../../swarm-config/types/index.ts';
+import { planImprovements } from './improvements/plan.ts';
 import {
   ConfigLoadError,
   configLoadErrors,
@@ -26,6 +28,7 @@ import {
 } from '../types/index.ts';
 
 import { commitEdit } from '../repositories/documents.ts';
+import { ConfigEditConflict } from '../types/editor.ts';
 import { editorView } from './editor-view.ts';
 import { draftConfig, planEdit } from './plan-edit.ts';
 import { planMcpServer } from './mcp/plan-mcp-server.ts';
@@ -135,6 +138,32 @@ export class ConfigEditService {
     );
     if (!plan.ok) return plan;
     const result = { ok: true as const, ...commitEdit(plan) };
+    changed.configChanged(repository);
+    return result;
+  }
+
+  async improvements(request: ImprovementSettingsRequest): Promise<ConfigEditResult> {
+    const { config, registry, changed } = this.dependencies;
+    const scope =
+      request.scope.level === 'project'
+        ? { ...request.scope, repository: await registry.rootOf(request.scope.repository) }
+        : request.scope;
+    const repository = scope.level === 'project' ? scope.repository : '.';
+    const plan = planned(() => planImprovements(config.pathsOf(repository), { ...request, scope }));
+    if (!plan.ok) return plan;
+    let committed;
+    try {
+      committed = commitEdit(plan);
+    } catch (error) {
+      if (error instanceof ConfigEditConflict)
+        return { ok: false, reason: 'conflict', message: error.message };
+      throw error;
+    }
+    const result = {
+      ok: true as const,
+      ...committed,
+      revision: config.improvementSettings(scope).revision,
+    };
     changed.configChanged(repository);
     return result;
   }

@@ -1,10 +1,14 @@
-import { invalid } from '../../../platform/errors/index.ts';
+import { conflict, invalid } from '../../../platform/errors/index.ts';
+import type { ProbeAdmissionOptions } from '../types/probe/admission.ts';
+import { ProbeBudgetError } from '../types/probe/admission/error.ts';
 import type { Database, Row } from '../../../platform/sqlite/index.ts';
 import { admissionProblem, inWindow } from '../types/index.ts';
 import type { ProbeLimits } from '../types/index.ts';
 
 /** What one reservation takes: an id of the request, the key of the task, the places and the moment. */
-export interface ProbeReservation {
+export interface ProbeReservation extends ProbeAdmissionOptions {
+  repository?: string | null;
+  completed?: () => readonly string[];
   /** The id the reservation is remembered by: the experiment id, or the id of the probe run. */
   id: string;
   /** The root of the chain of probes: the task the places belong to. */
@@ -35,6 +39,33 @@ export class ProbeAdmissionRepository {
   /** Takes the places of the task and refuses the whole request when a limit does not hold. */
   reserve(reservation: ProbeReservation): void {
     this.database.transaction(() => {
+      this.validate(reservation);
+      const previous = this.database
+        .prepare('SELECT * FROM probe_admissions WHERE id = ?')
+        .get(reservation.id) as Row | undefined;
+      if (previous) {
+        if (
+          previous.root_run_id !== reservation.rootRunId ||
+          previous.runs !== reservation.runs ||
+          previous.repository !== (reservation.repository ?? null) ||
+          previous.operation !== (reservation.operation ?? 'manual') ||
+          previous.fingerprint !== (reservation.fingerprint ?? null)
+        ) {
+          throw conflict(
+            'probe.admission_conflict',
+            `conflicting probe admission ${reservation.id}`,
+          );
+        }
+        return;
+      }
+      // A historical run is not the effect of a new reservation, including contrast members
+      // whose charge belongs to their experiment rather than to their own run id.
+      if (this.database.prepare('SELECT id FROM runs WHERE id = ?').get(reservation.id)) {
+        throw conflict(
+          'probe.admission_conflict',
+          `probe admission id belongs to an existing run ${reservation.id}`,
+        );
+      }
       const used = this.used(reservation.rootRunId, reservation.now);
       const problem = admissionProblem(
         used.taskRuns,
@@ -42,12 +73,31 @@ export class ProbeAdmissionRepository {
         reservation.runs,
         this.limits,
       );
-      if (problem !== null) throw invalid('probe.budget', problem);
+      if (problem !== null) {
+        const root = used.taskRuns + reservation.runs > this.limits.taskRunsMax;
+        throw new ProbeBudgetError(problem, {
+          scope: root ? 'root' : 'global_window',
+          limit: root ? this.limits.taskRunsMax : this.limits.windowRunsMax,
+          used: root ? used.taskRuns : used.windowRuns,
+          requested: reservation.runs,
+        });
+      }
+      this.checkCeilings(reservation, used);
+      for (const id of reservation.completed?.() ?? []) this.writeComplete(id);
+      this.checkConcurrency(reservation);
       this.database
         .prepare(
-          'INSERT INTO probe_admissions (id, root_run_id, admitted_at, runs) VALUES (?, ?, ?, ?)',
+          'INSERT INTO probe_admissions (id, root_run_id, admitted_at, runs, repository, operation, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(reservation.id, reservation.rootRunId, reservation.now, reservation.runs);
+        .run(
+          reservation.id,
+          reservation.rootRunId,
+          reservation.now,
+          reservation.runs,
+          reservation.repository ?? null,
+          reservation.operation ?? 'manual',
+          reservation.fingerprint ?? null,
+        );
     });
   }
 
@@ -55,9 +105,100 @@ export class ProbeAdmissionRepository {
   restore(reservation: ProbeReservation): void {
     this.database
       .prepare(
-        'INSERT OR IGNORE INTO probe_admissions (id, root_run_id, admitted_at, runs) VALUES (?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO probe_admissions (id, root_run_id, admitted_at, runs, repository) VALUES (?, ?, ?, ?, ?)',
       )
-      .run(reservation.id, reservation.rootRunId, reservation.now, reservation.runs);
+      .run(
+        reservation.id,
+        reservation.rootRunId,
+        reservation.now,
+        reservation.runs,
+        reservation.repository ?? null,
+      );
+  }
+
+  private validate(reservation: ProbeReservation): void {
+    if (reservation.operation === 'automatic' && !reservation.fingerprint) {
+      throw invalid('probe.admission', 'automatic probe admission requires a plan fingerprint');
+    }
+    if (
+      !Number.isSafeInteger(reservation.runs) ||
+      reservation.runs <= 0 ||
+      !Number.isFinite(reservation.now)
+    ) {
+      throw invalid(
+        'probe.admission',
+        'probe admission requires a positive integer plan and finite time',
+      );
+    }
+    for (const value of Object.values(reservation.limits ?? {})) {
+      if (!Number.isSafeInteger(value) || value < 0)
+        throw invalid('probe.admission', 'probe ceiling must be a nonnegative safe integer');
+    }
+  }
+
+  /** Releases a known-finished slot only: its lifetime/window charge is never changed. */
+  complete(id: string): void {
+    this.database.transaction(() => this.writeComplete(id));
+  }
+
+  private writeComplete(id: string): void {
+    this.database.prepare('UPDATE probe_admissions SET active = 0 WHERE id = ?').run(id);
+  }
+
+  private checkConcurrency(reservation: ProbeReservation): void {
+    const limits = reservation.limits;
+    if (!limits) return;
+    const row = this.database
+      .prepare(
+        `SELECT COUNT(*) AS global_used,
+      COALESCE(SUM(? IS NULL OR repository = ? OR repository IS NULL), 0) AS project_used
+      FROM probe_admissions WHERE active = 1`,
+      )
+      .get(reservation.repository ?? null, reservation.repository ?? null) as Row;
+    for (const [scope, limit, used] of [
+      ['global_concurrency', limits.globalConcurrency, Number(row.global_used)],
+      ['project_concurrency', limits.projectConcurrency, Number(row.project_used)],
+    ] as const) {
+      if (limit !== undefined && used + 1 > limit) {
+        throw new ProbeBudgetError(
+          `probe budget ${scope}: limit ${limit}, used ${used}, requested 1`,
+          { scope, limit, used, requested: 1 },
+        );
+      }
+    }
+  }
+
+  private checkCeilings(
+    reservation: ProbeReservation,
+    used: { taskRuns: number; windowRuns: number },
+  ): void {
+    const limits = reservation.limits;
+    if (!limits) return;
+    const project = this.database
+      .prepare(
+        `SELECT COALESCE(SUM(runs), 0) AS used FROM probe_admissions
+      WHERE admitted_at > ? AND admitted_at <= ? AND (? IS NULL OR repository = ? OR repository IS NULL)`,
+      )
+      .get(
+        reservation.now - this.limits.windowMs,
+        reservation.now,
+        reservation.repository ?? null,
+        reservation.repository ?? null,
+      ) as Row;
+    const checks = [
+      ['global_window', limits.globalWindowRuns, used.windowRuns],
+      ['project_window', limits.projectWindowRuns, Number(project.used)],
+      ['root', limits.rootRuns, used.taskRuns],
+      ['plan', limits.planRuns, 0],
+    ] as const;
+    for (const [scope, limit, count] of checks) {
+      if (limit !== undefined && count + reservation.runs > limit) {
+        throw new ProbeBudgetError(
+          `probe budget ${scope}: limit ${limit}, used ${count}, requested ${reservation.runs}`,
+          { scope, limit, used: count, requested: reservation.runs },
+        );
+      }
+    }
   }
 
   /** Every run that is a probe in the table of runs: the restore of the places its admission took. */

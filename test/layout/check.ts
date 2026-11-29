@@ -11,6 +11,7 @@ import {
   environmentPlaces,
   featureGraph,
   featureViews,
+  machineFeatures,
   foreignViews,
   appOldLayers,
   oldLayers,
@@ -483,8 +484,14 @@ export function placementViolations(root: string, tree: Tree = loadTree(root)): 
         );
         continue;
       }
-      if (where.view === 'machine' && where.feature !== 'runs') {
-        found.push(violation('placement', path, '`machine` exists only in feature `runs`'));
+      if (where.view === 'machine' && !machineFeatures.includes(where.feature)) {
+        found.push(
+          violation(
+            'placement',
+            path,
+            `\`machine\` exists only in features ${machineFeatures.join(', ')}`,
+          ),
+        );
       }
       if (where.feature === 'compose' && !composeViews.includes(where.view)) {
         found.push(violation('placement', path, 'feature `compose` has only `services`'));

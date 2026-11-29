@@ -101,7 +101,18 @@ export async function audited(
     record(request, row, context, { ok: false, error });
     throw error;
   }
-  record(request, row, context, { ok: true, result });
+  if (
+    request.method === 'improvement_settings_set' &&
+    typeof result === 'object' &&
+    result !== null &&
+    'ok' in result &&
+    result.ok === false
+  ) {
+    record(request, row, context, {
+      ok: false,
+      error: new Error('Improvement settings save failed'),
+    });
+  } else record(request, row, context, { ok: true, result });
   return result;
 }
 

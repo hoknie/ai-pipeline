@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ProbeAdmissionRepository } from '../../../src/feature/runs/repositories/index.ts';
 import { PROBE_LIMITS } from '../../../src/feature/runs/types/index.ts';
-import { Database, MIGRATIONS, SCHEMA_VERSION } from '../../../src/platform/sqlite/index.ts';
+import { Database, MIGRATIONS } from '../../../src/platform/sqlite/index.ts';
 import {
   StatsRecordRepository,
   StatsReportRepository,
@@ -43,8 +43,12 @@ describe('migration of the journal to the origin of a record', () => {
   it('reads every old record as an ordinary one and starts with an empty table of admissions', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'aip-probe-migration-')), 'aip.db');
     const old = new DatabaseSync(path);
-    MIGRATIONS.slice(0, -2).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 2}`);
+    const probeVersion = MIGRATIONS.findIndex((sql) =>
+      sql.includes('ALTER TABLE stats_attempts ADD COLUMN is_probe'),
+    );
+    expect(probeVersion).toBeGreaterThan(0);
+    MIGRATIONS.slice(0, probeVersion).forEach((sql) => old.exec(sql));
+    old.exec(`PRAGMA user_version = ${probeVersion}`);
     const columns = (
       old.prepare('PRAGMA table_info(stats_attempts)').all() as { name: string }[]
     ).map((column) => column.name);

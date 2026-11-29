@@ -21,6 +21,7 @@ describe('groups of settings', () => {
       'runtimes',
       'swarm',
       'observers',
+      'improvements',
       'integrations',
       'projects',
       'system',
@@ -31,6 +32,7 @@ describe('groups of settings', () => {
       'delivery',
       'queue',
       'swarm',
+      'improvements',
       'tags',
     ]);
   });
@@ -65,6 +67,7 @@ describe('groups of settings', () => {
     expect(groupOf('claude.mcp')).toBe('agents');
     expect(groupOf('runtimes.claude.env')).toBe('runtimes');
     expect(groupOf('queue.scope')).toBe('queue');
+    expect(groupOf('improvements.mode')).toBe('improvements');
     expect(groupOf('swarm.queue.max')).toBe('queue');
     expect(groupOf('web.port')).toBe('system');
     expect(groupOf('swarm.web.port')).toBe('system');

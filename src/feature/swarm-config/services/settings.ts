@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { ImprovementConfigService } from './improvements/settings.ts';
 
 import { rejected } from '../../../platform/errors/index.ts';
 
@@ -45,10 +46,11 @@ export interface DeliverySettings {
 }
 
 /** The configuration files of the repositories, read from disk on every call. */
-export class ConfigService {
+export class ConfigService extends ImprovementConfigService {
   private readonly environment: NodeJS.ProcessEnv;
 
   constructor(dependencies: { environment: NodeJS.ProcessEnv }) {
+    super();
     this.environment = dependencies.environment;
   }
 

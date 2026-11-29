@@ -461,11 +461,20 @@ const GLOBAL_GROUPS = [
   'Runtimes',
   'Swarm',
   'Observers',
+  'AIP improvement',
   'Integrations',
   'Projects',
   'System',
 ];
-const PROJECT_GROUPS = ['General', 'Agents', 'Delivery', 'Queue', 'Swarm', 'Tags'];
+const PROJECT_GROUPS = [
+  'General',
+  'Agents',
+  'Delivery',
+  'Queue',
+  'Swarm',
+  'AIP improvement',
+  'Tags',
+];
 
 const groupNav = () => screen.getByRole('navigation', { name: 'groups of settings' });
 /** The names of the groups in the column. */

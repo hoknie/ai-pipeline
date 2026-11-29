@@ -1,6 +1,14 @@
 import type { ProvidersService } from '../../feature/agents/services/index.ts';
 import type { AccessService } from '../../feature/access/services/index.ts';
 import type { AuditLog } from '../../feature/audit/services/index.ts';
+import type { ImprovementsServices } from '../../feature/improvements/services/index.ts';
+import type { ImprovementAdmissionPort } from '../../feature/improvements/ports/index.ts';
+import type {
+  PolicyBudgetRequest,
+  AgentBudgetReservation,
+  ImprovementCommand,
+  ImprovementState,
+} from '../../feature/improvements/types/index.ts';
 import type { ArtifactService } from '../../feature/artifacts/services/index.ts';
 import type { AttachmentService } from '../../feature/attachments/services/index.ts';
 import type { ComposeServices } from '../../feature/compose/services/index.ts';
@@ -20,6 +28,7 @@ import type { RunsServices } from '../../feature/runs/services/index.ts';
 import type { ServiceRegistryServices } from '../../feature/service-registry/services/index.ts';
 import type { StatsServices } from '../../feature/stats/services/index.ts';
 import type { ConfigService } from '../../feature/swarm-config/services/index.ts';
+import type { ImprovementAvailability } from '../../feature/swarm-config/types/index.ts';
 import type {
   ConfigEditService,
   SharedConfigService,
@@ -53,4 +62,16 @@ export interface DaemonServices {
   identity: IdentityServices;
   audit: AuditLog;
   access: AccessService;
+  improvements: Omit<ImprovementsServices, 'agentBudget' | 'state'> & {
+    state: Pick<ImprovementsServices['state'], 'list' | 'show' | 'metadata'> & {
+      record(command: ImprovementCommand): Promise<ImprovementState>;
+    };
+    agentBudget: Pick<
+      ImprovementsServices['agentBudget'],
+      'get' | 'usage' | 'reservations' | 'finish'
+    >;
+    admission: ImprovementAdmissionPort;
+    reserveAgent(request: PolicyBudgetRequest): Promise<AgentBudgetReservation>;
+  };
+  improvementAvailability(repository: string): Promise<ImprovementAvailability>;
 }

@@ -2180,6 +2180,7 @@ export const en = {
       'Everything here is saved to the project. Shared entries are view only: override them in the project, or change them in the «Global» tab.',
     group: {
       integrations: 'Integrations',
+      improvements: 'AIP improvement',
       swarm: 'Swarm',
       projects: 'Projects',
       general: 'General',
@@ -2195,6 +2196,8 @@ export const en = {
       tags: 'Tags',
     },
     about: {
+      improvements:
+        'Explicit consent, effective policy and resource limits. Disabled by default. Global limits also apply to every project.',
       integrations:
         'Connections to chats and other services, the service registry, notifications and webhooks. A secret is never entered here: set it with the CLI.',
       swarm: 'Providers, roles, chains, specialists and pipelines in one window, by tabs.',

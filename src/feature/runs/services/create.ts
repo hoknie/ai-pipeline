@@ -36,7 +36,8 @@ import {
 import { RunArchive } from './archive.ts';
 import { probeCheck } from './probes/check.ts';
 import { RunProbes } from './probes/service.ts';
-import type { ProbeAdmissions } from './probes/admission.ts';
+import { reserveProbes, type ProbeAdmissions } from './probes/admission.ts';
+import type { ProbeAdmissionOptions, ProbeAdmissionPolicy } from '../types/index.ts';
 import type { EffectTimings } from './effects/context.ts';
 import { RunEffects } from './effects/effects.ts';
 import { RunCleanup } from './cleanup/index.ts';
@@ -49,6 +50,7 @@ import { RunAttemptHistoryService } from './attempt-history.ts';
 import { limitsProblem, PROBE_LIMITS } from '../types/index.ts';
 
 export interface RunsDependencies {
+  probePolicy?: (repository: string | null) => ProbeAdmissionPolicy;
   database: Database;
   /** The state directory: the lessons files live under `lessons/` in it. */
   stateDirectory: string;
@@ -91,7 +93,12 @@ export interface RunsServices {
   cleanup: RunCleanup;
 }
 
-export function createRunsServices(dependencies: RunsDependencies): RunsServices {
+export function createRunsServices(dependencies: RunsDependencies): {
+  services: RunsServices;
+  reserveProbe(
+    request: { id: string; run: string; runs: number; now: number } & ProbeAdmissionOptions,
+  ): void;
+} {
   const { database, now, timings } = dependencies;
   // A broken constant of the probe budget stops the daemon here, before any repository reads it.
   const limitsProblemText = limitsProblem(PROBE_LIMITS);
@@ -135,6 +142,9 @@ export function createRunsServices(dependencies: RunsDependencies): RunsServices
   const admissions: ProbeAdmissions = {
     repository: new ProbeAdmissionRepository(database, PROBE_LIMITS),
     states,
+    policy: dependencies.probePolicy,
+    completed: () => probes.completed(),
+    restore: () => probes.restore(),
   };
   const requests = new RunRequests({ states, engine, effects, registry, config, now, admissions });
   const probes = new RunProbes({
@@ -151,15 +161,19 @@ export function createRunsServices(dependencies: RunsDependencies): RunsServices
   });
   engine.attachProbes(probes);
   return {
-    attemptHistory: new RunAttemptHistoryService(new AttemptHistoryRepository(database)),
-    lessons,
-    states,
-    engine,
-    effects,
-    requests,
-    probes,
-    reads: new RunReads({ states, effects, agents }),
-    cleanup: new RunCleanup({ engine, diff: dependencies.diff }),
+    // Assembly capability only: never attach this primitive to the published runs service.
+    reserveProbe: (request) => reserveProbes(admissions, request),
+    services: {
+      attemptHistory: new RunAttemptHistoryService(new AttemptHistoryRepository(database)),
+      lessons,
+      states,
+      engine,
+      effects,
+      requests,
+      probes,
+      reads: new RunReads({ states, effects, agents }),
+      cleanup: new RunCleanup({ engine, diff: dependencies.diff }),
+    },
   };
 }
 

@@ -30,6 +30,7 @@ export type FeatureView = (typeof featureViews)[number];
 
 /** Pure views: they pull in neither `node:*` nor external packages, even indirectly. */
 export const pureViews: readonly string[] = ['types', 'machine'];
+export const machineFeatures: readonly string[] = ['runs', 'improvements'];
 
 /** Which views of its own feature each view may import. */
 export const ownViews: Record<FeatureView, readonly FeatureView[]> = {
@@ -71,6 +72,7 @@ export const featureGraph: Record<string, readonly string[]> = {
   processes: ['runs'],
   queue: ['runs', 'tags', 'repos', 'swarm-config', 'attachments'],
   observers: ['queue', 'runs', 'repos', 'swarm-config'],
+  improvements: ['swarm-config'],
   stats: ['runs', 'repos', 'swarm-config'],
   integrations: ['repos'],
   'service-registry': ['integrations', 'repos', 'swarm-config'],

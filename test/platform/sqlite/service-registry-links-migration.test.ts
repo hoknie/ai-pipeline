@@ -3,12 +3,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
 import { MIGRATIONS, SCHEMA_VERSION, migrate } from '../../../src/platform/sqlite/index.ts';
+import { dropImprovementTables } from '../../feature/storage.ts';
 
 describe('migration that adds the links to the projects of a service registry', () => {
   it('adds an empty table to an older database, keeps its connections and is repeatable', () => {
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -8).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 8}`);
+    MIGRATIONS.slice(0, 51).forEach((sql) => old.exec(sql));
+    old.exec('PRAGMA user_version = 51');
     old
       .prepare(
         `INSERT INTO integration_connections
@@ -19,6 +20,7 @@ describe('migration that adds the links to the projects of a service registry', 
     migrate(old);
     expect(old.prepare('SELECT id FROM integration_connections').all()).toEqual([{ id: 'c1' }]);
     expect(old.prepare('SELECT * FROM service_registry_links').all()).toEqual([]);
+    dropImprovementTables(old);
     old.exec('DROP TABLE probe_admissions');
     old.exec('ALTER TABLE stats_attempts DROP COLUMN is_probe');
     old.exec('ALTER TABLE stats_runs DROP COLUMN is_probe');
@@ -33,7 +35,7 @@ describe('migration that adds the links to the projects of a service registry', 
     old.exec(
       'ALTER TABLE attempts DROP COLUMN variant; ALTER TABLE attempts DROP COLUMN reasoning_effort',
     );
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 8}`);
+    old.exec('PRAGMA user_version = 51');
     migrate(old);
     expect(
       (old.prepare('PRAGMA user_version').get() as { user_version: number }).user_version,

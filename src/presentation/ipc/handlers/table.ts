@@ -4,7 +4,9 @@ import { auditHandlers, audited } from './audit/index.ts';
 import { configHandlers } from './config.ts';
 import { groupHandlers } from './groups.ts';
 import { accessHandlers, guard } from './access/index.ts';
+import { requireImprovementUser } from './access/guard.ts';
 import { identityHandlers } from './identity/index.ts';
+import { improvementHandlers } from './improvements/handlers.ts';
 import {
   integrationHandlers,
   notificationHandlers,
@@ -44,6 +46,7 @@ export const handlers: HandlerTable = {
   ...queueHandlers,
   ...statsHandlers,
   ...identityHandlers,
+  ...improvementHandlers,
   ...auditHandlers,
   ...accessHandlers,
 };
@@ -51,6 +54,20 @@ export const handlers: HandlerTable = {
 /** Answers a request with the handler of its method; in server mode the journal records the calls that change something. */
 export function handle(request: Request, context: IpcContext): Promise<unknown> {
   return audited(request, context, async () => {
+    requireImprovementUser(request, context);
+    if (
+      request.method.startsWith('improvement_') &&
+      'repository' in request.params &&
+      typeof request.params.repository === 'string'
+    ) {
+      request = {
+        ...request,
+        params: {
+          ...request.params,
+          repository: await context.services.registry.resolve(request.params.repository),
+        },
+      } as Request;
+    }
     guard(request, context);
     const handler = handlers[request.method] as Handler<Method>;
     return handler(request.params as never, context);

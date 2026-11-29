@@ -1,0 +1,35 @@
+import type { ConfigPaths } from '../../types/levels.ts';
+import type {
+  ImprovementAvailability,
+  ImprovementScope,
+  ImprovementSettingsView,
+  ImprovementPolicy,
+} from '../../types/improvements/index.ts';
+import { loadImprovementSettings } from './load.ts';
+
+/** Policy access shared by the configuration service; always rereads both sources. */
+export abstract class ImprovementConfigService {
+  abstract pathsOf(repository: string): ConfigPaths;
+
+  improvementSettings(
+    scope: ImprovementScope,
+    availability?: ImprovementAvailability,
+  ): ImprovementSettingsView {
+    return loadImprovementSettings(
+      this.pathsOf(scope.level === 'project' ? scope.repository : '.'),
+      scope,
+      availability,
+    );
+  }
+
+  resolveImprovementPolicy(
+    repository: string,
+    pipeline?: string,
+    availability?: ImprovementAvailability,
+  ): ImprovementPolicy {
+    return this.improvementSettings(
+      { level: 'project', repository, ...(pipeline === undefined ? {} : { pipeline }) },
+      availability,
+    ).effective;
+  }
+}

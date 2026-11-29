@@ -4,15 +4,14 @@ import { rejected } from '../../../../platform/errors/index.ts';
 import type { ConfigService } from '../../../swarm-config/services/index.ts';
 import type { RunStatsPort } from '../../ports/stats/index.ts';
 import { createBatch } from './create-batch.ts';
+import { ProbeCompletions } from './completions.ts';
+import { batchDone, spentTokens } from './progress.ts';
 import { restoreActive, reserveProbes, type ProbeAdmissions } from './admission.ts';
 import { harnessProbe } from './harness-probe.ts';
 import { keepProposal } from './keep-proposal.ts';
 import { probeStats } from './probe-stats.ts';
-import {
-  type ResolvedConfig,
-  checkVariant,
-  findPipeline,
-} from '../../../swarm-config/types/index.ts';
+import { probeAdmissionFingerprint } from './fingerprint.ts';
+import { groupOf, validateVariants } from './plan-input.ts';
 import {
   MIN_DECIDING_PAIRS,
   compareExperiment,
@@ -21,9 +20,8 @@ import {
   observeRun,
   planProbes,
   probeId,
-  probeTokens,
+  probeInputOf,
   sourceSkip,
-  type Group,
   type ProbeCheck,
   type ProbeExperiment,
   type ProbeLauncher,
@@ -52,35 +50,6 @@ export interface RunProbesDependencies {
   probeRuns: () => { id: string; probeOf: string; createdAt: number }[];
 }
 
-function groupOf(state: RunState, slug: string | null): Group {
-  if (slug === null) {
-    const [first] = state.groups;
-    if (!first) throw rejected(`run ${state.run.id} has no work groups to probe`);
-    return first;
-  }
-  const group = state.groups.find((candidate) => candidate.slug === slug);
-  if (!group) throw rejected(`run ${state.run.id} has no work group \`${slug}\``);
-  return group;
-}
-
-function validateVariants(config: ResolvedConfig, pipeline: string, candidates: string[]): void {
-  if (!findPipeline(config, pipeline)) {
-    throw rejected(`unknown pipeline \`${pipeline}\``);
-  }
-  for (const candidate of candidates) {
-    const problem = checkVariant(config, pipeline, candidate);
-    if (problem !== null) throw rejected(problem);
-  }
-}
-
-/** The tokens the probes of the experiment have used so far, live attempts included. */
-function spentTokens(states: ProbeStates, experiment: ProbeExperiment): number {
-  return experiment.runs.reduce((total, run) => {
-    const state = states.lookup(run.runId);
-    return total + (state === undefined ? 0 : probeTokens(state));
-  }, 0);
-}
-
 /** The last repetition with a created run; 0 before the first batch. */
 function lastRepetition(experiment: ProbeExperiment): number {
   return experiment.runs.reduce((last, run) => Math.max(last, run.repetition), 0);
@@ -92,16 +61,6 @@ function isActive(experiment: ProbeExperiment): boolean {
 
 function specsOf(experiment: ProbeExperiment, repetition: number): ProbeRunSpec[] {
   return experiment.candidates.map((candidate) => ({ candidate, repetition }));
-}
-
-/** Every run of the repetition has settled: the experiment may spend its budget and go on. */
-function batchDone(states: ProbeStates, experiment: ProbeExperiment, repetition: number): boolean {
-  const runs = experiment.runs.filter((run) => run.repetition === repetition);
-  if (runs.length === 0) return false;
-  return runs.every((run) => {
-    const state = states.lookup(run.runId);
-    return state !== undefined && isRunFinished(state);
-  });
 }
 
 function reasonOf(error: unknown): string {
@@ -126,11 +85,13 @@ function warningsOf(experiment: ProbeExperiment): string[] {
 export class RunProbes {
   private readonly dependencies: RunProbesDependencies;
   private readonly active = new Map<string, ProbeExperiment>();
+  private readonly completions = new ProbeCompletions();
   private loaded = false;
   private requested = false;
 
   constructor(dependencies: RunProbesDependencies) {
     this.dependencies = dependencies;
+    dependencies.admissions.reserved = (id) => this.completions.reserve(id);
   }
 
   /** Plans and starts the probes of a run; the plan is checked against the budget first. */
@@ -180,11 +141,17 @@ export class RunProbes {
       run: experiment.sourceRun,
       runs: plan.runs.length,
       now: this.dependencies.now(),
+      operation: 'manual',
+      fingerprint: probeAdmissionFingerprint({
+        plan,
+        config,
+        source: probeInputOf(source),
+        skip: experiment.skip,
+        groupTitle: experiment.groupTitle,
+        split: experiment.split,
+      }),
     });
-    this.active.set(experiment.id, experiment);
-    // The plan is stored before the first run exists: a failure of the launcher leaves a visible
-    // experiment with the runs it did create, not orphaned probes nobody can find.
-    this.dependencies.store.save(experiment);
+    this.savePlan(experiment);
     try {
       await createBatch(
         this.dependencies.launcher,
@@ -201,6 +168,20 @@ export class RunProbes {
       this.active.delete(experiment.id);
     }
     return this.viewOf(experiment);
+  }
+
+  /** Persist before launching anything, so failed launches leave a discoverable experiment. */
+  private savePlan(experiment: ProbeExperiment): void {
+    try {
+      this.dependencies.store.save(experiment);
+    } catch (error) {
+      // No launch was attempted: release concurrency, but never refund the admitted plan.
+      this.dependencies.admissions.repository.complete(experiment.id);
+      this.completions.forget(experiment.id);
+      throw error;
+    }
+    this.active.set(experiment.id, experiment);
+    this.completions.experiment(experiment);
   }
 
   /** The experiment by id, without reading its runs; null when there is none. */
@@ -236,6 +217,7 @@ export class RunProbes {
     if (this.dependencies.engine.stopping) return;
     this.restore();
     for (const experiment of [...this.active.values()]) await this.advanceOne(experiment);
+    this.releaseCompleted();
   }
 
   /**
@@ -246,16 +228,31 @@ export class RunProbes {
     if (this.loaded) return;
     this.loaded = true;
     const experiments = this.dependencies.store.list();
+    const probeRuns = this.dependencies.probeRuns();
+    for (const probe of probeRuns) this.completions.reserve(probe.id);
     for (const experiment of experiments) {
       if (isActive(experiment)) this.active.set(experiment.id, experiment);
+      this.completions.experiment(experiment);
     }
     // The plans admitted before count as admitted: the reservations are written again by their
     // ids, so a restart neither widens the budget nor re-checks an old experiment.
-    restoreActive(
-      this.dependencies.admissions,
-      { experiments, probeRuns: this.dependencies.probeRuns() },
-      (ids) => this.dependencies.stats.markProbes(ids),
+    restoreActive(this.dependencies.admissions, { experiments, probeRuns }, (ids) =>
+      this.dependencies.stats.markProbes(ids),
     );
+    this.releaseCompleted();
+  }
+
+  /** Known terminal experiments and standalone runs, including legacy admissions after restart. */
+  completed(): string[] {
+    this.restore();
+    return this.completions.completed(this.dependencies.states);
+  }
+
+  private releaseCompleted(): void {
+    for (const id of this.completions.completed(this.dependencies.states)) {
+      this.dependencies.admissions.repository.complete(id);
+      this.completions.forget(id);
+    }
   }
 
   /** One experiment: wait for the last repetition, check the budget, create the next one. */

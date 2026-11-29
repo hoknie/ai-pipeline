@@ -75,6 +75,13 @@ export const settingsMethods = {
   pipelines: reads,
   system_stages: reads,
   config: reads,
+  improvement_settings_get: {
+    action: 'config.read',
+    target: (params) => (params.scope === 'global' ? shared() : project(params)),
+  },
+  improvement_settings_set: writes((params) => 'scope' in params && params.scope === 'global'),
+  improvement_list: onProject('project.read'),
+  improvement_show: onProject('project.read'),
   config_catalog: reads,
   config_models: reads,
   config_preview: reads,

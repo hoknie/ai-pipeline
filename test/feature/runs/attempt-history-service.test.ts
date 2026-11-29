@@ -48,7 +48,7 @@ describe('RunAttemptHistoryService', () => {
 
   it('is wired into the runs service factory as a page-only capability', () => {
     const store = temporaryStorage();
-    const services = createRunsServices({
+    const { services } = createRunsServices({
       database: store.database,
       stateDirectory: '/tmp/aip-test-state',
       now: () => 1,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { Database } from '../../../src/platform/sqlite/index.ts';
 import { RunProbes } from '../../../src/feature/runs/services/index.ts';
@@ -19,6 +19,7 @@ import {
 import type { ConfigService } from '../../../src/feature/swarm-config/services/index.ts';
 import type { RunStatsPort } from '../../../src/feature/runs/ports/stats/index.ts';
 import { formatProbe } from '../../../src/presentation/format/probe/probe.ts';
+import { reserveProbes } from '../../../src/feature/runs/services/probes/admission.ts';
 
 import { CONFIG_TEXT, config as parse, group, run } from './helpers.ts';
 
@@ -160,20 +161,222 @@ function setup(launcherOptions: LauncherOptions = {}, check?: ProbeCheck, stats?
     database
       .prepare('SELECT id, root_run_id AS root, runs FROM probe_admissions ORDER BY id')
       .all() as { id: string; root: string; runs: number }[];
-  const probes = new RunProbes({
-    states,
-    launcher,
-    store,
-    config: configService,
-    check: probeCheck,
-    engine,
-    now: () => 1000,
-    stats: stats ?? fakeStats(),
-    admissions,
-    probeRuns: () => [],
-  });
-  return { store, states, launcher, probes, engine, admissions, rows };
+  const probeRuns = vi.fn((): { id: string; probeOf: string; createdAt: number }[] => []);
+  const build = () =>
+    new RunProbes({
+      states,
+      launcher,
+      store,
+      config: configService,
+      check: probeCheck,
+      engine,
+      now: () => 1000,
+      stats: stats ?? fakeStats(),
+      admissions,
+      probeRuns,
+    });
+  const probes = build();
+  return { store, states, launcher, probes, engine, admissions, rows, build, probeRuns };
 }
+
+it('releases an admission when the initial save fails, retaining its spend across restart', async () => {
+  const { probes, admissions, store, launcher, rows, build } = setup();
+  Object.assign(admissions, { policy: () => ({ globalConcurrency: 1 }) });
+  vi.spyOn(store, 'save').mockImplementationOnce(() => {
+    throw new Error('disk full');
+  });
+  const request = {
+    runId: 'source',
+    candidates: ['default', 'strong'],
+    repetitions: 1,
+    maxRuns: 2,
+  };
+  await expect(probes.start(request)).rejects.toThrow('disk full');
+  expect(launcher.requests).toHaveLength(0);
+  expect(store.list()).toEqual([]);
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]?.runs).toBe(2);
+  // A fresh runner reconciles the same durable budget journal and an empty experiment store.
+  const restarted = build();
+  await restarted.start(request);
+  expect(launcher.requests).toHaveLength(2);
+  expect(rows().reduce((total, row) => total + row.runs, 0)).toBe(4);
+  await expect(restarted.start(request)).rejects.toThrow('global_concurrency');
+});
+
+it('reconciles history once, then checks only unsettled experiments and new standalone admissions', async () => {
+  const { probes, admissions, store, launcher, states, build, probeRuns } = setup();
+  const { experiment } = await probes.start({
+    runId: 'source',
+    candidates: ['default', 'strong'],
+    repetitions: 1,
+    maxRuns: 2,
+  });
+  finishProbes(states, launcher);
+  // Many old terminal experiments must not be loaded or inspected on normal run changes.
+  for (let index = 0; index < 50; index += 1) {
+    store.save({
+      ...structuredClone(experiment),
+      id: `historical-${index}`,
+      sourceRun: `old-source-${index}`,
+      createdAt: -PROBE_LIMITS.windowMs,
+    });
+  }
+  probeRuns.mockReturnValue([{ id: 'historical-lone', probeOf: 'source', createdAt: 1000 }]);
+  const historical = run(1, { id: 'historical-lone' });
+  historical.run.probeOf = 'source';
+  group(historical).status = 'merged';
+  states.states.set(historical.run.id, historical);
+  const list = vi.spyOn(store, 'list');
+  const restarted = build();
+  restarted.restore();
+  expect(list).toHaveBeenCalledTimes(1);
+  // setup's first start also restored once.
+  expect(probeRuns).toHaveBeenCalledTimes(2);
+  const lookup = vi.spyOn(states, 'lookup');
+  lookup.mockClear();
+  for (let index = 0; index < 5; index += 1) await restarted.advance();
+  expect(lookup).not.toHaveBeenCalled();
+  expect(list).toHaveBeenCalledTimes(1);
+  expect(probeRuns).toHaveBeenCalledTimes(2);
+
+  for (const operation of ['manual', 'automatic'] as const) {
+    reserveProbes(admissions, {
+      id: operation,
+      run: 'source',
+      runs: 1,
+      now: 1000,
+      operation,
+      fingerprint: operation,
+    });
+    await restarted.advance();
+    expect(restarted.completed()).not.toContain(operation); // Unknown effects stay reserved.
+    const state = run(1, { id: operation });
+    states.states.set(operation, state);
+    await restarted.advance();
+    expect(restarted.completed()).not.toContain(operation); // Running effects stay reserved too.
+    const next = {
+      id: `after-${operation}`,
+      rootRunId: 'other',
+      runs: 1,
+      now: 1000,
+      limits: { globalConcurrency: 1 },
+      completed: () => restarted.completed(),
+    };
+    expect(() => admissions.repository.reserve(next)).toThrow('global_concurrency');
+    group(state).status = 'merged';
+    expect(restarted.completed()).not.toContain(operation); // An ordinary finished run is not this effect.
+    expect(() => admissions.repository.reserve(next)).toThrow('global_concurrency');
+    state.run.probeOf = 'source';
+    expect(restarted.completed()).toContain(operation);
+    // An admission can discover completion before the next queued advance, in its transaction.
+    admissions.repository.reserve(next);
+    admissions.repository.complete(next.id);
+    await restarted.advance();
+    expect(restarted.completed()).not.toContain(operation);
+  }
+  expect(list).toHaveBeenCalledTimes(1);
+  expect(probeRuns).toHaveBeenCalledTimes(2);
+  // All historical and newly finished admissions freed concurrency, never their spend.
+  admissions.repository.reserve({
+    id: 'after',
+    rootRunId: 'other',
+    runs: 1,
+    now: 1000,
+    limits: { globalConcurrency: 1 },
+  });
+});
+
+it('releases completed experiment concurrency without refunding its plan or releasing unknown effects', async () => {
+  const { probes, admissions, rows, states, launcher } = setup();
+  const view = await probes.start({
+    runId: 'source',
+    candidates: ['default', 'strong'],
+    repetitions: 1,
+    maxRuns: 2,
+  });
+  const next = {
+    id: 'next',
+    rootRunId: 'other',
+    runs: 1,
+    now: 1000,
+    limits: { globalConcurrency: 1 },
+  };
+  // The plan was fully launched, but unknown member states are not evidence of completion.
+  await probes.advance();
+  expect(() => admissions.repository.reserve(next)).toThrow('global_concurrency');
+  for (const id of launcher.created) {
+    const state = run(1, { id });
+    group(state).status = 'merged';
+    states.states.set(id, state);
+  }
+  await probes.advance();
+  admissions.repository.reserve(next);
+  expect(rows()).toEqual(
+    expect.arrayContaining([{ id: view.experiment.id, root: 'source', runs: 2 }]),
+  );
+  expect(rows().reduce((sum, row) => sum + row.runs, 0)).toBe(3);
+});
+
+it('keeps a partially launched multi-repetition plan active even when every existing child finished', async () => {
+  const { probes, admissions } = setup({ tokens: 1 });
+  await probes.start({
+    runId: 'source',
+    candidates: ['default', 'strong'],
+    repetitions: 2,
+    maxRuns: 4,
+  });
+  expect(probes.completed()).toEqual([]);
+  expect(() =>
+    admissions.repository.reserve({
+      id: 'other',
+      rootRunId: 'other',
+      runs: 1,
+      now: 1000,
+      limits: { globalConcurrency: 1 },
+    }),
+  ).toThrow('global_concurrency');
+  await probes.advance();
+  admissions.repository.reserve({
+    id: 'other',
+    rootRunId: 'other',
+    runs: 1,
+    now: 1000,
+    limits: { globalConcurrency: 1 },
+  });
+});
+
+it('fingerprints the real manual plan and config before effects, replaying only identical admissions', async () => {
+  const { admissions, probes, launcher, states, rows } = setup();
+  const reserve = admissions.repository.reserve.bind(admissions.repository);
+  // Simulate a retried/colliding operation id while exercising the production caller and store.
+  const calls = vi.spyOn(admissions.repository, 'reserve').mockImplementation((reservation) => {
+    reserve({ ...reservation, id: 'same-operation' });
+  });
+  const request = {
+    runId: 'source',
+    candidates: ['default', 'strong'],
+    repetitions: 1,
+    maxRuns: 2,
+  };
+  await probes.start(request);
+  expect(calls.mock.calls[0]?.[0]).toMatchObject({
+    operation: 'manual',
+    fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  await probes.start(request);
+  expect(rows()).toEqual([{ id: 'same-operation', root: 'source', runs: 2 }]);
+  const effects = launcher.requests.length;
+  await expect(probes.start({ ...request, candidates: ['strong', 'default'] })).rejects.toThrow(
+    'conflicting',
+  );
+  expect(launcher.requests).toHaveLength(effects);
+  const snapshot = states.states.get('source')!.run.config;
+  snapshot.naming.enabled = !snapshot.naming.enabled;
+  await expect(probes.start(request)).rejects.toThrow('conflicting');
+  expect(launcher.requests).toHaveLength(effects);
+  expect(rows()).toHaveLength(1);
+});
 
 function fakeStats(overrides: Partial<RunStatsPort> = {}): RunStatsPort {
   return {

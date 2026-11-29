@@ -5,6 +5,7 @@ export * from './config.ts';
 export * from './envelope.ts';
 export * from './groups.ts';
 export * from './identity/index.ts';
+export * from './improvements/index.ts';
 export * from './integrations/integrations.ts';
 export * from './integrations/remote.ts';
 export * from './lessons/index.ts';

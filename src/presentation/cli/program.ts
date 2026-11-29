@@ -6,6 +6,7 @@ import { colorEnabled, createStyle, plainStyle, type Style } from '../format/ind
 
 import { registerDaemon, registerEvents } from './commands/daemon.ts';
 import { registerGroup } from './commands/group.ts';
+import { registerImprovements } from './commands/improvements/register.ts';
 import { registerIntegrations } from './commands/integration/index.ts';
 import { registerNotify } from './commands/notify/index.ts';
 import { registerWebhook } from './commands/webhook/index.ts';
@@ -82,6 +83,7 @@ export function registerCommands(program: Command, style: Style = plainStyle, io
   registerWeb(program, io, style);
   registerEvents(program, io, style);
   registerStats(program, io, style);
+  registerImprovements(program, io, style);
   program.commandsGroup(setup!.heading);
   registerSetup(program, io, style);
   registerIntegrations(program, io, style);
