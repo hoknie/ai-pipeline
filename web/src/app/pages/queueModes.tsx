@@ -1,19 +1,10 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { GlobalQueueView, QueueView, RepositoryView } from '../../shared/api/types.ts';
-import type { QueueDraft } from '../../features/queue/index.ts';
+import { AllQueuesPage, GlobalQueuePage, type QueueDraft } from '../../features/queue/index.ts';
 import { Loading } from './Loading.tsx';
 import type { Common } from './pages.tsx';
-
-const AllQueuesPage = lazy(() =>
-  import('../../features/queue/index.ts').then((module) => ({ default: module.AllQueuesPage })),
-);
-const GlobalQueuePage = lazy(() =>
-  import('../../features/queue/index.ts').then((module) => ({
-    default: module.GlobalQueuePage,
-  })),
-);
 
 export type QueueRouteProps = {
   common: Common;

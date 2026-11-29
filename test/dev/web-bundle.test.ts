@@ -13,6 +13,7 @@ const maxDiagramWorkerBytes = 6_000_000;
 const diagramWorker = /^diagram\.worker-[\w-]+\.js$/;
 
 let outDir = '';
+let buildOutput = '';
 
 describe('web bundle', () => {
   beforeAll(() => {
@@ -26,10 +27,15 @@ describe('web bundle', () => {
     if (result.status !== 0) {
       throw new Error(`vite build failed (${result.status}):\n${result.stdout}\n${result.stderr}`);
     }
+    buildOutput = `${result.stdout}\n${result.stderr}`;
   }, 60_000);
 
   afterAll(() => {
     if (outDir) rmSync(outDir, { recursive: true, force: true });
+  });
+
+  it('keeps dynamic imports effective', () => {
+    expect(buildOutput).not.toContain('[INEFFECTIVE_DYNAMIC_IMPORT]');
   });
 
   it('keeps panel chunks and the isolated diagram worker within their size budgets', () => {

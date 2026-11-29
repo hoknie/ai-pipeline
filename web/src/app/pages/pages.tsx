@@ -10,30 +10,26 @@ import type {
   RepositoryView,
   RunView,
 } from '../../shared/api/types.ts';
-import { otherQueues, type QueueDraft } from '../../features/queue/index.ts';
+import {
+  NewTaskDialog,
+  NewTaskPage,
+  QueuePage,
+  otherQueues,
+  type QueueDraft,
+} from '../../features/queue/index.ts';
 import { Loading } from './Loading.tsx';
 import { AllQueuesRoute, GlobalQueueRoute, type AllQueues } from './queueModes.tsx';
 import { formatRoute, statsPeriodOf, type Route } from '../../shared/lib/nav/route.ts';
 import { settingsLocationOf, swarmTabOf } from '../../shared/lib/nav/settingsGroups.ts';
 import {
+  SwarmWorkspace,
   routeOfSwarmTarget,
   settingsRouteOfSwarmTarget,
   swarmTargetOfRoute,
   type SwarmTarget,
 } from '../../features/swarm/index.ts';
 
-export const NewTaskDialog = lazy(() =>
-  import('../../features/queue/index.ts').then((module) => ({ default: module.NewTaskDialog })),
-);
-const NewTaskPage = lazy(() =>
-  import('../../features/queue/index.ts').then((module) => ({ default: module.NewTaskPage })),
-);
-const QueuePage = lazy(() =>
-  import('../../features/queue/index.ts').then((module) => ({ default: module.QueuePage })),
-);
-const SwarmWorkspace = lazy(() =>
-  import('../../features/swarm/index.ts').then((module) => ({ default: module.SwarmWorkspace })),
-);
+export { NewTaskDialog } from '../../features/queue/index.ts';
 const StatsPage = lazy(() =>
   import('../../features/stats/index.ts').then((module) => ({ default: module.StatsPage })),
 );

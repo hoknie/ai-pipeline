@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { repositoryLabel } from '../../../shared/lib/catalog/repositories.ts';
@@ -8,7 +8,7 @@ import {
   integrationTabOf,
   observerTabOf,
 } from '../../../shared/lib/nav/settingsGroups.ts';
-import { settingsRouteOfSwarmTarget } from '../../swarm/index.ts';
+import { SwarmWorkspace, settingsRouteOfSwarmTarget } from '../../swarm/index.ts';
 import { Skeleton } from '../../../shared/ui/feedback/skeleton.tsx';
 import { SettingsForm } from '../../../shared/ui/forms/settings/SettingsForm.tsx';
 import { IntegrationsGroup } from '../../integrations/index.ts';
@@ -21,11 +21,6 @@ import { ProjectsGroup } from '../projects/ProjectsGroup.tsx';
 import { RuntimesGroup } from '../runtimes/RuntimesGroup.tsx';
 import type { SettingsPageProps } from './types.ts';
 import type { SettingsConfig } from './useSettingsConfig.ts';
-
-// loaded on demand: it carries the pages of the swarm
-const SwarmWorkspace = lazy(() =>
-  import('../../swarm/index.ts').then((module) => ({ default: module.SwarmWorkspace })),
-);
 
 function Loading() {
   const { t } = useTranslation();
