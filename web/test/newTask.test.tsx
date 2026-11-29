@@ -1509,10 +1509,8 @@ describe('new task in several projects', () => {
     const dialog = await openMulti();
     await pickProject(dialog, 'lib');
     setMarkdown(within(dialog).getByLabelText('Task text'), 'Shared task');
-    fireEvent.change(await within(dialog).findByLabelText('Target branch'), {
-      target: { value: 'shared' },
-    });
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'feature/shared' }));
+    await waitFor(() => expect(branches).toHaveBeenCalledWith(''));
+    choose(await within(dialog).findByLabelText('Target branch'), 'feature/shared');
     await waitFor(() => {
       expect(api.calls).toContainEqual(['branches', APP]);
       expect(api.calls).toContainEqual(['branches', LIB]);

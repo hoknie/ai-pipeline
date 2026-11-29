@@ -28,6 +28,11 @@ describe('local branch search', () => {
       expect(found).toHaveLength(50);
       expect(found[0]).toBe('feature/00');
       expect(found[49]).toBe('feature/49');
+      const catalog = await searchLocalBranches(repo, '');
+      expect(catalog).toHaveLength(56);
+      expect(catalog.at(-1)).toBe('main');
+      expect(catalog).not.toContain('feature/remote');
+      expect(catalog).not.toContain('feature/internal');
       expect(await searchLocalBranches(repo, 'remote')).toEqual([]);
       expect(await searchLocalBranches(repo, 'internal')).toEqual([]);
       expect(await searchLocalBranches(repo, 'ure/54')).toEqual(['feature/54']);

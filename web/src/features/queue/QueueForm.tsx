@@ -16,6 +16,7 @@ import { focusNewTaskField } from './form/focusNewTaskField.ts';
 import { FormColumns } from './form/properties/FormColumns.tsx';
 import { useEffectiveDraft } from './form/usePresetDraft.ts';
 import { useFormBranch } from './form/branch/useFormBranch.ts';
+import { useBranchReadiness } from './form/branch/useBranchReadiness.ts';
 
 export { draftOf, draftValid, emptyDraft, fieldsOf, retarget, type QueueDraft } from './draft.ts';
 
@@ -255,6 +256,7 @@ export function QueueForm(props: QueueFormProps) {
   } = props;
   const { t } = useTranslation();
   const { ids, effective, change } = useEffectiveDraft(draft, pipelines, onDraft);
+  const branchReadiness = useBranchReadiness(props, effective, change);
   const { valid, branchValidation, branchBlocked } = useFormBranch({
     effective,
     api,
@@ -262,8 +264,16 @@ export function QueueForm(props: QueueFormProps) {
     repository,
     autoDeliverDefault,
     deliveryModeDefault,
+    defaultPending: idPrefix === 'new' && branchReadiness.defaultPending,
   });
-  const state = { idPrefix, effective, change, locked, several };
+  const state = {
+    idPrefix,
+    effective,
+    change: branchReadiness.change,
+    locked,
+    several,
+    onBranchReady: branchReadiness.onBranchReady,
+  };
   const sent = useSubmit(
     effective,
     repository,
