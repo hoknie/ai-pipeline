@@ -37,7 +37,8 @@ tag_before() { git describe --tags --abbrev=0 --match 'v[0-9]*' "$1" 2>/dev/null
 
 # entries <git log range...>: the grouped list, with nothing when the range holds no change.
 entries() {
-    git log --format='%H%x1f%s%x1f%b%x1e' "$@" | awk -v repository="$REPOSITORY" '
+    # Parse ASCII commit markers bytewise; subjects and bodies may contain arbitrary bytes.
+    git log --format='%H%x1f%s%x1f%b%x1e' "$@" | LC_ALL=C awk -v repository="$REPOSITORY" '
         BEGIN {
             RS = "\036"; FS = "\037"
             count = split("breaking features fixes performance changes documentation build dependencies tests other", order, " ")
