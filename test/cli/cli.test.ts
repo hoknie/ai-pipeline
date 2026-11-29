@@ -18,7 +18,7 @@ const goDirectory = mkdtempSync(join(tmpdir(), 'aip-go-'));
 const box0 = () => goDirectory;
 
 describe('cli', () => {
-  it('retries commit delivery to the selected current branch after a staged refusal', async () => {
+  it('delivers a commit to the selected current branch and keeps unrelated staged work', async () => {
     const box = sandbox(
       `${CODE_ONLY_CONFIG}  delivery: { mode: commit, auto: true, keep: true }\n`,
     );
@@ -32,6 +32,7 @@ describe('cli', () => {
     );
     writeFileSync(join(box.repo, 'private.txt'), 'private\n');
     git('add', 'private.txt');
+    const staged = git('rev-parse', ':private.txt');
     const started = await aip(
       box,
       'run',
@@ -50,21 +51,21 @@ describe('cli', () => {
     );
     expect(started.code, started.stderr).toBe(0);
     const { runId } = runOf(started.stdout);
-    await waitUntil('staged delivery refusal', async () =>
-      (await aip(box, 'run', 'show', runId)).stdout.includes('staged changes'),
+    await waitUntil('target commit delivery', () => git('rev-parse', 'HEAD') !== base);
+    await waitUntil('delivery applied', async () =>
+      (await aip(box, 'run', 'show', runId)).stdout.includes('applied'),
     );
-    expect(git('rev-parse', 'HEAD')).toBe(base);
-    expect(git('diff', '--cached', '--name-only')).toBe('private.txt');
-    git('reset', '-q', 'HEAD', '--', 'private.txt');
-    const applied = await aip(box, 'run', 'apply', runId);
-    expect(applied.code, applied.stderr).toBe(0);
     expect(git('rev-parse', 'HEAD^')).toBe(base);
-    expect(readFileSync(join(box.repo, 'lib.ts'), 'utf8')).toContain('value = 2');
+    expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('lib.ts');
+    expect(readFileSync(join(box.repo, 'lib.ts'), 'utf8')).toBe('export const value = 2;\n');
     expect(readFileSync(join(box.repo, 'private.txt'), 'utf8')).toBe('private\n');
-    expect(git('diff', '--cached')).toBe('');
+    expect(git('rev-parse', ':private.txt')).toBe(staged);
+    expect(git('diff', '--cached', '--name-only')).toBe('private.txt');
+    expect(git('diff', '--name-only')).toBe('');
     const commit = git('rev-parse', 'HEAD');
     await aip(box, 'run', 'apply', runId);
     expect(git('rev-parse', 'HEAD')).toBe(commit);
+    expect(git('diff', '--cached', '--name-only')).toBe('private.txt');
   });
 
   it('starts the daemon on first use and shows that there are no runs', async () => {

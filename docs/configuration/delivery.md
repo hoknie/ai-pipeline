@@ -24,7 +24,34 @@ delivery:
 ## Modes
 
 - `worktree` (the default) puts the changes in your working tree as uncommitted changes and leaves the index alone.
-- `commit`, without a target branch, puts the changes in the working tree and makes one commit on the current branch, with the run's files only. Your other uncommitted edits are not touched. If anything is staged in the index, delivery refuses.
+- `commit`, without a target branch, puts the changes in the working tree and makes one commit on the current branch, with the run's files only. Your other uncommitted edits are not touched,
+  and the index keeps them staged on top of the new commit: unrelated staged, unstaged and untracked files survive together with the staged/unstaged split of every file. Delivery refuses
+  when a run file itself has staged or unstaged changes, or exists untracked or ignored; the answer names the files. A file you edit after the delivery has checked your working tree is
+  refused by name as well and stays unstaged. A working file whose content is not the state before the delivery is kept and named, even when it happens to hold exactly the run result:
+  nothing proves whether your edit or a checkout that could not run wrote it, so it is never replaced from the commit. A checkout Git refused is never recorded as done: a retry of that
+  delivery treats a staged entry and a working file that hold exactly the run result as yours too, names those files and leaves them, HEAD and the whole index as they are, until you bring
+  them back to the state before the delivery. A stop between the moment the delivered entries reach
+  your index and their record leaves the delivery's own index lock behind: that lock proves no Git
+  process wrote the index after the stop, so a retry finishes the delivery with its single commit;
+  without the lock the same entries are treated as yours, named and left until you bring them back.
+   A stop right after that record, while the lock is not released yet, leaves the same lock: it
+   proves the index is exactly the delivery's, so the retry finishes the delivery without a manual
+   step, and a lock of any other Git process is respected until that process ends.
+  A checkout that did run is proven by the delivery's own record, not by the content of the files:
+  a delivery stopped between that checkout and the
+  branch update is finished by a retry with its single commit and no manual step, while your
+  unrelated staged and unstaged files stay as they are. A run file you stage while the delivery is
+  running is yours too: the delivery refuses by name and leaves that entry and the file exactly as
+  you staged them, with HEAD and the whole index unchanged, until you bring them back. A
+  directory in the place of a delivered path is your own state: it
+  is named and kept, and a retry does not replace it. Repeating a finished
+  delivery never makes a second commit and leaves your index and files alone, including a run file you brought back to its old content and staged; an interrupted delivery is finished with
+  its single commit, and only paths that still hold the content from before it are brought to the new HEAD, the executable bit included. While an interrupted delivery of another run is
+  still pending in the repository, a delivery of a different run is refused with the request to retry that exact delivery first; the pending journal and its `workspace.include` paths stay
+  untouched. The `workspace.include` paths are written after the branch is updated and never join the commit; a retry finishes them without a second commit and leaves an include path that
+  already holds the run content alone. A finished delivery is remembered: repeating it after you moved an include path back to its old content writes nothing, and later deliveries of
+  other runs do not make it forgotten. An interrupted delivery is finished only on the branch it prepared on; on another branch the retry is refused and leaves that checkout, its index, its
+  files and the record alone.
 - `branch` creates an `aip/<run-id>` branch with the result and leaves the working tree alone.
 
 For a local task with automatic delivery in `commit` mode, an optional target
@@ -37,11 +64,25 @@ separate from the `branch` delivery mode and does not push a branch.
 
 An existing target must descend from the source commit recorded when the run
 started. If it is checked out in the task's working repository, delivery updates
-HEAD, the index and the working files together. Unrelated unstaged and untracked
-files stay untouched and are not included in the commit. Staged changes cause a
-separate refusal: commit or unstage them before retrying. Local edits to files
-being replaced, including unstaged deletions, cause a conflict refusal naming the files; no conflict markers
-are written, even with `--force`. Save those edits and retry `aip run apply`.
+HEAD, the index and the working files together as one protected step: a checkout
+writes the delivered files through a temporary index, never your own one, and its
+entries reach your index under the index lock with a check that repeats after the
+lock is taken. Unrelated staged, unstaged and
+untracked files stay untouched and are not included in the commit; staged entries
+remain staged on top of the new commit with their staged/unstaged split. Delivery
+refuses when a file being replaced has staged or unstaged changes, when either
+side of a rename of the run has local changes, or when an untracked or ignored
+path would be overwritten, and the answer names those files. A run file you stage
+between the overlap check and the checkout is yours too: the delivery refuses by
+name and leaves that entry and the file staged, with the branch and HEAD
+unchanged, instead of absorbing them into the branch move. Local edits to files
+being replaced, including unstaged deletions, are a conflict refusal naming the
+files; no conflict markers are written, even with `--force`. Save those edits and
+retry `aip run apply`. A delivery to the target interrupted after its checkout is
+finished by a retry of the same delivery: the temporary index proves the checkout
+ran, and the entries then reach your index under the lock; an interrupted install
+is proven by the delivery's own index lock and finished by its own retry, while
+your unrelated staged and unstaged files stay as they are. When the recovery or a retry finishes such a delivery, it removes the index lock of its own stop, so your Git is never blocked by a dead delivery; a lock of another Git process is respected.
 A branch checked out in another worktree is refused with that worktree's path:
 release the branch there before retrying. This also applies when the same branch
 is checked out both locally and in another worktree, or the other registered
@@ -59,7 +100,7 @@ not the saved target. An unsuccessful automatic delivery can be retried with
 
 In [server mode](server.md#authors-and-commits) only `branch` is allowed, see [Server mode](#server-mode); its commit is by the person whose task it was.
 
-In `commit` mode with the `working_tree` [base](README.md#workspace), a run file that contained your uncommitted edits goes into the commit as a whole; the delivery answer lists such files.
+In `commit` mode with the `working_tree` [base](README.md#workspace), a run file that still has uncommitted edits when delivery runs is refused and named: the commit never includes your edits. Commit them first, deliver with `workspace.base: head`, or use `worktree` mode.
 
 ## Automatic and manual delivery
 
