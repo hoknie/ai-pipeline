@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { improvementDetailSchema, improvementPageSchema, improvementStateSchema } from './state.ts';
+import { detectionViewSchema } from './detection.ts';
 
 const amount = z.number().finite().nonnegative();
 const counter = amount.int().max(Number.MAX_SAFE_INTEGER);
@@ -31,6 +32,7 @@ export const improvementResourcesSchema = z.strictObject({
 });
 export const improvementListResultSchema = improvementPageSchema.extend({
   items: z.array(improvementStateSchema.extend({ resources: improvementResourcesSchema })),
+  detection: z.array(detectionViewSchema).optional(),
 });
 export const improvementDetailResultSchema = improvementDetailSchema.extend({
   resources: improvementResourcesSchema,

@@ -8,6 +8,7 @@ import {
 import { improvementResources } from '../../views/improvements/resources.ts';
 import type { HandlerTable } from '../types.ts';
 import { canReadImprovement } from './access.ts';
+import { detectionView } from './detection.ts';
 
 export const improvementHandlers = {
   improvement_settings_get: async (params, { services }) => {
@@ -55,6 +56,7 @@ export const improvementHandlers = {
     const pageView = (page: ReturnType<typeof state.list>) =>
       improvementListResultSchema.parse({
         ...page,
+        detection: detectionView(repository, params.pipeline, context),
         items: page.items.map((item) => ({ ...item, resources: resources(item.id) })),
       });
     if (context.actor.kind !== 'user') return pageView(state.list({ ...params, repository }));

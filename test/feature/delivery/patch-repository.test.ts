@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { databasePath, ensureDirectory } from '../../../src/platform/paths/index.ts';
-import { SCHEMA_VERSION } from '../../../src/platform/sqlite/index.ts';
 import { openStorage, temporaryStorage, renameBack } from '../../feature/storage.ts';
 import { run } from '../../feature/runs/helpers.ts';
 
@@ -36,7 +35,7 @@ describe('patch of a run', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (4 + 1)}`);
+    old.database.exec('PRAGMA user_version = 22');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.patches.runPatchIds()).toEqual([]);

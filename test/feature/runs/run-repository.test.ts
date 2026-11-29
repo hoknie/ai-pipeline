@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { databasePath, ensureDirectory } from '../../../src/platform/paths/index.ts';
-import { SCHEMA_VERSION } from '../../../src/platform/sqlite/index.ts';
 import { recoverRuns } from '../../../src/feature/runs/services/index.ts';
 import { maxTaskNumber, openStorage, temporaryStorage, renameBack } from '../../feature/storage.ts';
 import { finish, run, step } from '../../feature/runs/helpers.ts';
@@ -124,7 +123,7 @@ describe('hold of a run and priority runs', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (7 + 1)}`);
+    old.database.exec('PRAGMA user_version = 19');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.runs.loadRun(state.run.id)?.run.hold).toBeNull();
@@ -402,7 +401,7 @@ describe('refused tool calls', () => {
       { tool: 'Bash', command: 'python3 fix.py' },
     ]);
     reopened.database.close();
-    expect(MIGRATIONS.at(-59)).toContain('denials_json');
+    expect(MIGRATIONS[3]).toContain('denials_json');
   });
 
   it('keeps the files an attempt changed outside its worktree and reads older attempts as none', async () => {
@@ -426,7 +425,7 @@ describe('refused tool calls', () => {
     const reopened = openStorage(databasePath(directory));
     expect(reopened.runs.loadRun(state.run.id)!.groups[0]!.attempts[0]!.outsideChanges).toEqual([]);
     reopened.database.close();
-    expect(MIGRATIONS.at(-58)).toContain('outside_changes_json');
+    expect(MIGRATIONS[4]).toContain('outside_changes_json');
   });
 });
 

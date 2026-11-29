@@ -78,6 +78,7 @@ export function resolveImprovementPolicy(
   project: ImprovementSettings = {},
   scope: ImprovementScope = { level: 'global' },
   availability?: ImprovementAvailability,
+  purpose: 'analysis' | 'detection' = 'analysis',
 ): ImprovementPolicy {
   const globalResult = validateImprovementSettings(global);
   const projectResult = validateImprovementSettings(project);
@@ -138,7 +139,7 @@ export function resolveImprovementPolicy(
     changes: intersect(global.changes, project.changes),
   };
   explainOrigins(policy, global, project);
-  explainAvailability(policy, global, project, availability);
+  explainAvailability(policy, global, project, availability, purpose);
   return policy;
 }
 
@@ -208,6 +209,7 @@ function explainAvailability(
   global: ImprovementSettings,
   project: ImprovementSettings,
   availability?: ImprovementAvailability,
+  purpose: 'analysis' | 'detection' = 'analysis',
 ): void {
   const refuse = (code: string, scope?: 'global' | 'project' | 'pipeline', field?: string) => {
     policy.unavailableReason = { code, ...(scope ? { scope } : {}), ...(field ? { field } : {}) };
@@ -223,6 +225,9 @@ function explainAvailability(
     (policy.scope.pipeline && !policy.pipelines.includes(policy.scope.pipeline))
   )
     return refuse('pipeline_excluded', 'pipeline');
+  // Consent and source scope authorize only cheap evidence collection. Paid stages
+  // still use the full resolver and retain their refusal reason in the detector.
+  if (purpose === 'detection') return;
   if (
     !policy.agent ||
     !policy.model ||

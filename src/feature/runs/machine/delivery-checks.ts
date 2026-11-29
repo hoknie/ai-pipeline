@@ -6,7 +6,25 @@ import {
   pointClosed,
   pointEntered,
 } from '../types/index.ts';
-import type { DeliveryEffect } from './events.ts';
+import type { DeliveryEffect, DeliveryResult } from './events.ts';
+
+/** Record before resolver dispatch: a later success must not erase the conflict it repaired. */
+export function recordDeliveryConflict(state: RunState, result: DeliveryResult, now: number): void {
+  const pending = state.run.pendingDelivery;
+  if (!pending) return;
+  if (!(
+    (result.kind === 'refused' && result.conflict === true) ||
+    (result.kind === 'applied' && result.conflicts.length > 0)
+  ))
+    return;
+  for (const group of state.groups.filter((group) => pending.groups.includes(group.slug))) {
+    (group.delivery.history ??= []).push({
+      kind: 'apply_conflict',
+      at: now,
+      files: [...(result.kind === 'refused' ? result.files : result.conflicts)],
+    });
+  }
+}
 
 function deliverable(group: Group): boolean {
   return (
@@ -64,6 +82,7 @@ export function markDelivered(
   }
   for (const group of groups) {
     group.delivery = {
+      ...(group.delivery.history ? { history: group.delivery.history } : {}),
       state: 'applied',
       reason: null,
       files: [],

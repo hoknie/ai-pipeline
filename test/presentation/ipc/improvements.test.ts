@@ -93,6 +93,9 @@ describe('improvement read filtering', () => {
   const context = {
     actor: { kind: 'user', id: 'viewer' },
     services: {
+      config: {
+        resolveImprovementPolicy: () => ({ history_window: 100, min_roots: 2, cooldown: 10 }),
+      },
       registry: { resolve: async () => '/repo' },
       runs: { states: { metadata: () => ({ repository: '/repo', pipeline: 'secret', tags: [] }) } },
       tags: { of: () => [] },
@@ -101,6 +104,7 @@ describe('improvement read filtering', () => {
           resource.pipeline !== 'secret',
       },
       improvements: {
+        detection: { claims: () => [], selectPatterns: () => [] },
         agentBudget: { reservations: () => [] },
         state: {
           metadata: () => [
@@ -183,6 +187,7 @@ describe('improvement read filtering', () => {
     const services = {
       ...context.services,
       improvements: {
+        detection: context.services.improvements.detection,
         agentBudget: { reservations },
         state: {
           list,

@@ -22,6 +22,28 @@ export interface Hypothesis extends ImprovementVersion {
   id: string;
   problemId: string;
   expectedSignal: string;
+  /** Absent only on hypotheses persisted before structured analysis was introduced. */
+  patternId?: string;
+  sourceIds?: string[];
+  hypothesis?: string;
+  target?: HypothesisTarget;
+  predictedSignal?: PredictedSignal;
+}
+export interface HypothesisTarget {
+  pipeline: string;
+  step: string;
+  changeKind: 'additional_prompt';
+}
+export interface PredictedSignal {
+  code: 'review_return' | 'rejection' | 'apply_conflict' | 'attempt_limit';
+  direction: 'increase' | 'decrease';
+}
+export interface AnalysisResponse {
+  patternId: string;
+  sourceIds: string[];
+  hypothesis: string;
+  target: HypothesisTarget;
+  predictedSignal: PredictedSignal;
 }
 export interface Candidate extends ImprovementVersion {
   kind: 'candidate';

@@ -130,6 +130,7 @@ export async function harness(
     | 'integrations'
     | 'notifications'
     | 'log'
+    | 'improvementAnalyzer'
   > = {},
 ): Promise<Harness> {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'aip-daemon-')));

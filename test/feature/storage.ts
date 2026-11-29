@@ -161,7 +161,14 @@ export function dropQueueFilter(database: import('node:sqlite').DatabaseSync): v
 
 /** Remove additive improvement tables when constructing a historical fixture from a current DB. */
 export function dropImprovementTables(database: import('node:sqlite').DatabaseSync): void {
+  dropColumn(database, 'runs', 'origin');
   for (const table of [
+    'improvement_analysis_dispatches',
+    'improvement_detection_resets',
+    'improvement_detection_claims',
+    'improvement_detection_patterns',
+    'improvement_detection_watermarks',
+    'improvement_terminal_facts',
     'improvement_agent_budgets',
     'improvement_intents',
     'improvement_events',

@@ -1,6 +1,6 @@
 import { invalid } from '../../../platform/errors/index.ts';
 import { canonical } from '../types/canonical.ts';
-import type { ImprovementEntity, ImprovementState } from '../types/index.ts';
+import type { Hypothesis, ImprovementEntity, ImprovementState } from '../types/index.ts';
 
 function requireValue(condition: unknown, message: string): asserts condition {
   if (!condition) throw invalid('improvements.entity', message);
@@ -58,6 +58,7 @@ function validatePredecessor(entity: ImprovementEntity, state: ImprovementState)
         has('problem', entity.problemId) && entity.expectedSignal,
         'Problem and expected signal required',
       );
+      validateHypothesis(entity, state);
       break;
     case 'candidate':
       requireValue(
@@ -102,4 +103,32 @@ function validatePredecessor(entity: ImprovementEntity, state: ImprovementState)
       break;
     }
   }
+}
+
+function validateHypothesis(entity: Hypothesis, state: ImprovementState): void {
+  const problem = state.entities.find((item) => item.kind === 'problem');
+  const text = (value: unknown, max = 256) =>
+    typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+  requireValue(
+    text(entity.hypothesis, 4000) &&
+      text(entity.expectedSignal, 4000) &&
+      text(entity.patternId) &&
+      entity.patternId === problem?.patternKey &&
+      entity.target?.pipeline === state.pipeline &&
+      text(entity.target?.step) &&
+      entity.target?.changeKind === 'additional_prompt' &&
+      ['review_return', 'rejection', 'apply_conflict', 'attempt_limit'].includes(
+        entity.predictedSignal?.code ?? '',
+      ) &&
+      ['increase', 'decrease'].includes(entity.predictedSignal?.direction ?? ''),
+    'Structured hypothesis, target and predicted signal required',
+  );
+  requireValue(
+    Array.isArray(entity.sourceIds) &&
+      entity.sourceIds.length >= 2 &&
+      entity.sourceIds.length <= 100 &&
+      new Set(entity.sourceIds).size === entity.sourceIds.length &&
+      entity.sourceIds.every((id) => text(id) && problem?.factRefs.includes(id)),
+    'Hypothesis must reference independent problem evidence',
+  );
 }

@@ -26,6 +26,8 @@ export interface HumanQuestion {
 }
 
 export interface Report {
+  /** Daemon-owned evidence that rejection routing actually ran, not merely a worker verdict. */
+  rejection?: { reason: 'review_return' | 'rejection'; at: number; attemptLimit: boolean };
   /** Daemon-owned commit barrier; never copied from a worker report. */
   handoff?: 'committing' | 'accepted';
   review?: ReviewReport;

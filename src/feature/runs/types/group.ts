@@ -53,6 +53,8 @@ export function freshPending(stepIndex: number): Pending {
 }
 
 export interface GroupDelivery {
+  /** Append-only machine evidence, retained across retries and manual delivery. */
+  history?: { kind: 'apply_conflict'; at: number; files: string[] }[];
   state: DeliveryState;
   reason: string | null;
   files: string[];

@@ -1,8 +1,64 @@
 # Improvement policy and saved state
 
-The improvement foundation stores policy and history. It does **not** start an analyzer,
-generate candidates, schedule experiments, apply a patch or accept a proposal. Reading state
-and restarting the daemon do not reserve new resources or execute saved intentions.
+The daemon discovers recurring harness problems from completed ordinary tasks. It counts
+independent source tasks, not messages, attempts or repeated reviews of one task. Discovery
+does not generate a patch, schedule experiments, apply changes or accept a proposal.
+
+## Recurring problems
+
+The effective `analysis_period`, `history_window` and `min_roots` settings control discovery.
+Evidence is scoped to a project, pipeline, step and a versioned, typed reason. Review returns,
+recognizable execution failures and confirmed delivery conflicts can supply evidence; free
+text and network, provider or model failures cannot. Probes, research tasks, service repairs,
+experiment descendants and old tasks with unknown provenance do not supply independent votes.
+
+The journal deduplicates event ids and persists source links, history watermarks, snapshots
+and cooldowns. A replay or daemon restart does not create another independent task or repeat
+an uncertain external call. Late delivery results are reconciled by rescanning history.
+After a rejected hypothesis the same pattern needs a full new sample of previously unused
+roots; resetting rejection does not bypass cooldown. Without fresh evidence, expiration of
+cooldown alone does not rerun the previous sample.
+
+Only a qualifying sample can request analysis. The analyzer must guarantee separate cost and
+token ceilings and a finite timeout before admission. A runtime without those capabilities
+is refused rather than claiming that a prompt instruction enforces a budget. The default
+assembly supports native Claude Code 2.1.285 or later within the 2.1 release series, with
+`sonnet` pinned to `claude-sonnet-5-5` for this bounded analysis only (the full native id
+is also accepted). It uses an isolated
+working directory, no tools, hooks, MCP, session persistence or compaction, one turn, 4,096
+maximum output tokens, including thinking, and no request retries. Admission conservatively reserves 1,004,096
+tokens (the pinned model's full 1,000,000-token context plus output) and USD 11.045056, charging
+all tokens at the higher USD 10/M output price plus the 1.1× US inference premium.
+Sonnet 5.5 always thinks; `MAX_THINKING_TOKENS=0` does not disable it.
+The model, context and minimum supported version were checked against the
+[Claude Code model documentation](https://code.claude.com/docs/en/model-config), and rates against
+[official pricing](https://claude.com/pricing), on 2026-11-29.
+The CLI's soft `--max-budget-usd` threshold is only
+an additional guard, not the source of this guarantee. Configure both global and project
+per-attempt and daily ceilings to cover these reservations. Custom providers or headers, runtime arguments,
+other models/runtimes and unsupported CLI versions fail closed with `budget_unbounded`.
+An unavailable pin or output whose `modelUsage` does not identify exactly that pin is not
+accepted as a hypothesis; unknown usage retains the reservation and is not automatically retried.
+Structured analysis supports at most 100 independent roots; a larger `min_roots` displays
+`input_limit` and does not spend the analysis budget. Missing models, insufficient
+budget, invalid structured output and uncertain completion are saved as reasons, not retried
+on every timer tick. A refused admission is reconsidered when the effective policy or budget
+conditions change, such as a released concurrency slot or expiration of a spending window,
+without requiring another source task. Unknown usage retains the full reservation; recovery
+holds its concurrency slot until stopping is confirmed or the guaranteed deadline expires.
+
+The bounded prompt supplies a separate catalog of actual editable pipeline targets (at most
+32 steps and 8 KiB, identifiers only). Evidence keeps its observed step: a delivery conflict
+remains `delivery`, but that is not an editable target unless an actual pipeline step has
+that id. The complete serialized prompt is limited to 64 KiB. Targets are revalidated
+against current configuration when the response returns.
+
+An accepted response names concrete instruction changes, an existing pipeline step, an
+observable predicted signal and links to enough independent supplied sources. In `proposals`
+the process stops at the saved hypothesis. In `automatic_probes` it delivers a durable,
+hypothesis-keyed intention to candidate preparation without a human approval. Delivery
+rechecks the current mode; lowering the mode before handoff prevents it. `off` never invokes
+an analyzer. Reading state is not an execution operation.
 
 ## CLI
 
@@ -29,6 +85,15 @@ List requires a project and accepts optional `pipeline`, `stage`, `reason`, `lim
 and `offset` (nonnegative integer). Show requires the same project and an improvement id.
 An id in another project is not found. A list contains only readable improvements, including
 its total count; unreadable source tasks or pipelines are not exposed through a detail.
+
+List also returns a `detection` array, independently of the saved improvement page. Each item
+includes `used` independent roots, `required` threshold, `sourceRootIds`, `evidenceRefs`, the
+typed `reason`, selection `status`, and `cooldownUntil` (epoch milliseconds). For example,
+`used: 1, required: 2, status: "insufficient_roots"` explains why no problem was created.
+`analysisReason` records the latest generation's admission or analysis refusal, and is omitted
+unless every source in that analysis snapshot is readable, including sources outside the current
+window. Selection statuses also distinguish `input_limit`, `cooldown`, `no_new_roots` and `rejected`.
+All linked source tasks must be readable before the detector item or its evidence links are returned.
 
 ## IPC and panel HTTP
 

@@ -1,3 +1,6 @@
 export type { ImprovementPolicyPort } from './policy.ts';
 export type { ImprovementAdmissionPort } from './admission.ts';
 export type { PolicyBudgetPort } from './policy-budget.ts';
+export * from './analysis.ts';
+export * from './discovery.ts';
+export * from './history.ts';

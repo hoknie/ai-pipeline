@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { transition } from '../../../../src/feature/runs/machine/index.ts';
 import type { Report, RunState } from '../../../../src/feature/runs/types/index.ts';
 import { temporaryStorage } from '../../storage.ts';
+import { terminalFacts } from '../../../../src/app/improvements/history.ts';
 import {
   atReview,
   code,
@@ -58,6 +59,13 @@ function answerOutside(state: RunState): void {
   expect(group(state).pending?.deferredVerdict).toBeUndefined();
 }
 
+function history(state: RunState) {
+  const terminal = structuredClone(state);
+  terminal.run.origin = 'ordinary';
+  transition(terminal, { kind: 'cancel', group: null }, 9000);
+  return terminalFacts(terminal);
+}
+
 describe('outside-change stops after managed handoff', () => {
   it.each([1, 8])(
     'applies a deferred rejection once with budget %s after answer and reload',
@@ -76,10 +84,22 @@ describe('outside-change stops after managed handoff', () => {
       expect(group(state).rejections.review).toBe(1);
       state = reload(state);
       expect(group(state).rejections.review).toBe(1);
+      expect(history(state).map((fact) => fact.reason)).toEqual(['review_return']);
       answerOutside(state);
       expect(group(state).rejections.review).toBe(2);
       expect(group(state).pending).toMatchObject({ stepIndex: 1, managedResume: true });
       state = reload(state);
+      const facts = history(state);
+      expect(facts.map((fact) => fact.reason)).toEqual(
+        max === 1
+          ? ['review_return', 'review_return', 'attempt_limit']
+          : ['review_return', 'review_return'],
+      );
+      expect(
+        facts
+          .filter((fact) => fact.evidenceRef.endsWith(`/attempts/${seq}`))
+          .every((fact) => fact.at === 4000),
+      ).toBe(true);
       expect(transition(state, { kind: 'commit_succeeded', group: 'group-1', seq }, 4001)).toEqual(
         [],
       );

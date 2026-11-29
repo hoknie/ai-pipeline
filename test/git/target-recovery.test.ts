@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { recordCheckout, recoverCheckout } from '../../src/platform/git/target/recovery.ts';
+import { advanceCheckedOut } from '../../src/platform/git/target/checked-out.ts';
+import { terminalFacts } from '../../src/app/improvements/history.ts';
+import { transition } from '../../src/feature/runs/machine/index.ts';
+import { finish, step, run } from '../feature/runs/helpers.ts';
 
 function setup() {
   const repo = mkdtempSync(join(tmpdir(), 'aip-recovery-'));
@@ -33,6 +37,42 @@ function setup() {
     },
   };
 }
+
+it('does not promote an index lock checkout failure into a harness conflict', async () => {
+  const { repo, git, journal } = setup();
+  writeFileSync(join(repo, '.git', 'index.lock'), 'another Git owner');
+  const outcome = await advanceCheckedOut(
+    repo,
+    journal.ref,
+    journal.marker,
+    journal.tip,
+    journal.commit,
+  );
+  expect(outcome).toEqual({
+    kind: 'refused',
+    reason: expect.stringContaining('index.lock'),
+    files: [],
+  });
+  expect(git('rev-parse', 'HEAD')).toBe(journal.tip);
+  expect(readFileSync(join(repo, 'file'), 'utf8')).toBe('before\n');
+  for (const id of ['ordinary-one', 'ordinary-two']) {
+    const state = run(1, { id });
+    state.run.origin = 'ordinary';
+    state.run.config.delivery.auto = false;
+    for (let index = 0; index < 4; index++) {
+      step(state);
+      finish(state, 'done');
+    }
+    transition(
+      state,
+      { kind: 'merge_finished', group: 'group-1', outcome: { kind: 'merged', commit: 'abc' } },
+      3000,
+    );
+    transition(state, { kind: 'deliver_requested', groups: null, force: false, files: [] }, 3999);
+    transition(state, { kind: 'delivery_finished', result: outcome! }, 4000);
+    expect(terminalFacts(state)).toEqual([]);
+  }
+});
 
 it('late owner cleanup neither fails after removal nor deletes a replacement journal', async () => {
   const { repo, journal } = setup();

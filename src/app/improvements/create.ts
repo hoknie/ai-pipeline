@@ -4,11 +4,32 @@ import {
   PolicyBudgetService,
 } from '../../feature/improvements/services/index.ts';
 import type {
+  AnalysisInput,
   ImprovementCommand,
   PolicyBudgetRequest,
 } from '../../feature/improvements/types/index.ts';
 import type { ConfigService } from '../../feature/swarm-config/services/index.ts';
 import type { ImprovementAvailability } from '../../feature/swarm-config/types/index.ts';
+import type {
+  AnalyzerPort,
+  ImprovementDiscoveryPort,
+} from '../../feature/improvements/ports/index.ts';
+import { statePolicy } from './state-policy.ts';
+import { responseValidation } from './response-validation.ts';
+
+function admissionCondition(
+  config: ConfigService,
+  availability: (repository: string) => ImprovementAvailability,
+) {
+  return (input: AnalysisInput) => {
+    const policy = config.resolveImprovementPolicy(
+      input.repository,
+      input.pipeline,
+      availability(input.repository),
+    );
+    return JSON.stringify([policy.revision, policy.unavailableReason]);
+  };
+}
 
 /** Connect policy through a port; improvement execution is deliberately not scheduled here. */
 export function createImprovements(
@@ -17,28 +38,35 @@ export function createImprovements(
   now: () => number,
   availability: (repository: string) => ImprovementAvailability,
   refreshAvailability: (repository: string) => Promise<ImprovementAvailability>,
+  execution?: {
+    analyzer?: AnalyzerPort;
+    discovery?: ImprovementDiscoveryPort;
+    log?: (message: string) => void;
+  },
 ) {
+  let budget: PolicyBudgetService;
+  const reserveAgent = async (request: PolicyBudgetRequest) => {
+    await refreshAvailability(request.repository);
+    return budget.reserve(request);
+  };
   const services = createImprovementsServices({
     database,
     now,
-    policy: {
-      resolve: ({ repository, pipeline }) => {
-        const policy = config.resolveImprovementPolicy(
-          repository,
-          pipeline,
-          availability(repository),
-        );
-        return {
-          mode: policy.mode,
-          revision: policy.revision,
-          ...(policy.unavailableReason === null
-            ? {}
-            : { unavailableReason: policy.unavailableReason }),
-        };
-      },
-    },
+    ...execution,
+    reserveAgent,
+    admissionCondition: admissionCondition(config, availability),
+    validateResponse: responseValidation(config),
+    targetAvailable: (hypothesis) =>
+      Boolean(
+        hypothesis.target &&
+        config
+          .load(hypothesis.repository)
+          .pipelines.find((pipeline) => pipeline.id === hypothesis.target?.pipeline)
+          ?.steps.some((step) => step.id === hypothesis.target?.step),
+      ),
+    policy: statePolicy(config, availability),
   });
-  const budget = new PolicyBudgetService(
+  budget = new PolicyBudgetService(
     services.agentBudget,
     {
       resolve: (scope) => ({
@@ -54,6 +82,12 @@ export function createImprovements(
   );
   const raw = services.agentBudget;
   return {
+    repositoryMove: services.repositoryMove,
+    detection: services.detection,
+    analysis: services.analysis,
+    hypotheses: services.hypotheses,
+    handoff: services.handoff,
+    discovery: services.discovery,
     state: {
       list: services.state.list.bind(services.state),
       show: services.state.show.bind(services.state),
@@ -73,9 +107,6 @@ export function createImprovements(
       reservations: raw.reservations.bind(raw),
       finish: raw.finish.bind(raw),
     },
-    reserveAgent: async (request: PolicyBudgetRequest) => {
-      await refreshAvailability(request.repository);
-      return budget.reserve(request);
-    },
+    reserveAgent,
   };
 }

@@ -18,9 +18,19 @@ export function entity(kind: ImprovementEntity['kind'], rev: number): Improvemen
   };
   switch (kind) {
     case 'problem':
-      return { ...common, kind, patternKey: 'pattern', factRefs: ['fact'] };
+      return { ...common, kind, patternKey: 'pattern', factRefs: ['fact', 'fact-b'] };
     case 'hypothesis':
-      return { ...common, kind, problemId: 'problem', expectedSignal: 'fewer failures' };
+      return {
+        ...common,
+        kind,
+        problemId: 'problem',
+        expectedSignal: 'fewer failures',
+        patternId: 'pattern',
+        sourceIds: ['fact', 'fact-b'],
+        hypothesis: 'Clarify the review instruction to require verification before approval',
+        target: { pipeline: 'build', step: 'review', changeKind: 'additional_prompt' },
+        predictedSignal: { code: 'review_return', direction: 'decrease' },
+      };
     case 'candidate':
       return {
         ...common,

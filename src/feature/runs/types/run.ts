@@ -51,6 +51,8 @@ export interface PinnedSkill {
 
 export interface Run {
   id: string;
+  /** Explicit creation provenance; absent in legacy snapshots, never inferred from probeOf. */
+  origin?: 'ordinary' | 'research' | 'probe' | 'experiment' | 'unknown';
   repository: string;
   pipeline: string;
   /** Id of the pipeline variant the run follows; `default` for the pipeline as it is. */
