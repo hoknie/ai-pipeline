@@ -1,6 +1,7 @@
 import { ApiError, withRepository } from './http.ts';
 import { attachmentsApi, type AttachmentsApi } from './catalog/attachmentsApi.ts';
 import { configApi, type ConfigApi } from './configApi.ts';
+import { improvementsApi, type ImprovementsApi } from './catalog/improvementsApi.ts';
 import { integrationsApi, type IntegrationsApi } from './integrations/integrationsApi.ts';
 import { webhooksApi, type WebhooksApi } from './integrations/webhooksApi.ts';
 import { queueApi, type QueueApi, type QueueSettingsPatch } from './queueApi.ts';
@@ -33,6 +34,7 @@ export interface Api
     QueueApi,
     SystemApi,
     ConfigApi,
+    ImprovementsApi,
     StatsApi,
     IntegrationsApi,
     WebhooksApi,
@@ -56,6 +58,7 @@ function bound(repository: string | null): Api {
     ...queueApi((path) => withRepository(path, repository)),
     ...systemApi(),
     ...configApi(repository),
+    ...improvementsApi(),
     ...statsApi(),
     ...integrationsApi((path) => withRepository(path, repository)),
     ...webhooksApi(),

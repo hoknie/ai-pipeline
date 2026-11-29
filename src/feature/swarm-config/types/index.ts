@@ -15,3 +15,4 @@ export * from './skills/index.ts';
 export * from './specialist.ts';
 export * from './tag-names.ts';
 export * from './variants/index.ts';
+export * from './improvements/index.ts';

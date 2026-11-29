@@ -1141,6 +1141,12 @@ export function fakeApi(overrides: Partial<Api> = {}): Api & { calls: [string, s
     stopDaemon: vi.fn(async () => undefined),
     startDaemon: vi.fn(async () => undefined),
     config: vi.fn(async () => configView()),
+    improvementSettingsGet: vi.fn(async () => {
+      throw new Error('No improvement policy fixture');
+    }),
+    improvementSettingsSet: vi.fn(async () => {
+      throw new Error('No improvement policy fixture');
+    }),
     catalog: vi.fn(async () => catalogView()),
     models: vi.fn(async () => modelsView()),
     writeSpecialist: vi.fn(async () => ({ ok: true as const, revision: 'new', file: '/f' })),

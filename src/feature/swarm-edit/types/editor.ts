@@ -47,6 +47,8 @@ export class ConfigEditError extends AppError {
   }
 }
 
+export class ConfigEditConflict extends ConfigEditError {}
+
 export interface EntryReference {
   pipeline?: string;
   step?: string;
@@ -83,7 +85,13 @@ export interface EditRequest {
 }
 
 export type EditPlan =
-  | { ok: true; file: string; text: string | null; revision: string | null }
+  | {
+      ok: true;
+      file: string;
+      text: string | null;
+      revision: string | null;
+      sources?: { file: string; revision: string | null }[];
+    }
   | { ok: false; reason: 'invalid'; errors: FieldError[]; references?: EntryReference[] }
   | { ok: false; reason: 'conflict'; message: string };
 

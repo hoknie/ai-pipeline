@@ -30,3 +30,7 @@ export {
   type DeliverySettings,
 } from './settings.ts';
 export { createSwarmConfigServices, type SwarmConfigServices } from './create.ts';
+export * from './improvements/schema.ts';
+export * from './improvements/resolve.ts';
+export * from './improvements/load.ts';
+export { improvementSourcesCoincide } from './improvements/sources.ts';

@@ -2219,6 +2219,7 @@ export const es: Dictionary = {
       'Todo aquí se guarda en el proyecto. Las entradas compartidas son de solo lectura: anúlelas en el proyecto o cámbielas en la pestaña «Global».',
     group: {
       integrations: 'Integraciones',
+      improvements: 'Mejora de AIP',
       swarm: 'Enjambre',
       projects: 'Proyectos',
       general: 'General',
@@ -2234,6 +2235,8 @@ export const es: Dictionary = {
       tags: 'Etiquetas',
     },
     about: {
+      improvements:
+        'Consentimiento explícito, política efectiva y límites. Desactivado por defecto. Los límites globales se comparten entre proyectos.',
       integrations:
         'Conexiones a chats y otros servicios, el service registry, notificaciones y webhooks. Aquí nunca se introduce un secreto: establézcalo con la CLI.',
       swarm: 'Proveedores, roles, cadenas, especialistas y pipelines en una ventana, por pestañas.',

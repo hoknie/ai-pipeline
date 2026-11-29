@@ -240,7 +240,13 @@ export function planSettings(paths: ConfigPaths, request: SettingsRequest): Edit
     }
   }
   if (added.length > 0) return { ok: false, reason: 'invalid', errors: added };
-  return { ok: true, file, text: written, revision: revisionOf(written) };
+  return {
+    ok: true,
+    file,
+    text: written,
+    revision: revisionOf(written),
+    sources: [{ file, revision: revisionOf(current) }],
+  };
 }
 
 /** Checks a write of one setting without writing: the revision, then the whole configuration. */

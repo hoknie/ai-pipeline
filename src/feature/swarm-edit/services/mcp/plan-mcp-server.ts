@@ -101,5 +101,11 @@ export function planMcpServer(paths: ConfigPaths, request: McpServerRequest): Ed
   const known = new Set(before.errors.map(key));
   const added: FieldError[] = after.errors.filter((error) => !known.has(key(error)));
   if (added.length > 0) return { ok: false, reason: 'invalid', errors: added };
-  return { ok: true, file, text, revision: revisionOf(text) };
+  return {
+    ok: true,
+    file,
+    text,
+    revision: revisionOf(text),
+    sources: [{ file, revision: revisionOf(current) }],
+  };
 }

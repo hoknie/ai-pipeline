@@ -2119,6 +2119,7 @@ export const zh: Dictionary = {
       '此处的所有内容都保存到项目。共享条目仅可查看：在项目中覆盖，或在「全局」标签页中修改。',
     group: {
       integrations: '集成',
+      improvements: 'AIP 改进',
       swarm: '集群',
       projects: '项目',
       general: '常规',
@@ -2134,6 +2135,7 @@ export const zh: Dictionary = {
       tags: '标签',
     },
     about: {
+      improvements: '明确同意、有效策略和资源限制。默认关闭。所有项目共享全局限制。',
       integrations:
         '与聊天和其他服务的连接、service registry、通知和 webhook。此处不会输入密钥：请用 CLI 设置。',
       swarm: '提供商、角色、链、专家和 pipeline 按标签页集中在一个窗口。',

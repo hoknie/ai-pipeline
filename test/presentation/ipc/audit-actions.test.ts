@@ -31,6 +31,8 @@ describe('the table of the audit actions', () => {
       return typeof row.action === 'function' ? row.action(params) : row.action;
     };
     expect(action('config_write', { level: 'global' })).toBe('config.global.write');
+    expect(action('improvement_settings_set', { scope: 'global' })).toBe('config.global.write');
+    expect(action('improvement_settings_set', { scope: 'project' })).toBe('config.write');
     expect(action('config_write', {})).toBe('config.write');
     expect(action('config_setting', { level: 'global' })).toBe('config.global.write');
     expect(action('config_setting', { level: 'project' })).toBe('config.write');

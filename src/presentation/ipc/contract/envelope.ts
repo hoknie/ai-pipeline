@@ -6,6 +6,7 @@ import { configRequests } from './config.ts';
 import { groupsRequests } from './groups.ts';
 import { auditRequests } from './identity/audit.ts';
 import { identityRequests } from './identity/identity.ts';
+import { improvementRequests } from './improvements/index.ts';
 import { integrationsRequests } from './integrations/integrations.ts';
 import { mcpRemoteRequests } from './integrations/remote.ts';
 import { lessonsRequests } from './lessons/index.ts';
@@ -24,6 +25,7 @@ import { z } from 'zod';
 
 export const requestSchema = z.discriminatedUnion('method', [
   ...runsRequests,
+  ...improvementRequests,
   ...lessonsRequests,
   ...probeRequests,
   ...groupsRequests,
@@ -116,6 +118,60 @@ function declaredRule(error: z.ZodError): string | undefined {
   return issue?.message;
 }
 
+/** Only schema-owned field names may travel; unknown keys and submitted values never do. */
+export function improvementValidationPaths(error: z.ZodError): string {
+  const fields = new Set([
+    'params',
+    'patch',
+    'scope',
+    'repository',
+    'pipeline',
+    'expectedRevision',
+    'mode',
+    'projects',
+    'pipelines',
+    'changes',
+    'history_window',
+    'min_roots',
+    'analysis_period',
+    'cooldown',
+    'agent',
+    'provider',
+    'model',
+    'analysis',
+    'generation',
+    'probes',
+    'cost',
+    'tokens',
+    'per_attempt_cost',
+    'per_attempt_tokens',
+    'attempts',
+    'timeout',
+    'concurrency',
+    'per_root',
+    'per_experiment',
+    'per_window',
+    'limit',
+    'offset',
+    'stage',
+    'reason',
+    'id',
+  ]);
+  return [
+    ...new Set(
+      error.issues.map((issue) => {
+        const path: string[] = [];
+        for (const part of issue.path) {
+          if (typeof part === 'number') path.push(String(part));
+          else if (typeof part === 'string' && fields.has(part)) path.push(part);
+          else break;
+        }
+        return path.join('.') || 'params';
+      }),
+    ),
+  ].join(', ');
+}
+
 export function parseRequest(
   line: string,
 ):
@@ -137,6 +193,11 @@ export function parseRequest(
   const parsed = requestSchema.safeParse(value);
   if (!parsed.success) {
     const code = failureCode(value);
+    if (
+      code === 'invalid_params' &&
+      (value as { method?: unknown }).method === 'improvement_settings_set'
+    )
+      return { id, error: `invalid parameters: ${improvementValidationPaths(parsed.error)}`, code };
     const rule = code === 'invalid_params' ? declaredRule(parsed.error) : undefined;
     return rule === undefined ? { id, ...ipcError(code) } : { id, error: rule, code };
   }

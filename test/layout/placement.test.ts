@@ -23,10 +23,11 @@ describe('placementViolations', () => {
     ).toEqual(['feature/tags/helper.ts', 'feature/tags/utils/a.ts']);
   });
 
-  it('rejects machine outside runs and repositories in compose', () => {
+  it('rejects machine outside runs/improvements and repositories in compose', () => {
     expect(
       paths({
         'feature/runs/machine/a.ts': code,
+        'feature/improvements/machine/a.ts': code,
         'feature/queue/machine/a.ts': code,
         'feature/compose/repositories/a.ts': code,
         'feature/compose/services/a.ts': code,

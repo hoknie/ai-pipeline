@@ -12,6 +12,17 @@ import {
 
 /** The settings, shared and of a project, and the statistics. */
 export const settingsActions: Partial<Record<Method, AuditRow>> = {
+  improvement_settings_set: {
+    action: levelAction((params) => params.scope === 'global'),
+    info: (params) => ({
+      ...(params.scope === 'global' ? { repository: null } : {}),
+      resource: resource('improvements', 'settings'),
+      details: {
+        scope: params.scope,
+        fields: Object.keys((params.patch as object | undefined) ?? {}),
+      },
+    }),
+  },
   stats_clear: { action: 'stats.clear', info: () => ({ repository: null }) },
   observers_set: {
     action: 'config.global.write',

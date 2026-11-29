@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { describe, expect, it } from 'vitest';
 
-import { Database, MIGRATIONS, SCHEMA_VERSION } from '../../../src/platform/sqlite/index.ts';
+import { Database, MIGRATIONS } from '../../../src/platform/sqlite/index.ts';
 import { RunRepository } from '../../../src/feature/runs/repositories/index.ts';
 import { config } from '../../feature/runs/helpers.ts';
 
@@ -20,8 +20,8 @@ describe('migration that adds the cleanup time of a run', () => {
   it('reads a run of an older database as not cleaned up and keeps a written time', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'aip-cleaned-')), 'aip.db');
     const old = new DatabaseSync(path);
-    MIGRATIONS.slice(0, -7).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 7}`);
+    MIGRATIONS.slice(0, 52).forEach((sql) => old.exec(sql));
+    old.exec('PRAGMA user_version = 52');
     expect(columns(old)).not.toContain('cleaned_at');
     old
       .prepare(

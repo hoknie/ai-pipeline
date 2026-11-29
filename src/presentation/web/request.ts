@@ -185,6 +185,7 @@ function repositoryFree(pathname: string, search: URLSearchParams): boolean {
     pathname.startsWith('/api/specialist-tags') ||
     pathname === '/api/observers' ||
     pathname === '/api/observers/history' ||
+    pathname === '/api/improvements/settings' ||
     pathname === '/api/stats' ||
     pathname === '/api/audit' ||
     pathname === '/api/access/me' ||

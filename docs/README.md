@@ -26,6 +26,7 @@ New to `aip`? Install it, read [how it works](getting-started/concepts.md), then
 | [configuration/attachments.md](configuration/attachments.md) | local and S3 attachment storage, daemon credentials and MinIO |
 | [configuration/integrations.md](configuration/integrations.md) | connections to external systems, the secret storage (keyring, headless key file), `aip integration`, the adapter template |
 | [configuration/stats.md](configuration/stats.md) | usage statistics: what is recorded, exclusions, the report: `stats` |
+| [configuration/improvements.md](configuration/improvements.md) | explicit improvement consent, inheritance, analysis and generation budgets, probe ceilings |
 | [configuration/server.md](configuration/server.md) | server mode: one shared daemon for several people: `server` |
 | [configuration/access.md](configuration/access.md) | rights in server mode: the roles `admin`, `developer`, `viewer`, `access.yaml` rules, actions, `aip access check` |
 | [configuration/sso.md](configuration/sso.md) | sign-in through OpenID Connect: `server.sso.oidc`, the redirect address, Keycloak, Okta, Entra ID, Google |
@@ -37,6 +38,7 @@ New to `aip`? Install it, read [how it works](getting-started/concepts.md), then
 |---|---|
 | [usage/runs.md](usage/runs.md) | starting, following, answering, retrying and cleaning up runs; run states; artifacts |
 | [usage/probes.md](usage/probes.md) | contrast probes: two variants of a pipeline on one task and base, the objective signals, the budget and the proposal |
+| [usage/improvements.md](usage/improvements.md) | versioned improvement settings, saved-state reads, CLI, host MCP and reason objects |
 | [usage/queue.md](usage/queue.md) | the task queue: order, parallelism, autopilot, usage limits, dependencies, pausing and freezing |
 | [usage/tags.md](usage/tags.md) | tags of tasks and runs, linked tasks, the parent of a task |
 | [usage/notifications.md](usage/notifications.md) | notifications in Telegram and Slack: bot setup, subscriptions, answering from the chat, delivery journal |

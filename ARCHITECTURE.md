@@ -90,7 +90,7 @@ ai-pipeline/
                    ▲
    src/feature/<фича>                     граф фич ниже
      ├─ types/                            чистый; свои types, types фич по графу, platform/errors
-     ├─ machine/                          чистый; только runs: свои types, types фич по графу, platform/errors
+      ├─ machine/                          чистый; runs и improvements: свои types, types фич по графу, platform/errors
      ├─ ports/                            интерфейсы; импортирует types
      ├─ repositories/                     доступ к данным; platform; его импортирует только своя фича
      ├─ usecases/                         крупные сценарии; их вызывает только services своей фичи
@@ -125,6 +125,7 @@ delivery    → runs, swarm-config
 processes   → runs
 queue       → runs, tags, repos, swarm-config
 observers   → queue, runs, repos, swarm-config
+improvements → swarm-config
 stats       → runs, repos, swarm-config
 integrations → repos
 notifications → integrations, runs, repos, swarm-config
@@ -146,6 +147,7 @@ compose     → observers, queue, runs, tags, repos, integrations, notifications
 | `processes`    | фоновые процессы агентов                                                                               |
 | `queue`        | очередь задач, зависимости, места, пауза, теги запусков и элементов очереди                            |
 | `observers`    | наблюдатели и группы ремонта                                                                           |
+| `improvements` | долговечная цепочка улучшений, чистые переходы, политика и допуск через порты                           |
 | `stats`        | журнал использования агентов (токены, время) и отчёт по нему                                           |
 | `integrations` | подключения к внешним системам: реестр, секреты через порт хранилища, вход событий с проверкой и дедупликацией |
 | `notifications` | уведомления во внешние каналы: подписки, журнал доставок, ответы кнопками и текстом, адаптеры каналов (`clients/<канал>/`) |
@@ -320,7 +322,7 @@ src/
 ```
 src/feature/<фича>/
 ├── types/          # домен: сущности, их правила, константы, коды ошибок; чистый вид
-├── machine/        # только runs: transition, обработчики событий, диспетчеризация; чистый вид
+├── machine/        # runs и improvements: transition, обработчики событий; чистый вид
 ├── ports/          # интерфейсы к другим фичам и внешним системам
 ├── services/       # сервисы областей: <area>.ts — области, create.ts — сборка фичи
 ├── usecases/       # крупные сценарии: <verb-noun>.ts, один метод run; их вызывает только services
@@ -458,6 +460,7 @@ src/feature/<фича>/
 | `run_patches`                        | `delivery`  |
 | `artifacts`                          | `artifacts` |
 | `observers`                          | `observers` |
+| `improvements`, `improvement_events`, `improvement_intents`, `improvement_problems`, `improvement_hypotheses`, `improvement_candidates`, `improvement_experiments`, `improvement_proposals`, `improvement_decisions` | `improvements` |
 | `stats_attempts`, `stats_runs`, `stats_meta` | `stats` |
 | `users`, `sessions`, `access_tokens`, `login_links`, `cli_login_codes` | `identity` |
 

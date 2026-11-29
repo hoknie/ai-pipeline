@@ -83,6 +83,7 @@ export function dropProjectAttributes(database: import('node:sqlite').DatabaseSy
 
 /** Takes away the columns of the newest migrations (the probe budget, the origin of a record in the journal, the harness of a run, the tag inheritance and the cleanup time), when they are there. */
 export function dropQueueFilter(database: import('node:sqlite').DatabaseSync): void {
+  dropImprovementTables(database);
   // The newest migrations add the table of the probe admissions and the origin of a record.
   database.exec('DROP TABLE IF EXISTS probe_admissions');
   dropColumn(database, 'stats_attempts', 'is_probe');
@@ -156,6 +157,23 @@ export function dropQueueFilter(database: import('node:sqlite').DatabaseSync): v
   if (columns.some((column) => column.name === 'filter_json')) {
     database.exec('ALTER TABLE queues DROP COLUMN filter_json');
   }
+}
+
+/** Remove additive improvement tables when constructing a historical fixture from a current DB. */
+export function dropImprovementTables(database: import('node:sqlite').DatabaseSync): void {
+  for (const table of [
+    'improvement_agent_budgets',
+    'improvement_intents',
+    'improvement_events',
+    'improvement_decisions',
+    'improvement_proposals',
+    'improvement_experiments',
+    'improvement_candidates',
+    'improvement_hypotheses',
+    'improvement_problems',
+    'improvements',
+  ])
+    database.exec(`DROP TABLE IF EXISTS ${table}`);
 }
 
 function dropColumn(database: import('node:sqlite').DatabaseSync, table: string, name: string) {

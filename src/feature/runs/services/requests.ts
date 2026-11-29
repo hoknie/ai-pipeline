@@ -18,6 +18,7 @@ import {
 import { findPipeline } from '../../swarm-config/types/index.ts';
 import type { Event } from '../machine/index.ts';
 import { reserveProbes } from './probes/admission.ts';
+import { probeAdmissionFingerprint } from './probes/fingerprint.ts';
 import type { ProbeAdmissions } from './probes/admission.ts';
 import {
   checkSkip,
@@ -218,6 +219,14 @@ export class RunRequests {
       run: baseId,
       runs: 1,
       now: now(),
+      operation: 'manual',
+      fingerprint: probeAdmissionFingerprint({
+        sourceRun: baseId,
+        input: probeInputOf(state),
+        harness: chosen,
+        skip: state.run.skippedSteps,
+        split: state.split !== null,
+      }),
     });
     await prepareRunBranch(repository, state.run.branch, {
       workingTree: false,

@@ -19,6 +19,7 @@ import { TagsSettings } from '../TagsSettings.tsx';
 import { AgentsGroup } from '../agents/AgentsGroup.tsx';
 import { ProjectsGroup } from '../projects/ProjectsGroup.tsx';
 import { RuntimesGroup } from '../runtimes/RuntimesGroup.tsx';
+import { ImprovementSettings } from '../improvements/ImprovementSettings.tsx';
 import type { SettingsPageProps } from './types.ts';
 import type { SettingsConfig } from './useSettingsConfig.ts';
 
@@ -128,6 +129,16 @@ function FormBody({ props, settings }: BodyProps) {
 /** The content of the open group: a screen of its own, or a form of the config files. */
 export function GroupBody({ props, settings }: BodyProps) {
   const { api, group, repository } = props;
+  if (group === 'improvements') {
+    return (
+      <ImprovementSettings
+        api={api}
+        scope={props.scope}
+        repository={repository}
+        onDirty={settings.setDirty}
+      />
+    );
+  }
   if (group === 'tags') {
     return repository === null ? null : <TagsSettings api={api} repository={repository} />;
   }

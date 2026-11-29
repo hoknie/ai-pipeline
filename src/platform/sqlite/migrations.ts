@@ -1,6 +1,11 @@
-import type { DatabaseSync } from 'node:sqlite';
+export { migrate } from './migrations/runner.ts';
+import {
+  IMPROVEMENT_BUDGET_MIGRATION,
+  IMPROVEMENT_TOKEN_BUDGET_MIGRATION,
+} from './improvements/budget-migration.ts';
 
 import { LATER_MIGRATIONS, STATS_MIGRATION } from './parts.ts';
+import { IMPROVEMENT_ENTITIES_MIGRATION } from './migrations/improvement-entities.ts';
 
 export const MIGRATIONS: string[] = [
   `
@@ -283,22 +288,9 @@ export const MIGRATIONS: string[] = [
   STATS_MIGRATION,
   ...LATER_MIGRATIONS,
   `ALTER TABLE attempts ADD COLUMN variant TEXT; ALTER TABLE attempts ADD COLUMN reasoning_effort TEXT;`,
+  IMPROVEMENT_ENTITIES_MIGRATION,
+  IMPROVEMENT_BUDGET_MIGRATION,
+  IMPROVEMENT_TOKEN_BUDGET_MIGRATION,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
-
-export function migrate(database: DatabaseSync): void {
-  database.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-  const row = database.prepare('PRAGMA user_version').get() as { user_version: number };
-  for (let version = row.user_version; version < MIGRATIONS.length; version += 1) {
-    database.exec('BEGIN');
-    try {
-      database.exec(MIGRATIONS[version] ?? '');
-      database.exec(`PRAGMA user_version = ${version + 1}`);
-      database.exec('COMMIT');
-    } catch (error) {
-      database.exec('ROLLBACK');
-      throw error;
-    }
-  }
-}

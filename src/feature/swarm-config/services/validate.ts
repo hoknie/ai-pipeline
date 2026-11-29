@@ -1,4 +1,5 @@
 import { type ActionLookup, checkActions, checkStagePoints } from './validate-actions.ts';
+import { validateImprovementSettings } from './improvements/schema.ts';
 import {
   type ValidateContext,
   addError,
@@ -59,6 +60,7 @@ import { unknownProviderMessage } from '../types/providers/provider.ts';
 const ROOT_KEYS = ['swarm'];
 
 const SWARM_KEYS = [
+  'improvements',
   'max',
   'workspace_dir',
   'workspace',
@@ -123,6 +125,9 @@ export function validateNetworkSection(value: unknown): {
 export function validateConfig(root: unknown): ValidationResult {
   const ctx: ValidateContext = { errors: [] };
   const config = checkRoot(ctx, root);
+  const swarm = isMapping(root) ? root.swarm : undefined;
+  if (isMapping(swarm) && 'improvements' in swarm)
+    ctx.errors.push(...validateImprovementSettings(swarm.improvements).errors);
   return ctx.errors.length === 0 ? { ok: true, config } : { ok: false, errors: ctx.errors };
 }
 

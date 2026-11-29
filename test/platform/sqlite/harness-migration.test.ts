@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { describe, expect, it } from 'vitest';
 
-import { Database, MIGRATIONS, SCHEMA_VERSION } from '../../../src/platform/sqlite/index.ts';
+import { Database, MIGRATIONS } from '../../../src/platform/sqlite/index.ts';
 import { RunRepository } from '../../../src/feature/runs/repositories/index.ts';
 import { config } from '../../feature/runs/helpers.ts';
 
@@ -20,8 +20,8 @@ describe('migration that adds the harness of a run', () => {
   it('reads a run of an older database as a full main run and keeps the harness of a probe', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'aip-harness-')), 'aip.db');
     const old = new DatabaseSync(path);
-    MIGRATIONS.slice(0, -5).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 5}`);
+    MIGRATIONS.slice(0, 54).forEach((sql) => old.exec(sql));
+    old.exec('PRAGMA user_version = 54');
     expect(columns(old)).not.toContain('harness');
     expect(columns(old)).not.toContain('probe_of');
     old

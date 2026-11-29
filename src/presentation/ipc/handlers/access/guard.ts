@@ -3,8 +3,18 @@ import type { Request } from '../../contract/index.ts';
 import type { IpcContext } from '../types.ts';
 import { methodActions } from './method-actions.ts';
 import type { Params, Target } from './resource.ts';
+import { serverModeOn } from './author.ts';
 
 export const ACCESS_DENIED = 'access.denied';
+
+export function requireImprovementUser(request: Request, context: IpcContext): void {
+  if (
+    request.method.startsWith('improvement_') &&
+    serverModeOn(context) &&
+    context.actor.kind !== 'user'
+  )
+    throw accessDenied('authenticated user required', null);
+}
 
 /** The refusal of the rights: the action and the project are in the text of the answer. */
 export function accessDenied(action: string, project: string | null): AppError {
@@ -49,6 +59,7 @@ function checkTarget(action: string, target: Target, context: IpcContext): void 
  */
 export function guard(request: Request, context: IpcContext): void {
   const { actor } = context;
+  requireImprovementUser(request, context);
   if (actor.kind !== 'user') return;
   const entry = methodActions[request.method];
   const params = request.params as Params;

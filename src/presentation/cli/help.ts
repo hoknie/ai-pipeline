@@ -11,7 +11,10 @@ export interface HelpGroup {
 export const HELP_GROUPS: HelpGroup[] = [
   { heading: 'Runs:', commands: ['run', 'group'] },
   { heading: 'Queue & repositories:', commands: ['queue', 'repo', 'tag', 'provider'] },
-  { heading: 'Dashboards & streams:', commands: ['overview', 'web', 'events', 'stats'] },
+  {
+    heading: 'Dashboards & streams:',
+    commands: ['overview', 'web', 'events', 'stats', 'improvements'],
+  },
   {
     heading: 'Setup & maintenance:',
     commands: [

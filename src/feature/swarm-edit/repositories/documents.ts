@@ -1,9 +1,14 @@
 import { createHash } from 'node:crypto';
 import {
   existsSync,
+  chmodSync,
+  closeSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  realpathSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -20,6 +25,7 @@ import {
 import { key } from '../types/editor.ts';
 import {
   ConfigEditError,
+  ConfigEditConflict,
   type EditCommitted,
   type EditPlan,
   type EntryKind,
@@ -149,22 +155,80 @@ export function settingsFile(paths: ConfigPaths, level: WriteLevel = 'global'): 
   return !existsSync(yaml) && existsSync(yml) ? yml : yaml;
 }
 
-/** Writes a plan: a temporary file next to the target, then a rename; deletion is an unlink. */
+/** All supported writers lock their target and revision sources before checking or replacing. */
+function lockEdit(plan: Extract<EditPlan, { ok: true }>): () => void {
+  const locks: string[] = [];
+  const release = () => {
+    for (const lock of locks.reverse()) unlinkSync(lock);
+  };
+  try {
+    const files = [plan.file, ...(plan.sources ?? []).map((source) => source.file)];
+    const names = files.map((file) => {
+      mkdirSync(dirname(file), { recursive: true });
+      return join(realpathSync(dirname(file)), `.${basename(file)}.aip-edit.lock`);
+    });
+    for (const lock of [...new Set(names)].sort()) {
+      try {
+        writeFileSync(lock, '', { flag: 'wx', mode: 0o600 });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+          throw new ConfigEditConflict('settings are being edited; read again and retry');
+        throw error;
+      }
+      locks.push(lock);
+    }
+    return release;
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+/** Writes a plan under exclusive locks; external editors do not participate in these locks. */
 export function commitEdit(plan: Extract<EditPlan, { ok: true }>): EditCommitted {
+  const release = lockEdit(plan);
+  try {
+    return writeEdit(plan);
+  } finally {
+    release();
+  }
+}
+
+/** A temporary file next to the target, then a rename; deletion is an unlink. */
+function writeEdit(plan: Extract<EditPlan, { ok: true }>): EditCommitted {
+  const checkSources = () => {
+    for (const source of plan.sources ?? []) {
+      if (revisionOf(readText(source.file)) !== source.revision)
+        throw new ConfigEditConflict('improvement policy was changed after it was read');
+    }
+  };
+  checkSources();
   if (plan.text === null) {
     unlinkSync(plan.file);
     return { file: plan.file, revision: null };
   }
   mkdirSync(dirname(plan.file), { recursive: true });
   const temporary = join(dirname(plan.file), `.${basename(plan.file)}.tmp-${process.pid}`);
+  let created = false;
   try {
-    writeFileSync(temporary, plan.text);
+    const mode = existsSync(plan.file) ? statSync(plan.file).mode & 0o777 : 0o600;
+    const descriptor = openSync(temporary, 'wx', mode);
+    created = true;
+    try {
+      writeFileSync(descriptor, plan.text);
+    } finally {
+      closeSync(descriptor);
+    }
+    chmodSync(temporary, mode);
+    checkSources();
     renameSync(temporary, plan.file);
   } catch (error) {
-    try {
-      unlinkSync(temporary);
-    } catch {
-      // nothing was written
+    if (created) {
+      try {
+        unlinkSync(temporary);
+      } catch {
+        // already removed
+      }
     }
     throw error;
   }
