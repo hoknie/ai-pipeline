@@ -88,12 +88,10 @@ describe('delivery branch of a task', () => {
     await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false));
     fireEvent.click(open);
     setMarkdown(await screen.findByLabelText('Task text'), 'hello');
-    fireEvent.change(await screen.findByLabelText('Target branch'), { target: { value: '@' } });
-    expect(
-      screen
-        .getByRole('button', { name: 'Create this branch on delivery' })
-        .hasAttribute('disabled'),
-    ).toBe(true);
+    choose(await screen.findByLabelText('Target branch'), 'Create a new branch…');
+    fireEvent.change(screen.getByLabelText('New branch name'), { target: { value: '@' } });
+    expect(screen.getByRole('button', { name: 'Add' }).hasAttribute('disabled')).toBe(true);
+    expect((screen.getByLabelText('New branch name') as HTMLInputElement).value).toBe('@');
     expect(queueAdd).not.toHaveBeenCalled();
   });
 
@@ -124,17 +122,17 @@ describe('delivery branch of a task', () => {
     expect(screen.getByText('The target branch was cleared.')).toBeTruthy();
   });
 
-  it('does not display stale search answers after changing the query', async () => {
+  it('does not display stale catalog answers after changing the repository', async () => {
     const pending: Record<string, (names: string[]) => void> = {};
     const api = {
-      forRepository: () => ({
-        branches: (query: string) =>
+      forRepository: (project: string) => ({
+        branches: () =>
           new Promise<string[]>((resolve) => {
-            pending[query] = resolve;
+            pending[project] = resolve;
           }),
       }),
     } as unknown as Api;
-    function Form() {
+    function Form({ repository }: { repository: string }) {
       const [draft, setDraft] = useState({
         ...emptyDraft('feature'),
         autoDeliver: true,
@@ -143,7 +141,7 @@ describe('delivery branch of a task', () => {
       return (
         <DeliveryFields
           state={{
-            idPrefix: 'x',
+            idPrefix: 'new',
             effective: draft,
             change: (patch) => setDraft((old) => ({ ...old, ...patch }) as typeof old),
             locked: false,
@@ -151,20 +149,17 @@ describe('delivery branch of a task', () => {
           autoDeliverDefault={true}
           deliveryModeDefault="commit"
           api={api}
-          repository="/a"
+          repository={repository}
         />
       );
     }
-    render(<Form />);
-    const input = screen.getByLabelText('Target branch');
-    fireEvent.change(input, { target: { value: 'first' } });
-    await waitFor(() => expect(pending.first).toBeDefined());
-    fireEvent.change(input, { target: { value: 'second' } });
-    await waitFor(() => expect(pending.second).toBeDefined());
-    await act(async () => pending.second!(['second-branch']));
-    expect(screen.getByRole('button', { name: 'second-branch' })).toBeTruthy();
-    await act(async () => pending.first!(['first-branch']));
-    expect(screen.queryByRole('button', { name: 'first-branch' })).toBeNull();
+    const { rerender } = render(<Form repository="/a" />);
+    await waitFor(() => expect(pending['/a']).toBeDefined());
+    rerender(<Form repository="/b" />);
+    await act(async () => pending['/b']!(['master']));
+    expect(screen.getByLabelText('Target branch').textContent).toBe('master');
+    await act(async () => pending['/a']!(['main']));
+    expect(screen.getByLabelText('Target branch').textContent).toBe('master');
   });
 
   it('sends a selected target and keeps the draft when submission fails', async () => {
@@ -181,10 +176,8 @@ describe('delivery branch of a task', () => {
     await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false));
     fireEvent.click(open);
     setMarkdown(await screen.findByLabelText('Task text'), 'hello');
-    fireEvent.change(await screen.findByLabelText('Target branch'), {
-      target: { value: 'feature' },
-    });
-    fireEvent.click(await screen.findByRole('button', { name: 'feature/x' }));
+    await waitFor(() => expect(api.branches).toHaveBeenCalledWith(''));
+    choose(await screen.findByLabelText('Target branch'), 'feature/x');
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Add' }).hasAttribute('disabled')).toBe(false),
     );
@@ -195,7 +188,7 @@ describe('delivery branch of a task', () => {
       ),
     );
     expect(await screen.findByText('delivery refused')).toBeTruthy();
-    expect((screen.getByLabelText('Target branch') as HTMLInputElement).value).toBe('feature/x');
+    expect(screen.getByLabelText('Target branch').textContent).toBe('feature/x');
   });
 
   it('sends an explicitly created target after checking it is free', async () => {
@@ -213,10 +206,10 @@ describe('delivery branch of a task', () => {
     await waitFor(() => expect(open.hasAttribute('disabled')).toBe(false));
     fireEvent.click(open);
     setMarkdown(await screen.findByLabelText('Task text'), 'hello');
-    fireEvent.change(await screen.findByLabelText('Target branch'), {
+    choose(await screen.findByLabelText('Target branch'), 'Create a new branch…');
+    fireEvent.change(screen.getByLabelText('New branch name'), {
       target: { value: 'feature/new' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Create this branch on delivery' }));
     await waitFor(() => expect(branches).toHaveBeenCalledWith('feature/new', true));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Add' }).hasAttribute('disabled')).toBe(false),
@@ -255,7 +248,7 @@ describe('delivery branch of a task', () => {
     expect(screen.queryByLabelText('Target branch')).toBeNull();
     expect(screen.getByText('The target branch was cleared.')).toBeTruthy();
     choose(screen.getByRole('combobox', { name: 'Delivery mode' }), 'Commit');
-    expect((screen.getByLabelText('Target branch') as HTMLInputElement).value).toBe('');
+    expect(screen.getByLabelText('Target branch').textContent).toBe('Create a branch on delivery');
   });
 
   it('shows the target name and strategy in the run summary', () => {

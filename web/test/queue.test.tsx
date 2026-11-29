@@ -2,6 +2,7 @@
 import { parentChoices } from '../src/features/runs/index.ts';
 import {
   act,
+  choose as chooseSelect,
   cleanup,
   fireEvent,
   markdownSource,
@@ -884,8 +885,7 @@ describe('automatic delivery switch', () => {
       { branches: vi.fn(async () => ['feature/x']) },
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    await screen.findByLabelText('Target branch');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    chooseSelect(await screen.findByLabelText('Target branch'), 'Create a branch on delivery');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(api.queueEdit).toHaveBeenCalledWith(

@@ -11,6 +11,7 @@ export function useFormBranch(input: {
   repository: string | null;
   autoDeliverDefault: boolean | null;
   deliveryModeDefault: DeliveryMode | null;
+  defaultPending?: boolean;
 }) {
   const {
     effective,
@@ -29,6 +30,8 @@ export function useFormBranch(input: {
     providerRepositories ?? (repository ? [repository] : []),
     allowed ? effective.deliveryBranch : null,
   );
-  const branchBlocked = !!effective.deliveryBranch && (!allowed || branchValidation !== 'valid');
+  const branchBlocked =
+    (allowed && !!input.defaultPending && !effective.deliveryBranch) ||
+    (!!effective.deliveryBranch && (!allowed || branchValidation !== 'valid'));
   return { valid: draftValid(effective) && !branchBlocked, branchValidation, branchBlocked };
 }

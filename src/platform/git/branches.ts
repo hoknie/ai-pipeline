@@ -1,6 +1,6 @@
 import { runGit } from './runner.ts';
 
-/** A bounded, sorted search of local branch names, never remote or internal refs. */
+/** The local catalog, or a bounded search; never remote or internal refs. */
 export async function searchLocalBranches(
   repository: string,
   query: string,
@@ -12,8 +12,8 @@ export async function searchLocalBranches(
     '--format=%(refname:strip=2)',
     'refs/heads/',
   ]);
-  return stdout
+  const names = stdout
     .split('\n')
-    .filter((name) => name !== '' && (exact ? name === query : name.includes(query)))
-    .slice(0, 50);
+    .filter((name) => name !== '' && (exact ? name === query : name.includes(query)));
+  return query === '' ? names : names.slice(0, 50);
 }

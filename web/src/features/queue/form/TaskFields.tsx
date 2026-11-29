@@ -17,6 +17,8 @@ export type FormState = {
   effective: QueueDraft;
   change: (patch: Partial<QueueDraft>) => void;
   locked: boolean;
+  /** The new-task branch default has resolved, or the user chose explicitly. */
+  onBranchReady?: () => void;
   /** A task for several projects: no groups. */
   several?: boolean;
 };

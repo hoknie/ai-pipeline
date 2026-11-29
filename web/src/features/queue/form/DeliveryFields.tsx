@@ -146,7 +146,6 @@ export function DeliveryFields(props: {
   const { state } = props;
   const { t } = useTranslation();
   const [cleared, setCleared] = useState(false);
-  const [invalid, setInvalid] = useState(false);
   const allowed =
     !isServerMode() &&
     (state.effective.autoDeliver ?? props.autoDeliverDefault ?? true) &&
@@ -157,12 +156,6 @@ export function DeliveryFields(props: {
       setCleared(true);
     }
   }, [allowed, state.effective.deliveryBranch]);
-  useEffect(() => {
-    if (allowed && state.effective.deliveryBranch && props.branchValidation === 'invalid') {
-      state.change({ deliveryBranch: null });
-      setInvalid(true);
-    }
-  }, [allowed, state.effective.deliveryBranch, props.branchValidation]);
   const wrapped = {
     ...state,
     change: (patch: Parameters<typeof state.change>[0]) => {
@@ -177,9 +170,9 @@ export function DeliveryFields(props: {
       {cleared && !isServerMode() ? (
         <p className="text-xs text-muted-foreground">{t('queue.form.branchCleared')}</p>
       ) : null}
-      {invalid && allowed ? <p role="alert">{t('queue.form.branchInvalid')}</p> : null}
       {allowed ? (
         <BranchField
+          key={props.repository ?? ''}
           state={wrapped}
           api={props.api}
           repository={props.repository ?? null}
