@@ -142,6 +142,7 @@ export class RunRequests {
     await excludeWorkspace(repository, workspaceRoot(repository, config.workspaceDir));
     const state = createRun({
       id,
+      origin: 'ordinary',
       repository,
       pipeline: params.pipeline,
       baseCommit: prepared.baseCommit,
@@ -189,6 +190,7 @@ export class RunRequests {
     const id = runId(now(), randomInt(36 ** 4));
     const state = createRun({
       id,
+      origin: 'probe',
       repository,
       pipeline: base.run.pipeline,
       baseCommit: base.run.baseCommit,
@@ -257,6 +259,7 @@ export class RunRequests {
     });
     const state = createRun({
       id,
+      origin: 'research',
       repository,
       pipeline: request.pipeline,
       baseCommit: prepared.baseCommit,

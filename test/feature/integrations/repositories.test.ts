@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { describe, expect, it } from 'vitest';
 
-import { MIGRATIONS, SCHEMA_VERSION, migrate } from '../../../src/platform/sqlite/index.ts';
+import { MIGRATIONS, migrate } from '../../../src/platform/sqlite/index.ts';
 import {
   ConnectionRepository,
   DeliveryRepository,
@@ -30,8 +30,8 @@ const connection = (patch: Partial<Connection> = {}): Connection => ({
 describe('migration of the integrations', () => {
   it('adds the tables to an older database and keeps what it had', () => {
     const old = new DatabaseSync(':memory:');
-    MIGRATIONS.slice(0, -16).forEach((sql) => old.exec(sql));
-    old.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 16}`);
+    MIGRATIONS.slice(0, 46).forEach((sql) => old.exec(sql));
+    old.exec('PRAGMA user_version = 46');
     old
       .prepare(
         "INSERT INTO runs (id, repository, pipeline, base_commit, branch, created_at, config_json, dirty_warning, next_merge_seq) VALUES ('r1', '/repo', 'f', 'abc', 'b', 1, '{}', 0, 0)",

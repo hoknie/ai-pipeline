@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { databasePath, ensureDirectory } from '../../../src/platform/paths/index.ts';
-import { SCHEMA_VERSION } from '../../../src/platform/sqlite/index.ts';
 import {
   maxTaskNumber,
   openStorage,
@@ -37,7 +36,7 @@ describe('queues', () => {
     old.database.exec('ALTER TABLE stats_attempts DROP COLUMN is_probe');
     old.database.exec('ALTER TABLE stats_runs DROP COLUMN is_probe');
     dropImprovementTables(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 7}`);
+    old.database.exec('PRAGMA user_version = 55');
     old.database.close();
     const store = openStorage(databasePath(directory));
     const loaded = store.queues.loadQueue('/repo')!;
@@ -259,7 +258,7 @@ describe('queues', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (7 + 8 + 1)}`);
+    old.database.exec('PRAGMA user_version = 11');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.queues.loadQueue('/repo')?.items[0]?.after).toEqual([]);
@@ -298,7 +297,7 @@ describe('queues', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (5 + 1)}`);
+    old.database.exec('PRAGMA user_version = 21');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.queues.loadQueue('/on')).toMatchObject({ autopilot: true, autoAnswer: true });
@@ -331,7 +330,7 @@ describe('queues', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (6 + 8 + 1)}`);
+    old.database.exec('PRAGMA user_version = 12');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.queues.loadQueue('/repo')).toMatchObject({
@@ -386,7 +385,7 @@ describe('queues', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (3 + 8 + 1)}`);
+    old.database.exec('PRAGMA user_version = 15');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.queues.loadQueue('/repo')?.items.map((item) => item.postponed)).toEqual([
@@ -411,7 +410,7 @@ describe('queues', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (1 + 8 + 1)}`);
+    old.database.exec('PRAGMA user_version = 17');
     old.database.close();
   }
 
@@ -605,7 +604,7 @@ describe('queue items and automatic delivery', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (10 + 8 + 1)}`);
+    old.database.exec('PRAGMA user_version = 8');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.queues.loadQueue('/repo')?.items[0]?.autoDeliver).toBeNull();

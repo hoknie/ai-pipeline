@@ -6,6 +6,7 @@ import type { Ports } from './wiring.ts';
 
 /** Sets every port against the arrows: the publisher, the queue, the observers and the diffs. */
 export function wire(ports: Ports, services: DaemonServices, publisher: Publisher): void {
+  ports.improvementRepository.set(services.improvements.repositoryMove);
   const publications = publisher.ports();
   ports.repos.set(publications.repos);
   ports.tags.set(publications.tags);

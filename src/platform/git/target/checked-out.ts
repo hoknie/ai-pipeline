@@ -76,7 +76,10 @@ export async function advanceCheckedOut(
     });
     if (checkout.code !== 0) {
       await clearJournal();
-      return { kind: 'refused', reason: `the changes conflict with your working tree: ${checkout.stderr.trim()}`, files, conflict: true };
+      // A failed checkout alone proves no overlap (index locks, permissions and
+      // unavailable objects fail here too). Only the explicit path check above
+      // produces a confirmed conflict signal.
+      return refusal(`target checkout failed; retry: ${checkout.stderr.trim()}`);
     }
     child.stdin.write('commit\n');
     if ((await lines.next()).value !== 'commit: ok') {

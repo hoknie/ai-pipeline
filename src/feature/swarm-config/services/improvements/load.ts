@@ -37,6 +37,7 @@ export function loadImprovementSettings(
   paths: ConfigPaths,
   scope: ImprovementScope,
   availability?: ImprovementAvailability,
+  purpose: 'analysis' | 'detection' = 'analysis',
 ): ImprovementSettingsView {
   let global: ImprovementSettings = {};
   let project: ImprovementSettings = {};
@@ -44,7 +45,7 @@ export function loadImprovementSettings(
     global = readSettings(paths.global.directory);
     if (scope.level === 'project' && !improvementSourcesCoincide(paths))
       project = readSettings(paths.project.directory);
-    const effective = resolveImprovementPolicy(global, project, scope, availability);
+    const effective = resolveImprovementPolicy(global, project, scope, availability, purpose);
     return {
       raw: scope.level === 'global' ? global : project,
       global,

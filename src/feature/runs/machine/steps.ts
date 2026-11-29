@@ -108,9 +108,20 @@ export function advanceStep(m: Ctx, group: Group, current: number): void {
 }
 
 export function rejectedStep(m: Ctx, group: Group, attempt: Attempt, feedback: string): void {
-  if (managedRejection(m, group, attempt, feedback)) return;
   const steps = stepsOf(m.state.run, group);
   const onReject = steps[attempt.stepIndex]?.onReject ?? null;
+  if (attempt.report) {
+    attempt.report.rejection = {
+      reason:
+        onReject || attempt.input.review?.role === 'review' || attempt.report.review
+          ? 'review_return'
+          : 'rejection',
+      at: m.now,
+      attemptLimit:
+        onReject !== null && (group.rejections[attempt.stepId] ?? 0) + 1 > onReject.maxRounds,
+    };
+  }
+  if (managedRejection(m, group, attempt, feedback)) return;
   if (onReject === null) {
     askHuman(group, attempt.stepIndex, feedback, null);
     return;

@@ -40,6 +40,9 @@ export function hydrateRun(database: Database, row: Row): RunState {
   return {
     run: {
       id: runId,
+      origin: ['ordinary', 'research', 'probe', 'experiment'].includes(String(row.origin))
+        ? (row.origin as NonNullable<RunState['run']['origin']>)
+        : 'unknown',
       repository: String(row.repository),
       pipeline: String(row.pipeline),
       variant: row.variant === null || row.variant === undefined ? 'default' : String(row.variant),

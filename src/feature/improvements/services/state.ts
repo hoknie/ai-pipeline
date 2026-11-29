@@ -50,6 +50,30 @@ export class ImprovementStateService {
     return this.dependencies.repository.metadata(query);
   }
 
+  /** Safe control after an effect: resolve the current revision instead of its admission policy. */
+  failCurrent(
+    query: { repository: string; id: string },
+    eventId: string,
+    reason: import('../types/index.ts').ImprovementReason,
+  ): ImprovementState {
+    const current = this.show(query).state;
+    let policyRevision = current.policyRevision;
+    try {
+      policyRevision = this.dependencies.policy.resolve(current).revision || policyRevision;
+    } catch {
+      // record() permits safe controls under the durable revision for broken configuration.
+    }
+    return this.record({
+      id: current.id,
+      repository: current.repository,
+      pipeline: current.pipeline,
+      expectedRevision: current.rev,
+      policyRevision,
+      eventId,
+      event: { type: 'fail', reason },
+    });
+  }
+
   /** An exact durable replay needs neither fresh discovery nor another policy decision. */
   replay(command: ImprovementCommand): ImprovementState | null {
     const previous = this.dependencies.repository.event(command.eventId);
@@ -91,6 +115,12 @@ export class ImprovementStateService {
         throw conflict('improvements.policy', 'Improvement policy revision conflict');
       if (effective.unavailableReason && !safeControl)
         throw unavailable('improvements.policy', 'Improvement policy is unavailable');
+      if (
+        command.event.type === 'hypothesize' &&
+        command.intent &&
+        effective.mode !== 'automatic_probes'
+      )
+        throw unavailable('improvements.policy', 'Policy permits hypotheses only');
       const at = now();
       if (!Number.isFinite(at)) throw invalid('improvements.command', 'Invalid improvement time');
       const base: ImprovementState = current ?? {
@@ -156,6 +186,7 @@ export class ImprovementStateService {
     if (command.intent) {
       const expected = {
         analyze: 'analysis',
+        hypothesize: 'generation',
         generate: 'generation',
         probe: 'probe',
         decide: 'decision',

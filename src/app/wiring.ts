@@ -74,6 +74,9 @@ export class Wiring {
 export function declarePorts() {
   const wiring = new Wiring();
   const ports = {
+    improvementRepository: wiring.port<{ writeMove(from: string, to: string): void }>(
+      'compose.improvement-repository',
+    ),
     repos: wiring.port<ReposPublishPort>('repos.publish'),
     tags: wiring.port<TagsPublishPort>('tags.publish'),
     config: wiring.port<ConfigChangedPort>('swarm-edit.changed'),

@@ -32,4 +32,13 @@ export abstract class ImprovementConfigService {
       availability,
     ).effective;
   }
+
+  resolveImprovementDetectionPolicy(repository: string, pipeline: string): ImprovementPolicy {
+    return loadImprovementSettings(
+      this.pathsOf(repository),
+      { level: 'project', repository, pipeline },
+      undefined,
+      'detection',
+    ).effective;
+  }
 }

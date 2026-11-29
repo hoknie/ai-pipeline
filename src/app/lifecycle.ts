@@ -71,11 +71,13 @@ export function createLifecycle(
       await notifications.channels.start();
       auditPruner.start();
       skillCachePruner.start();
+      services.improvements.discovery.start();
       warnAboutUsersWithoutRole(services, log);
     },
     async stop() {
       auditPruner.stop();
       skillCachePruner.stop();
+      await services.improvements.discovery.stop();
       await notifications.channels.stop();
       await notifications.dispatcher.stop();
       runs.engine.halt();

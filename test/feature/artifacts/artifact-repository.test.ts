@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { databasePath, ensureDirectory } from '../../../src/platform/paths/index.ts';
-import { SCHEMA_VERSION } from '../../../src/platform/sqlite/index.ts';
 import type { ArtifactRecord } from '../../../src/feature/artifacts/repositories/index.ts';
 import { openStorage, temporaryStorage, type Storage, renameBack } from '../../feature/storage.ts';
 import { run, step } from '../../feature/runs/helpers.ts';
@@ -77,7 +76,7 @@ describe('artifacts', () => {
     old.database.exec('ALTER TABLE runs DROP COLUMN repair_json');
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
-    old.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 35 - (2 + 1)}`);
+    old.database.exec('PRAGMA user_version = 24');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.artifacts.artifactUris().size).toBe(0);

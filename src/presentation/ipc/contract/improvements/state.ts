@@ -61,6 +61,18 @@ export const improvementEntitySchema = z.discriminatedUnion('kind', [
     kind: z.literal('hypothesis'),
     problemId: text,
     expectedSignal: text,
+    patternId: text.optional(),
+    sourceIds: z.array(text).optional(),
+    hypothesis: text.optional(),
+    target: z
+      .strictObject({ pipeline: text, step: text, changeKind: z.literal('additional_prompt') })
+      .optional(),
+    predictedSignal: z
+      .strictObject({
+        code: z.enum(['review_return', 'rejection', 'apply_conflict', 'attempt_limit']),
+        direction: z.enum(['increase', 'decrease']),
+      })
+      .optional(),
   }),
   z.strictObject({
     ...version,

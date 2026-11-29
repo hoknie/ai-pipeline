@@ -17,7 +17,7 @@ import {
   pointClosed,
   pointStalled,
 } from '../types/index.ts';
-import { cleanupIfDelivered, selectGroups } from './delivery-checks.ts';
+import { cleanupIfDelivered, recordDeliveryConflict, selectGroups } from './delivery-checks.ts';
 import type {
   AttemptExit,
   Ctx,
@@ -217,10 +217,8 @@ function finishResolveEffect(state: RunState, pending: PendingDelivery): Deliver
 }
 
 /** The resolver reported done: commit its worktree and deliver the result. */
-export function resolverDone(state: RunState): DeliveryEffect[] {
-  const pending = state.run.pendingDelivery;
-  return pending ? [finishResolveEffect(state, pending)] : [];
-}
+export const resolverDone = (state: RunState): DeliveryEffect[] =>
+  state.run.pendingDelivery ? [finishResolveEffect(state, state.run.pendingDelivery)] : [];
 
 /** The resolver reported: done delivers its result, any other verdict fails the delivery. */
 export function finishResolve(m: Ctx, group: Group, report: Report): void {
@@ -253,6 +251,7 @@ export function finishDelivery(
   const pending = state.run.pendingDelivery;
   if (!pending) return [];
   const usedTarget = targetDelivery(state);
+  recordDeliveryConflict(state, result, now);
   if (shouldResolve(state, pending, result)) {
     pending.round = (pending.round ?? 0) + 1;
     if (result.kind === 'refused' && result.files.length > 0) pending.conflicts = result.files;
@@ -269,6 +268,7 @@ export function finishDelivery(
   for (const group of state.groups.filter((candidate) => pending.groups.includes(candidate.slug))) {
     group.delivery = {
       ...deliveryOf(outcome, now),
+      ...(group.delivery.history ? { history: group.delivery.history } : {}),
       ...(outcome.kind === 'applied' ? { message: pending.message ?? null } : {}),
       ...(outcome.kind !== 'applied' && usedTarget ? { targetAttempt: true } : {}),
     };
@@ -316,7 +316,7 @@ function deliveryOf(result: DeliveryResult, now: number): GroupDelivery {
         state: 'apply_failed',
         reason: result.reason,
         files: result.files,
-        conflicts: [],
+        conflicts: result.conflict === true ? result.files : [],
         userEdits: [],
         manual: false,
         finishedAt: now,

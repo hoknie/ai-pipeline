@@ -110,7 +110,7 @@ async function recordChain(
       kind: 'problem',
       id: 'problem',
       patternKey: 'pattern',
-      factRefs: ['fact'],
+      factRefs: ['fact', 'fact2'],
     }) as Extract<ImprovementEntity, { kind: 'problem' }>,
   });
   await record({ type: 'analyze' });
@@ -121,6 +121,11 @@ async function recordChain(
       id: 'hypothesis',
       problemId: 'problem',
       expectedSignal: 'passes',
+      patternId: 'pattern',
+      sourceIds: ['fact', 'fact2'],
+      hypothesis: 'Clarify the review instruction before approval',
+      target: { pipeline: 'feature', step: 'review', changeKind: 'additional_prompt' },
+      predictedSignal: { code: 'review_return', direction: 'decrease' },
     }) as Extract<ImprovementEntity, { kind: 'hypothesis' }>,
   });
   await record({ type: 'generate' });

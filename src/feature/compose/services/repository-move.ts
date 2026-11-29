@@ -23,6 +23,7 @@ export interface RepositoryMoveDependencies {
   integrations: ConnectionService;
   notifications: SubscriptionService;
   links: Pick<RegistryLinks, 'moveProject'>;
+  moveImprovementRepository: (from: string, to: string) => void;
 }
 
 /** `repository_move`: a project, its runs, queue with its tasks, tags and observers move to another root. */
@@ -44,6 +45,8 @@ export class RepositoryMove {
     // The queue moves with its tasks; only a run working in the old root holds the project.
     checkNoUnfinishedRuns(from, states);
     database.transaction(() => {
+      // Validate and move durable evidence before the other services update their caches.
+      this.dependencies.moveImprovementRepository(from, to);
       registry.forget(from, to);
       states.changeStored(from, { moveTo: to });
       queues.moveRepository(from, to);

@@ -79,6 +79,8 @@ export function runCreated(state: RunState, warnings: string[] = []): RunCreated
 
 export interface NewRun {
   id: string;
+  /** Creation provenance; omitted callers remain unknown rather than becoming ordinary. */
+  origin?: RunState['run']['origin'];
   repository: string;
   pipeline: string;
   baseCommit: string;
@@ -199,6 +201,7 @@ export function createRun(input: NewRun): RunState {
   const state: RunState = {
     run: {
       id: input.id,
+      origin: input.origin ?? 'unknown',
       repository: input.repository,
       pipeline: input.pipeline,
       variant,
