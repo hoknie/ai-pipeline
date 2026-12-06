@@ -84,6 +84,33 @@ function fixture() {
 }
 
 describe('verification report references', () => {
+  it.each(['running', 'failed', 'passed'] as const)(
+    'rejects an older success after a same-input rerun is %s',
+    (status) => {
+      const { context, implementation, required } = fixture();
+      const receipt = context.receipts[0]!;
+      receipt.managed = { key: 'same-inputs', ordinal: 1, deadline: 100 };
+      const successor = structuredClone(receipt);
+      successor.id = 'rerun';
+      successor.status = status;
+      successor.managed = {
+        key: 'same-inputs',
+        ordinal: 2,
+        deadline: 200,
+        rerun: { previousId: receipt.id, reason: 'Recheck intermittent result' },
+      };
+      context.receipts = [...context.receipts, successor];
+      expect(resolveVerificationReport(implementation, required, context).problem).toMatch(
+        /superseded/,
+      );
+      expect(receipt.status).toBe('passed');
+      if (status === 'passed') {
+        implementation.checks[0] = { receiptId: successor.id };
+        context.current = { ...context.current, [successor.id]: successor.before };
+        expect(resolveVerificationReport(implementation, required, context).problem).toBeNull();
+      }
+    },
+  );
   it('rejects two different receipt IDs claiming the same approved check', () => {
     const { context, implementation, required } = fixture();
     const duplicate = { ...structuredClone(context.receipts[0]!), id: 'another-receipt' };

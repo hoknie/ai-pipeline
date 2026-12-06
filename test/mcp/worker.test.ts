@@ -212,6 +212,9 @@ describe('worker MCP server', () => {
       'swarm_report',
       'swarm_artifact',
       'swarm_run_show',
+      'swarm_check_request',
+      'swarm_check_status',
+      'swarm_check_read_output',
     ]);
     const calls: unknown[] = [];
     const splitting = await connect(true, async (method, params) => {
@@ -222,6 +225,9 @@ describe('worker MCP server', () => {
       'swarm_report',
       'swarm_artifact',
       'swarm_run_show',
+      'swarm_check_request',
+      'swarm_check_status',
+      'swarm_check_read_output',
       'swarm_split',
     ]);
     const result = await splitting.callTool({
@@ -704,9 +710,19 @@ describe('worker MCP server', () => {
       (await (await connect(false, async () => null, false, repair)).listTools()).tools
         .map((tool) => tool.name)
         .sort();
-    expect(await names(false)).toEqual(['swarm_artifact', 'swarm_report', 'swarm_run_show']);
+    expect(await names(false)).toEqual([
+      'swarm_artifact',
+      'swarm_check_read_output',
+      'swarm_check_request',
+      'swarm_check_status',
+      'swarm_report',
+      'swarm_run_show',
+    ]);
     expect(await names(true)).toEqual([
       'swarm_artifact',
+      'swarm_check_read_output',
+      'swarm_check_request',
+      'swarm_check_status',
       'swarm_repair_answer',
       'swarm_repair_cancel',
       'swarm_repair_retry',

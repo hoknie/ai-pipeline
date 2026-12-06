@@ -2,6 +2,7 @@ import type { Method, Request } from '../contract/index.ts';
 
 import { auditHandlers, audited } from './audit/index.ts';
 import { configHandlers } from './config.ts';
+import { checkHandlers } from './checks/handlers.ts';
 import { groupHandlers } from './groups.ts';
 import { accessHandlers, guard } from './access/index.ts';
 import { requireImprovementUser } from './access/guard.ts';
@@ -29,6 +30,7 @@ import type { Handler, HandlerTable, IpcContext } from './types.ts';
 /** Every method of the daemon and its handler. */
 export const handlers: HandlerTable = {
   ...systemHandlers,
+  ...checkHandlers,
   ...repositoryHandlers,
   ...integrationHandlers,
   ...skillHandlers,

@@ -95,20 +95,39 @@ export class GitEffects {
       const actionPoint = actionPointOf(group);
       const tree = worktreePath(state, group);
       const ref = actionPoint === undefined ? groupRef(state.run, slug) : runRef(state.run);
-      await rewindToRef(tree, ref);
-      await commitAll(
-        tree,
-        commitMessage(slug, stepId, summary),
-        ref,
-        state.run.config.workspace.include,
-      );
-      if (actionPoint === undefined) void this.dependencies.diff.refreshDiff(state, slug);
-      if (seq !== undefined)
-        await this.dependencies.context.apply(state, {
-          kind: 'commit_succeeded',
-          group: slug,
-          seq,
-        });
+      const previous = await git(tree, 'rev-parse', ref);
+      const work = async () => {
+        await rewindToRef(tree, ref);
+        await commitAll(
+          tree,
+          commitMessage(slug, stepId, summary),
+          null,
+          state.run.config.workspace.include,
+        );
+      };
+      const accept = async (head?: string) => {
+        // Publish only after verification has authenticated the actual commit, never before.
+        await git(
+          tree,
+          'update-ref',
+          ref,
+          head ?? (await git(tree, 'rev-parse', 'HEAD')),
+          previous,
+        );
+        if (actionPoint === undefined) void this.dependencies.diff.refreshDiff(state, slug);
+        if (seq !== undefined)
+          await this.dependencies.context.apply(state, {
+            kind: 'commit_succeeded',
+            group: slug,
+            seq,
+          });
+      };
+      if (this.dependencies.verificationHandoff)
+        await this.dependencies.verificationHandoff.commit(state, slug, seq, ref, work, accept);
+      else {
+        await work();
+        await accept();
+      }
     } catch (error) {
       await this.dependencies.context.apply(state, {
         kind: 'commit_failed',

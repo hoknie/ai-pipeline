@@ -3,6 +3,9 @@ export const WORKER_TOOLS = {
   report: 'swarm_report',
   artifact: 'swarm_artifact',
   runShow: 'swarm_run_show',
+  checkRequest: 'swarm_check_request',
+  checkStatus: 'swarm_check_status',
+  checkReadOutput: 'swarm_check_read_output',
   split: 'swarm_split',
   queue: 'swarm_queue_add',
   queueEdit: 'swarm_queue_edit',
@@ -21,6 +24,9 @@ export function workerToolNames(options: {
     WORKER_TOOLS.report,
     WORKER_TOOLS.artifact,
     WORKER_TOOLS.runShow,
+    WORKER_TOOLS.checkRequest,
+    WORKER_TOOLS.checkStatus,
+    WORKER_TOOLS.checkReadOutput,
     ...(options.split ? [WORKER_TOOLS.split] : []),
     // a specialist that may queue tasks may also change and remove the waiting tasks of its run
     ...(options.queue

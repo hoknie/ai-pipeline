@@ -52,6 +52,7 @@ import {
   verificationStarted,
   verificationObserved,
   verificationFinished,
+  verificationInterrupted,
 } from './verification/receipts.ts';
 
 function updateFinished(state: RunState, now: number): void {
@@ -118,6 +119,7 @@ function commitFailedEvent(m: Ctx, event: Extract<Event, { kind: 'commit_failed'
 const HANDLERS: Handlers = {
   attempt_deferred: (m, e) => deferAttempt(m, e.group, e.seq),
   verification_started: (m, e) => verificationStarted(m, e.start),
+  verification_interrupted: (m, e) => verificationInterrupted(m, e.id, e.completion),
   verification_observed: (m, e) => verificationObserved(m, e.id, e.scope, e.observation),
   verification_finished: (m, e) => verificationFinished(m, e.id, e.scope, e.completion),
   conversation_refused: (m, e) => conversationRefused(m, e.group, e.seq),

@@ -63,7 +63,7 @@ export function registerReport(kit: WorkerKit): void {
         implementation: implementationReportSchema
           .optional()
           .describe(
-            'Managed implementer: changed files, each blocking finding ID mapped to change/tests, required checks run after the last edit. With explicit verification policy v1, checks contain only {receiptId} references to daemon receipts, never claimed command/result/evidence.',
+            'Managed implementer: changed files, each blocking finding ID mapped to change/tests, required checks run after the last edit. With explicit verification policy v1, checks contain only {receiptId} references to fresh daemon final receipts, never claimed command/result/evidence. Use swarm_check_request by approved checkId; after failure read swarm_check_status and page both streams with swarm_check_read_output until eof. After an edit request the current check again; without an edit repeat only with rerun:{previousId,reason}. A runtime capability gap permits only the previous legacy shell path without receipts, never a downgrade of the managed gate. Legacy reports do not create receipts.',
           ),
         strategy: strategyReportSchema
           .optional()

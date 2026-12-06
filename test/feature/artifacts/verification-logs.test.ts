@@ -72,7 +72,7 @@ describe('protected verification logs', () => {
     },
   );
 
-  it('reads only intersecting chunks for pages and no chunks at EOF', async () => {
+  it('returns requested chunks and checks overall integrity even at EOF', async () => {
     const { logs, storage, reopen, directory } = await setup();
     const id = await logs.begin(scope, options);
     await logs.append(id, 'stdout', bytes('abc'));
@@ -86,14 +86,56 @@ describe('protected verification logs', () => {
     expect(get.mock.calls.map(([uri]) => uri)).toEqual([
       storage.uri('run', id),
       storage.uri('run', `${id}_stdout_1`),
+      storage.uri('run', id),
+      storage.uri('run', `${id}_stdout_0`),
+      storage.uri('run', `${id}_stdout_1`),
+      storage.uri('run', `${id}_stderr_0`),
     ]);
     get.mockClear();
     await restarted.page('owner', scope, id, 'stdout', 6, 3);
-    expect(get.mock.calls.map(([uri]) => uri)).toEqual([storage.uri('run', id)]);
+    expect(get.mock.calls.map(([uri]) => uri)).toEqual([
+      storage.uri('run', id),
+      storage.uri('run', id),
+      storage.uri('run', `${id}_stdout_0`),
+      storage.uri('run', `${id}_stdout_1`),
+      storage.uri('run', `${id}_stderr_0`),
+    ]);
     await writeFile(join(directory, 'run', `${id}_stderr_0`), bytes('corrupt'));
     expect(await restarted.verify(descriptor)).toBe(false);
     get.mockRestore();
   });
+
+  it.each(['missing', 'corrupt'] as const)(
+    'marks all available pages incomplete after an early chunk is %s',
+    async (failure) => {
+      const { logs, directory, reopen } = await setup();
+      const id = await logs.begin(scope, options);
+      await logs.append(id, 'stdout', bytes('early'));
+      await logs.append(id, 'stdout', bytes('later'));
+      await logs.append(id, 'stderr', bytes('other'));
+      await logs.seal(id);
+      const restarted = reopen();
+      const chunk = join(directory, 'run', `${id}_stdout_0`);
+      if (failure === 'missing') await rm(chunk);
+      else await writeFile(chunk, bytes('wrong'));
+      const metadata = await restarted.metadata('owner', scope, id);
+      expect(metadata).toMatchObject({ complete: false, losses: ['integrity-unavailable'] });
+      for (const [stream, offset, expected] of [
+        ['stdout', 5, 'later'],
+        ['stdout', 10, ''],
+        ['stderr', 0, 'other'],
+        ['stderr', 5, ''],
+      ] as const) {
+        const page = await restarted.page('owner', scope, id, stream, offset, 100);
+        expect(page).toMatchObject({
+          complete: metadata.complete,
+          losses: metadata.losses,
+          eof: true,
+        });
+        expect(Buffer.from(page.base64, 'base64').toString()).toBe(expected);
+      }
+    },
+  );
 
   it('bounds tiny-write object count independently of byte quota and reports overflow', async () => {
     const { logs, directory, reopen } = await setup({ objectQuota: 100, chunkQuota: 3 });

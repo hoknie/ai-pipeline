@@ -2,42 +2,21 @@ import { createHmac } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 
 import { invalid } from '../../../../../platform/errors/index.ts';
-import {
-  verificationFileDigest,
-  verificationInputBudget,
-  type VerificationInputBudget,
-} from '../../../../../platform/git/verification/bounded.ts';
+import { verificationInputBudget } from '../../../../../platform/git/verification/bounded.ts';
+import { verificationExecutableDigest } from '../../../../../platform/git/verification/toolchain.ts';
 import {
   readGitVerificationInputs,
   verificationCwd,
 } from '../../../../../platform/git/verification/inputs.ts';
+import { verificationHandoffFacts } from '../../../../../platform/git/verification/handoff.ts';
+import { matchesVerificationSnapshot } from '../../../../../platform/git/verification/snapshot.ts';
 import type {
   VerificationFingerprint,
   VerificationFingerprintReason,
 } from '../../../types/verification/fingerprint.ts';
 
-export interface VerificationInputOptions {
-  worktree: string;
-  argv: readonly string[];
-  cwd: string;
-  /** Trusted catalogue approval forbids secret literals in argv/cwd. Never worker-supplied. */
-  invocationApproved: boolean;
-  /** Additional known secret values, checked in-memory and never returned or logged. */
-  secretValues?: readonly string[];
-  environment: Readonly<Record<string, string | null>>;
-  configuration: Readonly<Record<string, string | null>>;
-  checkCatalogRevision: string;
-  planRevision: string;
-  toolchain: { schemaVersion: 1; resolvedExecutable: string; version: string; digest: string };
-  /** All external/ignored/environment/toolchain dependencies accounted for by trusted caller. */
-  dependenciesComplete: boolean;
-  externalInputs: Readonly<Record<string, string | null>>;
-  /** Only ignored paths proven never to be read, including by dependency discovery. */
-  provenIgnoredOutputs: readonly string[];
-  /** Trusted proof covers collection AND execution/consumption, not merely endpoint reads. */
-  isolation: VerificationFingerprint['isolation'];
-  key: { version: string; bytes: Uint8Array } | null;
-}
+import type { VerificationInputOptions } from '../../../types/verification/input-options.ts';
+export type { VerificationInputOptions } from '../../../types/verification/input-options.ts';
 
 /** Typed, length-framed fields; object keys are canonical, argv order is exact. */
 function canonical(value: unknown): unknown {
@@ -82,21 +61,59 @@ async function approvedCwd(options: VerificationInputOptions): Promise<string | 
   return cwd;
 }
 
-async function toolchainFacts(
-  options: VerificationInputOptions,
-  budget: VerificationInputBudget,
-): Promise<unknown[]> {
+async function toolchainFacts(options: VerificationInputOptions): Promise<unknown[]> {
   const toolchain = options.toolchain;
   if (toolchain.schemaVersion !== 1 || !toolchain.version || !toolchain.digest)
     throw new Error('Incomplete toolchain observation');
   const executable = await realpath(toolchain.resolvedExecutable);
-  return [executable, await verificationFileDigest(executable, budget)];
+  return [executable, await verificationExecutableDigest(executable)];
+}
+
+function invocationFacts(options: VerificationInputOptions, cwd: string): unknown {
+  return {
+    argv: options.argv,
+    cwd,
+    environment: options.environment,
+    configuration: options.configuration,
+    checkCatalogRevision: options.checkCatalogRevision,
+    planRevision: options.planRevision,
+    toolchain: options.toolchain,
+    externalInputs: options.externalInputs,
+    provenIgnoredOutputs: [...options.provenIgnoredOutputs].sort(),
+    ...(options.isolation === 'snapshot'
+      ? {
+          snapshotWitness: options.snapshotWitness
+            ? {
+                id: options.snapshotWitness.id,
+                submittedPaths: options.snapshotWitness.submittedPaths,
+              }
+            : null,
+        }
+      : {}),
+  };
 }
 
 /** Collects only: no runner, no persisted raw facts, no assumption of isolation from equal reads. */
 export async function collectVerificationInputs(
   options: VerificationInputOptions,
+  checkPreparation?: () => void,
 ): Promise<VerificationFingerprint> {
+  return collectInputs(options, false, checkPreparation);
+}
+
+/** Auxiliary witness used only across a lease-held daemon commit; NOT receipt freshness. */
+export async function collectVerificationHandoffInputs(
+  options: VerificationInputOptions,
+): Promise<VerificationFingerprint> {
+  return collectInputs(options, true);
+}
+
+async function collectInputs(
+  options: VerificationInputOptions,
+  handoff: boolean,
+  checkPreparation?: () => void,
+): Promise<VerificationFingerprint> {
+  checkPreparation?.();
   approveInvocation(options);
   const reasons: VerificationFingerprintReason[] = [];
   const result: VerificationFingerprint = {
@@ -119,19 +136,10 @@ export async function collectVerificationInputs(
     return result;
   }
   try {
-    const invocation = {
-      argv: options.argv,
-      cwd,
-      environment: options.environment,
-      configuration: options.configuration,
-      checkCatalogRevision: options.checkCatalogRevision,
-      planRevision: options.planRevision,
-      toolchain: options.toolchain,
-      externalInputs: options.externalInputs,
-      provenIgnoredOutputs: [...options.provenIgnoredOutputs].sort(),
-    };
+    const invocation = invocationFacts(options, cwd);
     const budget = verificationInputBudget();
-    const toolsBefore = await toolchainFacts(options, budget);
+    budget.check = checkPreparation;
+    const toolsBefore = await toolchainFacts(options);
     const before = await readGitVerificationInputs(
       options.worktree,
       options.provenIgnoredOutputs,
@@ -142,15 +150,25 @@ export async function collectVerificationInputs(
       options.provenIgnoredOutputs,
       budget,
     );
-    const toolsAfter = await toolchainFacts(options, budget);
+    const toolsAfter = await toolchainFacts(options);
+    if (
+      options.isolation === 'snapshot' &&
+      (!matchesVerificationSnapshot(options.snapshotWitness, before, handoff) ||
+        !matchesVerificationSnapshot(options.snapshotWitness, after, handoff))
+    )
+      reasons.push('snapshot-unproven');
     const digest = authenticate(options.key.bytes, {
       invocation,
-      facts: before.facts,
+      facts: handoff ? verificationHandoffFacts(before.facts) : before.facts,
       tools: toolsBefore,
     });
     if (
       digest !==
-      authenticate(options.key.bytes, { invocation, facts: after.facts, tools: toolsAfter })
+      authenticate(options.key.bytes, {
+        invocation,
+        facts: handoff ? verificationHandoffFacts(after.facts) : after.facts,
+        tools: toolsAfter,
+      })
     )
       reasons.push('inputs-unstable');
     if (before.unsupported || after.unsupported) reasons.push('unsupported-input');
@@ -160,5 +178,6 @@ export async function collectVerificationInputs(
     // Git/filesystem errors can contain raw paths, config values and file contents.
     reasons.push('inputs-unreadable');
   }
+  checkPreparation?.();
   return result;
 }

@@ -21,6 +21,7 @@ import {
 import { compareVerificationFingerprints } from '../../../src/feature/runs/types/verification/fingerprint.ts';
 import { observeGit, runGit } from '../../../src/platform/git/runner.ts';
 import { readGitVerificationInputs } from '../../../src/platform/git/verification/inputs.ts';
+import { captureVerificationSnapshot } from '../../../src/platform/git/verification/snapshot.ts';
 import {
   verificationFileDigest,
   verificationInputBudget,
@@ -78,6 +79,50 @@ const collect = () => collectVerificationInputs(options);
 const git = async (...args: string[]) => (await runGit(options.worktree, args)).stdout.trim();
 
 describe('authenticated verification inputs in a real worktree', () => {
+  it('does not infer snapshot isolation from endpoint equality without a retained witness', async () => {
+    options.isolation = 'snapshot';
+    const result = await collect();
+    expect(result.complete).toBe(false);
+    expect(result.reasons).toContain('snapshot-unproven');
+  });
+
+  it('authenticates a complete memory witness and its identity', async () => {
+    options.isolation = 'snapshot';
+    options.snapshotWitness = await captureVerificationSnapshot(
+      options.worktree,
+      options.provenIgnoredOutputs,
+    );
+    const before = await collect();
+    expect(before.complete).toBe(true);
+    options.snapshotWitness = { ...options.snapshotWitness, id: 'different-memory-witness' };
+    expect(compareVerificationFingerprints(before, await collect()).status).toBe('stale');
+  });
+
+  it('gives unchanged source snapshots the same identity for request singleflight', async () => {
+    const first = await captureVerificationSnapshot(options.worktree, options.provenIgnoredOutputs);
+    const second = await captureVerificationSnapshot(
+      options.worktree,
+      options.provenIgnoredOutputs,
+    );
+    expect(second.id).toBe(first.id);
+    expect(second).toEqual(first);
+  });
+
+  it.each(['manifest', 'other-source'] as const)(
+    'requires the entire snapshot, including %s',
+    async (fault) => {
+      options.isolation = 'snapshot';
+      options.snapshotWitness = await captureVerificationSnapshot(
+        options.worktree,
+        options.provenIgnoredOutputs,
+      );
+      if (fault === 'manifest') options.snapshotWitness = { ...options.snapshotWitness, files: [] };
+      else await writeFile(join(options.worktree, 'package-lock.json'), '{"changed":true}');
+      const result = await collect();
+      expect(result.complete).toBe(false);
+      expect(result.reasons).toContain('snapshot-unproven');
+    },
+  );
   it('is fresh only with complete facts and proven isolation', async () => {
     await readGitVerificationInputs(options.worktree, options.provenIgnoredOutputs);
     const before = await collect();

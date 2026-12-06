@@ -6,7 +6,6 @@ import type { AgentsService } from '../../agents/services/index.ts';
 import type { NetworkMonitor } from '../../network/services/index.ts';
 import type { RegistryService } from '../../repos/services/index.ts';
 import type { ConfigService } from '../../swarm-config/services/index.ts';
-import { defaultQueue } from '../../swarm-config/types/index.ts';
 import type {
   AgentExitPort,
   DiffPort,
@@ -39,8 +38,8 @@ import { RunProbes } from './probes/service.ts';
 import { verifyProbeLaunchDependencies } from './probes/admitted/dependencies.ts';
 import { verifyPhysicalProbeInput } from './probes/admitted/physical-start.ts';
 import { reserveProbes, type ProbeAdmissions } from './probes/admission.ts';
-import type { ProbeAdmissionOptions, ProbeAdmissionPolicy, ProbeQueue } from '../types/index.ts';
-import type { EffectTimings } from './effects/context.ts';
+import type { ProbeAdmissionOptions, ProbeAdmissionPolicy } from '../types/index.ts';
+import type { EffectDependencies, EffectTimings } from './effects/context.ts';
 import { RunEffects } from './effects/effects.ts';
 import { RunCleanup } from './cleanup/index.ts';
 import { RunEngine, type VerificationPreflight } from './engine.ts';
@@ -52,9 +51,18 @@ import { RunAttemptHistoryService } from './attempt-history.ts';
 import { limitsProblem, PROBE_LIMITS } from '../types/index.ts';
 import type { VerificationLogsPort } from '../ports/verification/logs.ts';
 import { RunVerificationService } from './verification/service.ts';
+import { RunVerificationHandoff } from './verification/handoff.ts';
 import type { VerificationInputsProvider } from './verification/context.ts';
+import type { VerificationExecutionPort } from '../ports/verification/execution.ts';
+import { RunChecksService } from './verification/checks.ts';
+import {
+  guardVerificationReports,
+  guardedVerificationInputs,
+} from './verification/report-inputs/guard.ts';
+import { probeQueueOf, queueLimit } from './assembly/queues.ts';
 
 export interface RunsDependencies {
+  verificationExecution?: VerificationExecutionPort;
   verificationLogs?: VerificationLogsPort;
   verificationInputs?: VerificationInputsProvider;
   probePolicy?: (repository: string | null) => ProbeAdmissionPolicy;
@@ -89,6 +97,7 @@ export interface RunsDependencies {
 }
 
 export interface RunsServices {
+  checks: RunChecksService;
   verification: RunVerificationService;
   attemptHistory: RunAttemptHistoryService;
   lessons: RunLessons;
@@ -101,24 +110,15 @@ export interface RunsServices {
   cleanup: RunCleanup;
 }
 
-function queueLimit(config: ConfigService) {
-  const queue = config.queueSettings();
-  // A wrong `queue` section: the project mode with the default limit and no pools.
-  const settings = typeof queue === 'string' ? defaultQueue() : queue;
-  return {
-    kind: settings.scope === 'global' ? ('machine' as const) : ('repository' as const),
-    max: settings.max,
-    pools: settings.pools,
-    defaultPool: settings.defaultPool,
-  };
-}
-
 function createStates(
   database: Database,
   runs: RunRepository,
   finished: FinishedRunRepository,
   now: () => number,
 ): RunStates {
+  // A broken constant of the probe budget stops the daemon before loading any runs.
+  const limitsProblemText = limitsProblem(PROBE_LIMITS);
+  if (limitsProblemText !== null) throw invalid('probe.budget', limitsProblemText);
   return new RunStates({ database, runs, finished, now });
 }
 
@@ -163,28 +163,33 @@ export function createRunsServices(dependencies: RunsDependencies): {
   ): void;
 } {
   const { database, now } = dependencies;
-  // A broken constant of the probe budget stops the daemon here, before any repository reads it.
-  const limitsProblemText = limitsProblem(PROBE_LIMITS);
-  if (limitsProblemText !== null) throw invalid('probe.budget', limitsProblemText);
   const runs = new RunRepository(database);
   const finished = new FinishedRunRepository(database, runs);
   const states = createStates(database, runs, finished, now);
-  const engine = createEngine(dependencies, states, (state, event) =>
-    verification.prepare(state, event),
-  );
-  const verification = new RunVerificationService({
-    engine,
+  const { engine, verification, handoff, execution } = createVerification(
+    dependencies,
     states,
-    now,
-    logs: dependencies.verificationLogs,
-    inputs: dependencies.verificationInputs,
-  });
+    (id, group) => checks.hasActive(id, group),
+  );
   const lessons = new RunLessons({
     runs: new LessonsRepository(database),
     storage: new LessonStorage(join(dependencies.stateDirectory, 'lessons')),
     now,
   });
-  const { effects, probeStore } = probeEffects(dependencies, lessons, engine, states);
+  const { effects, probeStore } = probeEffects(
+    { ...dependencies, verificationHandoff: handoff },
+    lessons,
+    engine,
+    states,
+    (state) => checks.changed(state),
+  );
+  const checks = createVerificationChecks(
+    { ...dependencies, verificationExecution: execution },
+    states,
+    engine,
+    effects,
+    verification,
+  );
   engine.attach(effects);
   const { registry, config, agents } = dependencies;
   const admissions: ProbeAdmissions = {
@@ -216,6 +221,7 @@ export function createRunsServices(dependencies: RunsDependencies): {
     // Assembly capability only: never attach this primitive to the published runs service.
     reserveProbe: (request) => reserveProbes(admissions, request),
     services: {
+      checks,
       verification,
       attemptHistory: new RunAttemptHistoryService(new AttemptHistoryRepository(database)),
       lessons,
@@ -230,34 +236,72 @@ export function createRunsServices(dependencies: RunsDependencies): {
   };
 }
 
+function createVerificationChecks(
+  deps: RunsDependencies,
+  states: RunStates,
+  engine: RunEngine,
+  effects: RunEffects,
+  verification: RunVerificationService,
+) {
+  const checks = new RunChecksService({
+    states,
+    engine,
+    effects,
+    verification,
+    now: deps.now,
+    logs: deps.verificationLogs,
+    inputs: guardedVerificationInputs(deps.verificationInputs, (id, group) =>
+      checks.hasActive(id, group),
+    ),
+    execution: deps.verificationExecution,
+  });
+  return checks;
+}
+
 function probeEffects(
-  dependencies: RunsDependencies,
+  dependencies: RunsDependencies & Pick<EffectDependencies, 'verificationHandoff'>,
   lessons: RunLessons,
   engine: RunEngine,
   states: RunStates,
+  verificationChanged: (state: import('../types/index.ts').RunState) => void,
 ) {
   const probeStore = new ProbeFiles(join(dependencies.stateDirectory, 'probes'));
   const effects = new RunEffects({
     ...dependencies,
     lessons,
     context: engine,
+    verificationChanged,
     verifyProbeInput: (state, materialized) =>
       verifyPhysicalProbeInput(state, probeStore, states, dependencies, materialized),
   });
   return { effects, probeStore };
 }
 
-function probeQueueOf(engine: RunEngine, queue: QueueAdvancePort): ProbeQueue {
-  return {
-    serial: (work) => engine.serial(work),
-    get stopping() {
-      return engine.stopping;
-    },
-    automaticProbeHold: (repository, experimentId, provider, runId, issuing) =>
-      queue.automaticProbeHold === undefined
-        ? 'automatic probe policy is unavailable'
-        : queue.automaticProbeHold(repository, experimentId, provider, runId, issuing),
+function createVerification(
+  dependencies: RunsDependencies,
+  states: RunStates,
+  busy: (id: string, group: string) => boolean,
+) {
+  const engine = createEngine(
+    dependencies,
+    states,
+    async (state, event) => handoff.prepare(state, event) ?? verification.prepare(state, event),
+  );
+  const guards = guardVerificationReports(
+    dependencies.verificationInputs,
+    dependencies.verificationExecution,
+    busy,
+  );
+  const verificationDependencies = {
+    engine,
+    states,
+    now: dependencies.now,
+    logs: dependencies.verificationLogs,
+    inputs: guards.inputs,
   };
+  const verification = new RunVerificationService(verificationDependencies);
+  const handoff = new RunVerificationHandoff(verificationDependencies);
+  return { engine, verification, handoff, execution: guards.execution };
 }
 
 /** The stored runs without the engine: what the maintenance of the state directory reads. */

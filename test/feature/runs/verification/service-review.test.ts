@@ -79,9 +79,12 @@ describe('verification observer boundary regressions', () => {
         .mockImplementationOnce(() => {
           throw new Error('subscriber crash');
         });
-      await expect(h.service.finish(h.state.run.id, begun.id, h.facts, h.options)).rejects.toThrow(
-        'subscriber crash',
-      );
+      // Receipt transactions are already durable: a failed subscriber must not
+      // masquerade as a failed admission/completion and strand its process owner.
+      await expect(
+        h.service.finish(h.state.run.id, begun.id, h.facts, h.options),
+      ).resolves.toBeUndefined();
+      expect(h.publish.runSaved).toHaveBeenCalledTimes(2);
       expect(h.state.verificationReceipts![0]!.status).toBe('passed');
       expect(h.store.runs.loadRun(h.state.run.id)!.verificationReceipts).toEqual(
         h.state.verificationReceipts,

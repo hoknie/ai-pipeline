@@ -28,3 +28,5 @@ export { RunCleanup, cleanPlanOf } from './cleanup/index.ts';
 export { RunLessons, type LessonsDependencies } from './lessons/index.ts';
 export { RunVerificationService, type VerificationRequest } from './verification/service.ts';
 export type { VerificationInputsProvider, VerificationInputLease } from './verification/context.ts';
+export { worktreePath } from './effects/worktrees.ts';
+export { authorizeCheck } from './verification/authorization.ts';

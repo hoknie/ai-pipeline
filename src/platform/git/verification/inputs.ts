@@ -54,6 +54,7 @@ async function walk(
   snapshot: GitInputSnapshot,
   budget: VerificationInputBudget,
 ): Promise<void> {
+  budget.check?.();
   const name = relative(root, path).split(sep).join('/');
   if (excluded.has(name) || name === '.git' || name.startsWith('.git/')) return;
   if (++budget.entries > verificationInputLimits.entries)
@@ -66,6 +67,7 @@ async function walk(
     // Latin-1 preserves raw filename bytes without an unbounded readdir allocation.
     const directory = await opendir(path, { encoding: 'latin1' });
     for await (const child of directory) {
+      budget.check?.();
       if (children.length + budget.entries >= verificationInputLimits.entries)
         throw new Error('Verification input limit exceeded');
       children.push(Buffer.from(child.name, 'latin1'));
@@ -95,6 +97,7 @@ export async function readGitVerificationInputs(
   provenIgnoredOutputs: readonly string[],
   budget: VerificationInputBudget = verificationInputBudget(),
 ): Promise<GitInputSnapshot> {
+  budget.check?.();
   const root = await realpath(directory);
   const args = [
     ['rev-parse', '--show-toplevel'],
@@ -120,6 +123,7 @@ export async function readGitVerificationInputs(
   if ((await realpath(facts[0]!.toString().trim())) !== root)
     throw new Error('Verification directory is not a worktree root');
   const excluded = await outputPaths(root, provenIgnoredOutputs);
+  budget.check?.();
   const index = facts[2]!.toString('utf8').split('\0');
   const head = facts[3]!.toString('utf8').split('\0');
   for (const entry of [...index, ...head]) {

@@ -11,6 +11,12 @@ import {
 import { compareVerificationFingerprints } from '../../types/verification/fingerprint.ts';
 import { sameVerificationFacts } from '../../types/verification/equality.ts';
 import type { Ctx } from '../events.ts';
+import {
+  CHECK_ADMISSION_LIMIT,
+  CHECK_TIMEOUT_MS,
+  checkAdmissionKey,
+  selectCheckAdmission,
+} from '../../types/verification/admission.ts';
 
 function fence(m: Ctx, scope: VerificationScope): void {
   const group = findGroup(m.state, scope.groupId);
@@ -68,6 +74,22 @@ export function verificationStarted(m: Ctx, start: VerificationStart): void {
     if (!sameVerificationFacts(original, start))
       throw rejected('conflicting verification invocation');
     return;
+  }
+  if (start.managed) {
+    const key = checkAdmissionKey(start, start.checkId, start.definition.revision, start.before);
+    const spent = receipts.filter(
+      (r) => r.managed && r.groupId === start.groupId && r.attemptSeq === start.attemptSeq,
+    ).length;
+    if (
+      start.managed.key !== key ||
+      start.managed.ordinal !== spent + 1 ||
+      spent >= CHECK_ADMISSION_LIMIT ||
+      !Number.isFinite(start.managed.deadline) ||
+      start.managed.deadline <= start.startedAt ||
+      start.managed.deadline > start.startedAt + CHECK_TIMEOUT_MS ||
+      selectCheckAdmission(receipts, start, key, start.managed.rerun)
+    )
+      throw rejected('invalid or duplicate managed check admission');
   }
   m.state.verificationReceipts = [
     ...receipts,
@@ -142,5 +164,42 @@ export function verificationFinished(
   );
   m.state.verificationReceipts = m.state.verificationReceipts!.map((r) =>
     r.id === id ? { ...r, completion: structuredClone(completion), status } : r,
+  );
+}
+
+/** Cleanup observation after revocation: cannot authorize execution or restore a fence. */
+export function verificationInterrupted(
+  m: Ctx,
+  id: string,
+  completion: VerificationCompletion,
+): void {
+  const receipt = m.state.verificationReceipts?.find((r) => r.id === id);
+  if (!receipt || !receipt.managed) throw rejected('unknown managed verification invocation');
+  if (receipt.completion) return;
+  if (
+    completion.after !== null ||
+    completion.logRef !== receipt.logRef ||
+    completion.logComplete ||
+    !completion.eventId ||
+    (receipt.observation
+      ? !sameVerificationFacts(receipt.observation.facts, {
+          eventId: completion.eventId,
+          endedAt: completion.endedAt,
+          exitCode: completion.exitCode,
+          signal: completion.signal,
+          timedOut: completion.timedOut,
+          cancelled: completion.cancelled,
+        })
+      : completion.exitCode !== null || completion.cancelled !== true)
+  )
+    throw rejected('invalid interrupted verification observation');
+  m.state.verificationReceipts = m.state.verificationReceipts!.map((r) =>
+    r.id === id
+      ? {
+          ...r,
+          completion: structuredClone(completion),
+          status: 'interrupted',
+        }
+      : r,
   );
 }

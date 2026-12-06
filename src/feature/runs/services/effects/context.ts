@@ -51,6 +51,18 @@ export interface EffectTimings {
 }
 
 export interface EffectDependencies {
+  verificationHandoff?: {
+    commit(
+      state: RunState,
+      slug: string,
+      seq: number | undefined,
+      ref: string,
+      work: () => Promise<void>,
+      accept: (head?: string) => Promise<void>,
+    ): Promise<void>;
+  };
+  /** Synchronous revocation signal only; never await receipt finish from engine.serial. */
+  verificationChanged?: (state: RunState) => void;
   context: EffectContext;
   agents: AgentsService;
   config: ConfigService;

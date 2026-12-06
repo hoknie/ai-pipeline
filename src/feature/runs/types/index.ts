@@ -25,6 +25,10 @@ export * from './answers/answers-text.ts';
 export * from './review/history.ts';
 export * from './review/reports.ts';
 export * from './verification/receipt.ts';
+export type { VerificationInputOptions } from './verification/input-options.ts';
+export type { VerificationSnapshotWitness } from './verification/snapshot.ts';
+export * from './verification/worker.ts';
+export { CHECK_RERUN_REASON_LIMIT } from './verification/admission.ts';
 export {
   historicalVerificationChecks,
   type VerificationCheckProjection,

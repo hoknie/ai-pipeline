@@ -40,6 +40,15 @@ const SAMPLES: Record<Method, unknown> = {
   artifact: { ...target, id: 'a1' },
   verification_log: verificationLog,
   verification_log_page: { ...verificationLog, stream: 'stdout', offset: 0, limit: 65536 },
+  worker_check_request: { token: 't', checkId: 'gate' },
+  worker_check_status: { token: 't', receiptId: 'r' },
+  worker_check_read_output: {
+    token: 't',
+    receiptId: 'r',
+    stream: 'stdout',
+    offset: 0,
+    limit: 65536,
+  },
   attachment: { ...run, id: 'a1' },
   run_patch: run,
   run_lessons: run,
@@ -263,9 +272,9 @@ describe('provider requests of the shared level', () => {
 });
 
 describe('IPC requests', () => {
-  it('has 167 methods, each in the request schema once', () => {
+  it('has 170 methods, each in the request schema once', () => {
     const declared = requestSchema.options.map((option) => option.shape.method.value);
-    expect(methods).toHaveLength(167);
+    expect(methods).toHaveLength(170);
     expect(new Set(declared).size).toBe(declared.length);
     expect([...declared].sort()).toEqual([...methods].sort());
   });

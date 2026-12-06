@@ -1,9 +1,54 @@
 # Verification receipts and protected logs
 
 Verification receipts distinguish what the daemon observed from whether that observation
-still applies to the current inputs. This is an opt-in storage protocol, not a command
-runner: it does not launch checks or turn text in an agent report into proof of success.
+still applies to the current inputs. The opt-in protocol includes a managed check request
+path; it never turns text in an agent report into proof of success or intercepts arbitrary shell.
 Existing runs without the policy retain their previous reporting behavior.
+
+## Managed worker checks
+
+`swarm_check_request({checkId})` resolves an approved ID from the frozen pipeline catalog.
+The daemon, not the worker, selects argv, cwd, environment and limits. Required checks use
+`final` IDs; additional `target` IDs cannot replace final evidence or expand a specialist's
+existing command permissions. Read-only reviewers do not acquire shell authority.
+
+Concurrent requests for the same check and input fingerprint return one receipt. Both running
+and terminal observations are reused without another process or budget charge. To diagnose a
+flaky check or changed external inputs without a source change, supply
+`rerun: {previousId, reason}` referring to the latest terminal receipt. This creates a separate
+record; replaying that same request returns its successor rather than charging again. Admissions
+are persisted before execution, capped at 50 per attempt (covering the maximum required
+catalog), with a ten-minute deadline and an 8 MiB hard output limit. Storage quotas can
+retain less, with explicit loss metadata.
+
+Use `swarm_check_status({receiptId})` for the historical outcome, separately computed freshness,
+exit facts, bounded sanitized diagnostic tails from both streams and output availability. Use
+`swarm_check_read_output({receiptId, stream, offset, limit})` to read published bytes repeatedly
+without execution. While output is unpublished, poll status instead of requesting a rerun.
+After changing inputs, request the current check again; a previous passed receipt is not a
+substitute for the complete fresh final set. An explicit rerun supersedes its earlier receipt
+for the gate, even if the earlier result passed and the rerun failed; old logs remain readable.
+Unaccounted external inputs remain unknown.
+
+Execution requires a trusted supervisor with descendant containment and equivalent immutable
+inputs or an enforced writer barrier. The default daemon supports a deliberately narrow check:
+literal `aip-module-syntax --parse <tracked-file.mjs>` with catalog `cwd: .`, on supported Unix Node runtimes.
+The tracked regular file must fit within 256 KiB. A fixed supervised Node parser constructs
+`vm.SourceTextModule` from an immutable copy: it checks module syntax without linking imports,
+evaluating user code, running repository hooks or accepting arbitrary executable arguments.
+This is a daemon parser catalog operation, not a shell executable or Node CLI check. It never
+fulfills a required `node --check` check: that command is rejected before admission rather than
+receiving a parser receipt. Configure and approve the distinct parser operation explicitly.
+Its sole parsing worker is a thread of the owned supervisor, with bounded resources and no
+user-code subprocesses. The complete source snapshot is verified against the exact submitted
+commit before handoff; a different file, path set or mode cannot reuse its final evidence.
+
+Other commands (including npm scripts), unsupported paths and unsupported platforms report an
+explicit **capability gap before admission**. Native CLI process groups alone are not containment.
+An application may inject another supervised execution adapter; the test adapter is not an OS sandbox.
+For legacy snapshots the previous shell/report path remains available without receipts. A
+managed snapshot is never silently downgraded to that path. Cancellation and restart do not
+restore old worker tokens, and recovery reconciles ownership without respawning a check.
 
 ## Historical outcome is not current evidence
 
@@ -63,7 +108,8 @@ unsafe redaction, a missing object, or corrupt bytes must never count as complet
 The storage retains a prefix up to its object/group quota and records received and stored
 byte counts separately. `eof` only means the end of the **stored** bytes; inspect `complete`
 and `losses` before treating it as the end of the actual observed output. Secrets are
-redacted before persistence, including secrets split across producer chunks.
+redacted before persistence, including secrets split across producer chunks. An unresolved
+secret prefix at a truncated stream's end is redacted rather than published literally.
 The number of stored chunk objects is also bounded; many tiny appends can exhaust that
 quota before the byte quota and likewise produce explicit `overflow`.
 
