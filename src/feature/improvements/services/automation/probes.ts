@@ -32,6 +32,7 @@ const TERMINAL: readonly ImprovementStage[] = [
 ];
 
 export interface ProbeAutomationDependencies {
+  suppressed?: (state: ImprovementState) => boolean;
   repository: ProbeIntentsRepository;
   state: ImprovementStateService;
   policy: ImprovementPolicyPort;
@@ -133,6 +134,7 @@ export class ProbeAutomationService {
   }
 
   private async advance(record: ProbeIntent): Promise<void> {
+    const { state: service, suppressed } = this.deps;
     const state = this.state(record);
     if (state === null) return this.write({ ...record, status: 'cancelled', reason: null });
     if (state.stage === 'awaiting_decision')
@@ -163,7 +165,7 @@ export class ProbeAutomationService {
       );
     }
     if (state.stage === 'evaluated') {
-      recordProbeResult(this.deps.state, record, state, null, policy.revision);
+      recordProbeResult(service, record, state, null, policy.revision, suppressed);
       return this.write({
         ...record,
         status: 'done',
@@ -172,7 +174,7 @@ export class ProbeAutomationService {
     }
     if (record.status === 'running') {
       if (!observed.outcome?.finished) return this.wait(record, 'probing');
-      recordProbeResult(this.deps.state, record, state, observed.outcome, policy.revision);
+      recordProbeResult(service, record, state, observed.outcome, policy.revision, suppressed);
       return this.write({
         ...record,
         status: 'done',

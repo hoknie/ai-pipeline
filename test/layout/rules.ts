@@ -216,6 +216,7 @@ export const webUiGroups: readonly string[] = ['forms', 'feedback', 'layout', 'o
 /** Graph of panel areas: the key sees the listed areas (only through their `index.ts`). Acyclic. */
 export const webGraph: Record<string, readonly string[]> = {
   account: [],
+  improvements: [],
   topology: [],
   stats: [],
   integrations: [],

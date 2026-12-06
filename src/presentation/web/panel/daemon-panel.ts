@@ -5,6 +5,7 @@ import type {
   WebStartResult,
   WebStatusResult,
   WebStopResult,
+  ImprovementDecisionPanelAuthority,
 } from '../../ipc/contract/index.ts';
 import { startWebServer, webTokenFromEnv, type WebServer } from '../server.ts';
 import { latestRepository } from './default-repository.ts';
@@ -60,6 +61,7 @@ interface PanelState {
 }
 
 interface PanelContext {
+  decisionAuthority?: ImprovementDecisionPanelAuthority;
   options: DaemonPanelOptions;
   env: NodeJS.ProcessEnv;
   pid: number;
@@ -153,6 +155,7 @@ async function startServer(
   }
   const at = server === null ? settings : parseListen(server.listen);
   return startWebServer({
+    decisionAuthority: ctx.decisionAuthority,
     socket: options.socket,
     stateDirectory: options.stateDirectory,
     host: at.host,
@@ -282,6 +285,9 @@ export function createDaemonPanel(options: DaemonPanelOptions): DaemonPanelContr
     return result;
   };
   const controller: DaemonPanelController = {
+    installDecisionAuthority: (authority) => {
+      ctx.decisionAuthority = authority;
+    },
     status: () => panelStatus(ctx.state),
     start: (params) => serial(() => startPanel(ctx, params)),
     stop: () => serial(() => stopPanel(ctx)),

@@ -32,15 +32,22 @@ export function servePage(
   token: string | null,
   fromQuery: string | undefined,
   cookie: string | undefined,
+  issueBrowserCookie?: () => string,
 ): void {
   if (token !== null && !sameToken(fromQuery, token) && !sameToken(cookieToken(cookie), token))
     throw panel('unauthorized', TOKEN_HINT);
+  const browserCookie = issueBrowserCookie?.();
   const index = join(assets, 'index.html');
   const page = existsSync(index) ? readFileSync(index, 'utf8') : MISSING_BUILD;
   send(response, 200, page, 'text/html', {
-    ...(token === null
+    ...(token === null && !browserCookie
       ? {}
-      : { 'set-cookie': `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict` }),
+      : {
+          'set-cookie': [
+            ...(token === null ? [] : [`${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict`]),
+            ...(browserCookie ? [browserCookie] : []),
+          ],
+        }),
     'content-security-policy': PAGE_POLICY,
     'cache-control': 'no-cache',
   });

@@ -109,10 +109,16 @@ export class ImprovementStateService {
   }
 
   /** Domain input for future executors, deliberately not a transport set-state operation. */
-  record(command: ImprovementCommand, writeEffect?: () => void): ImprovementState {
+  record(
+    command: ImprovementCommand,
+    writeEffect?: () => void,
+    replayEffect?: () => ImprovementState | undefined,
+  ): ImprovementState {
     const { repository, policy, now } = this.dependencies;
     const fingerprint = canonical(command);
     return repository.transaction(() => {
+      const effectReplay = replayEffect?.();
+      if (effectReplay) return effectReplay;
       const previous = this.replay(command);
       if (previous) return previous;
       this.validateCommand(command);
@@ -124,7 +130,10 @@ export class ImprovementStateService {
         throw conflict('improvements.scope', 'Improvement scope mismatch');
       if ((current?.rev ?? 0) !== command.expectedRevision)
         throw conflict('improvements.revision', 'Improvement revision conflict');
-      const safeControl = ['pause', 'wait', 'cancel', 'stale', 'fail'].includes(command.event.type);
+      const rejection =
+        command.event.type === 'decide' && command.event.entity.outcome === 'rejected';
+      const safeControl =
+        rejection || ['pause', 'wait', 'cancel', 'stale', 'fail'].includes(command.event.type);
       let effective: ReturnType<ImprovementPolicyPort['resolve']>;
       try {
         effective = policy.resolve(command);
@@ -136,6 +145,7 @@ export class ImprovementStateService {
       }
       if (safeControl && current && effective.revision === '')
         effective = { ...effective, mode: 'off', revision: current.policyRevision };
+      if (rejection && current) effective = { ...effective, revision: current.policyRevision };
       if (effective.revision !== command.policyRevision)
         throw conflict('improvements.policy', 'Improvement policy revision conflict');
       if (effective.unavailableReason && !safeControl)

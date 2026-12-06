@@ -5,8 +5,12 @@ import type {
 } from '../../../../../src/feature/swarm-config/types/index.ts';
 import { call, json } from '../http.ts';
 import type { ConfigEditResult } from '../types.ts';
+import {
+  improvementDecisionsApi,
+  type ImprovementDecisionsApi,
+} from './improvementDecisionsApi.ts';
 
-export interface ImprovementsApi {
+export interface ImprovementsApi extends ImprovementDecisionsApi {
   improvementSettingsGet(scope: ImprovementScope): Promise<ImprovementSettingsView>;
   improvementSettingsSet(
     scope: ImprovementScope,
@@ -22,6 +26,7 @@ export function improvementsApi(): ImprovementsApi {
     return call(`/api/improvements/settings?${query}`);
   };
   return {
+    ...improvementDecisionsApi(),
     improvementSettingsGet: get,
     improvementSettingsSet: async (target, patch, expectedRevision) => {
       const { level, ...rest } = target;

@@ -1036,6 +1036,19 @@ export function fakeApi(overrides: Partial<Api> = {}): Api & { calls: [string, s
     entries: [],
   };
   const base: Omit<Api, 'forRepository'> = {
+    improvementDecisionPreview: vi.fn(async () => {
+      throw new Error('No decision preview fixture');
+    }),
+    improvementDecisionHistory: vi.fn(async () => []),
+    improvementDecisionRequest: vi.fn(async () => {
+      throw new Error('No decision request fixture');
+    }),
+    improvementDecisionPending: vi.fn(async () => {
+      throw new Error('No pending decision fixture');
+    }),
+    improvementDecisionConfirm: vi.fn(async () => {
+      throw new Error('No confirmed decision fixture');
+    }),
     branches: vi.fn(async () => []),
     runs: vi.fn(async () => [runView()]),
     finishedRuns: vi.fn(async () => ({ runs: [], next: null })),

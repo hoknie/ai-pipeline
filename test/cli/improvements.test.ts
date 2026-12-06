@@ -2,6 +2,57 @@ import { describe, expect, it } from 'vitest';
 import { request } from '../../src/presentation/ipc/client/index.ts';
 import type { ImprovementSettingsView } from '../../src/presentation/ipc/contract/index.ts';
 import { aip, ownDaemon, sandbox } from './sandbox.ts';
+import { Command } from 'commander';
+import { registerImprovementDecisions } from '../../src/presentation/cli/commands/improvements/decisions.ts';
+
+describe('decision CLI initiation', () => {
+  it.each(['accept', 'reject', 'rollback', 'reset'])(
+    'routes %s to a validated request, never confirmation',
+    async (action) => {
+      const calls: unknown[] = [];
+      const root = new Command('improvements');
+      registerImprovementDecisions(
+        root,
+        '/repo',
+        async (method, params) => {
+          calls.push({ method, params });
+        },
+        (lines) => lines.join('\n'),
+      );
+      await root.parseAsync(
+        [
+          action,
+          'target',
+          '--expected-revision',
+          '3',
+          '--preview-digest',
+          'digest',
+          '--request-id',
+          'request',
+        ],
+        { from: 'user' },
+      );
+      expect(calls).toEqual([
+        {
+          method: 'improvement_decision_request',
+          params: {
+            action,
+            repository: '/repo',
+            expectedRevision: 3,
+            previewDigest: 'digest',
+            requestId: 'request',
+            ...(action === 'accept' || action === 'reject'
+              ? { proposalId: 'target' }
+              : { decisionId: 'target' }),
+          },
+        },
+      ]);
+      expect(root.commands.some((command) => command.name() === 'confirm')).toBe(false);
+      expect(root.helpInformation()).not.toContain('--human');
+      expect(root.helpInformation()).not.toContain('--session');
+    },
+  );
+});
 
 describe('aip improvements', () => {
   it('reads and writes via the same IPC contract, then reports conflicts unchanged', async () => {

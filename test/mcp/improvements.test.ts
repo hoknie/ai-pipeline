@@ -31,6 +31,19 @@ describe('host-only improvement tools', () => {
     );
     try {
       const cases = [
+        ['improvement_decision_preview', { repository: '/repo', proposalId: 'p' }],
+        ['improvement_decision_history', { repository: '/repo', proposalId: 'p' }],
+        [
+          'improvement_decision_request',
+          {
+            repository: '/repo',
+            proposalId: 'p',
+            action: 'accept',
+            expectedRevision: 1,
+            previewDigest: 'd',
+            requestId: 'r',
+          },
+        ],
         ['improvement_settings_get', { scope: 'global' }],
         [
           'improvement_settings_set',
@@ -54,7 +67,26 @@ describe('host-only improvement tools', () => {
       });
       expect(missing.isError).toBe(true);
       expect(JSON.stringify(missing)).toContain('Improvement not found');
-      expect(calls).toHaveLength(4);
+      expect(calls).toHaveLength(7);
+      const tools = await client.listTools();
+      expect(tools.tools.some((tool) => tool.name === 'swarm_improvement_decision_confirm')).toBe(
+        false,
+      );
+      const forbiddenConsent = await client.callTool({
+        name: 'swarm_improvement_decision_request',
+        arguments: {
+          params: {
+            repository: '/repo',
+            proposalId: 'p',
+            action: 'accept',
+            expectedRevision: 1,
+            previewDigest: 'd',
+            requestId: 'r',
+            human: true,
+          },
+        },
+      });
+      expect(forbiddenConsent.isError).toBe(true);
       const count = calls.length;
       const invalid = await client.callTool({
         name: 'swarm_improvement_settings_get',

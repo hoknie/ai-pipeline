@@ -83,6 +83,7 @@ describe('terminology', () => {
       } catch {
         return [];
       }
+      if (!hasWord(text)) return [];
       return text
         .split('\n')
         .flatMap((line, index) => (hasWord(line) ? [`${file}:${index + 1}`] : []));

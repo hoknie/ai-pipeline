@@ -16,6 +16,9 @@ import type {
   ImprovementDiscoveryPort,
   ImprovementProbeExperimentsPort,
   ImprovementProbePlanPort,
+  ImprovementDecisionEditorPort,
+  ImprovementDecisionComparisonPort,
+  ImprovementDecisionAuthorizationPort,
 } from '../../feature/improvements/ports/index.ts';
 import { statePolicy } from './state-policy.ts';
 import { responseValidation } from './response-validation.ts';
@@ -57,6 +60,9 @@ export function createImprovements(
   availability: (repository: string) => ImprovementAvailability,
   refreshAvailability: (repository: string) => Promise<ImprovementAvailability>,
   execution?: {
+    decisionEditor?: ImprovementDecisionEditorPort;
+    decisionComparison?: ImprovementDecisionComparisonPort;
+    decisionAuthorization?: ImprovementDecisionAuthorizationPort;
     analyzer?: AnalyzerPort;
     generator?: GeneratorPort;
     preparation?: GenerationPreparationPort;
@@ -99,14 +105,7 @@ export function createImprovements(
   );
   const raw = services.agentBudget;
   return {
-    repositoryMove: services.repositoryMove,
-    detection: services.detection,
-    analysis: services.analysis,
-    generation: services.generation,
-    probes: services.probes,
-    hypotheses: services.hypotheses,
-    handoff: services.handoff,
-    discovery: services.discovery,
+    ...executionServices(services),
     state: {
       list: services.state.list.bind(services.state),
       show: services.state.show.bind(services.state),
@@ -128,5 +127,30 @@ export function createImprovements(
       finish: raw.finish.bind(raw),
     },
     reserveAgent,
+  };
+}
+
+function executionServices(services: ReturnType<typeof createImprovementsServices>) {
+  const {
+    repositoryMove,
+    detection,
+    analysis,
+    generation,
+    decisions,
+    probes,
+    hypotheses,
+    handoff,
+    discovery,
+  } = services;
+  return {
+    repositoryMove,
+    detection,
+    analysis,
+    generation,
+    decisions,
+    probes,
+    hypotheses,
+    handoff,
+    discovery,
   };
 }

@@ -25,7 +25,8 @@ import {
   SETTINGS_NAME,
   SPECIALISTS_DIR,
 } from '../types/levels.ts';
-import { type ConfigSource, isMapping } from '../types/merge.ts';
+import { type ConfigSource, isMapping, mergeConfigs } from '../types/merge.ts';
+import { candidateDigest, candidateSnapshot } from './improvements/candidate-safety.ts';
 import {
   type AttachmentSettings,
   defaultAttachments,
@@ -89,6 +90,11 @@ function providerLevel(level: Level): Level {
 }
 
 export function loadConfigSources(paths: ConfigPaths, registryOnly = false): LoadedConfig {
+  return captureConfigSources(paths, registryOnly).loaded;
+}
+
+/** Metadata and the improvement baseline share one validated read of both levels. */
+export function captureConfigSources(paths: ConfigPaths, registryOnly = false) {
   const global = readLevel(paths.global, { registryOnly });
   const project = readLevel(paths.project, { registryOnly });
   const levels: [LevelPaths, LevelFiles][] = [
@@ -110,8 +116,29 @@ export function loadConfigSources(paths: ConfigPaths, registryOnly = false): Loa
     });
   }
   const scope = registryOnly ? providerLevel : (level: Level) => level;
-  const loaded = resolveLevels(scope(assembleLevel(global)), scope(assembleLevel(project)));
-  return { ...loaded, legacy: [...(global.legacy ?? []), ...(project.legacy ?? [])] };
+  const globalLevel = scope(assembleLevel(global));
+  const projectLevel = scope(assembleLevel(project));
+  const loaded = resolveLevels(globalLevel, projectLevel);
+  const sources = [global, project].flatMap((level) => [
+    ...(level.settings ? [level.settings] : []),
+    ...level.specialists,
+    ...level.chains,
+    ...level.providers,
+    ...level.pipelines,
+    ...level.actions,
+  ]);
+  const sourceVersions = Object.fromEntries(
+    sources.map((source) => [source.path, candidateDigest(source.text ?? '')]),
+  );
+  sourceVersions['config:manifest'] = candidateDigest(candidateSnapshot(sourceVersions));
+  return {
+    loaded: { ...loaded, legacy: [...(global.legacy ?? []), ...(project.legacy ?? [])] },
+    baseline: {
+      tree: mergeConfigs(globalLevel.tree, projectLevel.tree),
+      config: loaded.config,
+      sourceVersions,
+    },
+  };
 }
 
 /** The shared level alone: the project files do not take part; throws `ConfigLoadError` without shared files. */

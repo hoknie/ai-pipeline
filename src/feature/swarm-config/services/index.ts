@@ -36,6 +36,7 @@ export * from './improvements/load.ts';
 export { improvementSourcesCoincide } from './improvements/sources.ts';
 export {
   materializeImprovementCandidate,
+  resolveImprovementTree,
   replayImprovementCandidate,
 } from './improvements/candidate.ts';
 export { candidateDigest, candidateSnapshot } from './improvements/candidate-safety.ts';

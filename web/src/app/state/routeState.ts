@@ -9,7 +9,11 @@ function readRoute(): Route {
 function writeRoute(route: Route): void {
   const hash = formatRoute(route);
   if (window.location.hash !== hash)
-    window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${window.location.search}${hash}`,
+    );
 }
 
 /** The route kept in the address hash, and the last run that was open. */

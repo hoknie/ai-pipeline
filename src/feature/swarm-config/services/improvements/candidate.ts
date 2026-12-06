@@ -6,6 +6,7 @@ import {
   stepSpecialist,
   type ResolvedConfig,
   type Specialist,
+  ConfigLoadError,
 } from '../../types/index.ts';
 import type {
   ImprovementCandidateInput,
@@ -46,6 +47,13 @@ function withOrigins(config: ResolvedConfig, source: ResolvedConfig): ResolvedCo
     });
   }
   return result;
+}
+
+/** Validate a managed projection with the same origin metadata as its source. */
+export function resolveImprovementTree(tree: unknown, source: ResolvedConfig): ResolvedConfig {
+  const result = validateConfig(tree);
+  if (!result.ok) throw new ConfigLoadError({ kind: 'invalid', errors: result.errors });
+  return withOrigins(result.config, source);
 }
 
 function skillList(input: ImprovementCandidateInput, specialist: Specialist): string[] {
@@ -191,7 +199,7 @@ export function materializeImprovementCandidate(
   const diff = candidateSnapshot({ baseDigest, result: JSON.parse(resultSnapshot) });
   if (replayImprovementCandidate(baseSnapshot, diff) !== resultSnapshot)
     throw rejected('candidate diff does not reproduce the result');
-  return { baseSnapshot, resultSnapshot, baseDigest, resultDigest, diff, variant };
+  return { tree, baseSnapshot, resultSnapshot, baseDigest, resultDigest, diff, variant };
 }
 
 function applyOperation(

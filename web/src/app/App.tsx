@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../shared/api/api.ts';
+import { DecisionPanel } from '../features/improvements/index.ts';
 import { AppShell } from './shell/AppShell.tsx';
 import { DaemonBanner } from './shell/DaemonBanner.tsx';
 import { StatusBar } from './shell/status/StatusBar.tsx';
@@ -71,6 +72,18 @@ function Panel({ api, openStream = browserSocket }: { api: Api; openStream?: Soc
           >
             <Overlays panel={panel} />
             <DaemonBanner daemon={state.daemon} />
+            <details
+              open={new URLSearchParams(window.location.search).has('improvementConfirmation')}
+            >
+              <summary>{t('improvements.title')}</summary>
+              <DecisionPanel
+                api={api}
+                confirmationId={
+                  new URLSearchParams(window.location.search).get('improvementConfirmation') ??
+                  undefined
+                }
+              />
+            </details>
             <h1 className="sr-only">{sectionLabel(route.view, t)}</h1>
             <PageSwitch panel={panel} actions={actions} />
           </AppShell>

@@ -1,6 +1,7 @@
 import type { Dictionary } from '../types.ts';
 import { providersRu } from './providers.ru.ts';
 import { swarmRu } from './swarm.ru.ts';
+import { improvementsRu } from './improvements.ts';
 
 /*
  * Глоссарий: run — запуск, group — группа, step — этап, attempt — попытка,
@@ -8,6 +9,7 @@ import { swarmRu } from './swarm.ru.ts';
  * Pipeline и worktree остаются латиницей.
  */
 export const ru: Dictionary = {
+  improvements: improvementsRu,
   providers: providersRu,
   swarm: swarmRu,
   links: {

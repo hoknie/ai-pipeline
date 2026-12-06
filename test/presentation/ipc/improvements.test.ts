@@ -30,6 +30,54 @@ describe('strict improvement contract', () => {
   });
 
   it.each([
+    [
+      'improvement_decision_request',
+      {
+        repository: '/repo',
+        proposalId: 'p',
+        action: 'accept',
+        expectedRevision: 1,
+        previewDigest: 'd',
+        requestId: 'r',
+        human: true,
+      },
+    ],
+    [
+      'improvement_decision_request',
+      {
+        repository: '/repo',
+        proposalId: 'p',
+        action: 'accept',
+        expectedRevision: 1,
+        previewDigest: 'd',
+        requestId: 'r',
+        actor: 'admin',
+      },
+    ],
+    [
+      'improvement_decision_request',
+      {
+        repository: '/repo',
+        proposalId: 'p',
+        action: 'accept',
+        expectedRevision: 1,
+        previewDigest: 'd',
+        requestId: 'r',
+        reason: 'not allowed',
+      },
+    ],
+    [
+      'improvement_decision_request',
+      {
+        repository: '/repo',
+        proposalId: 'p',
+        action: 'rollback',
+        expectedRevision: 1,
+        previewDigest: 'd',
+        requestId: 'r',
+      },
+    ],
+    ['improvement_decision_confirm', { confirmationId: 'c', human: true }],
     ['improvement_settings_get', { scope: 'global', repository: '/repo' }],
     ['improvement_settings_get', { scope: 'project' }],
     ['improvement_settings_get', { scope: 'project', repository: '/repo', actor: 'admin' }],

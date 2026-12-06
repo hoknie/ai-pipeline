@@ -20,27 +20,9 @@ import { decodeParts, json, parseBody, Reply } from './http.ts';
 import { DEFAULT_ASSETS, type WebOptions, type WebServer } from './options.ts';
 import { serveAsset, servePage } from './pages.ts';
 import { requestBody, requestRepository } from './request.ts';
-import { configRoutes } from './routes/config.ts';
-import { improvementRoutes } from './routes/improvements/settings.ts';
-import { providerRoutes } from './routes/providers/providers.ts';
-import { artifactRoute, attachmentRoute, patchRoute } from './routes/downloads.ts';
-import { groupsRoutes } from './routes/groups.ts';
-import { processesRoutes } from './routes/processes.ts';
-import { queueRoutes } from './routes/queue.ts';
-import { directoriesRoute, repositoriesRoute } from './routes/repositories.ts';
-import { runsRoutes } from './routes/runs.ts';
-import { mcpServerRoutes } from './routes/catalog/mcp-servers.ts';
-import { settingsRoutes } from './routes/settings.ts';
-import { observerHistoryRoutes } from './routes/observers/history.ts';
-import { specialistsRoutes } from './routes/specialists.ts';
-import { accessRoutes } from './routes/access/access.ts';
-import { auditRoutes } from './routes/audit/audit.ts';
-import { statsRoutes } from './routes/stats/stats.ts';
-import { sweepUploads, UPLOAD_SWEEP_MS, uploadRoute } from './uploads.ts';
-import { systemRoute } from './routes/system.ts';
-import { integrationsRoutes } from './routes/integrations/integrations.ts';
-import { webhooksRoutes } from './routes/integrations/webhooks.ts';
-import { tagsRoutes } from './routes/tags.ts';
+import { decisionBrowserCookie } from './routes/improvements/browser-session.ts';
+import { routeTable } from './routes/dispatch/table.ts';
+import { sweepUploads, UPLOAD_SWEEP_MS } from './uploads.ts';
 import type { RawRoute, Route, RouteKit } from './routes/types.ts';
 
 export type { WebOptions, WebServer, SystemHooks } from './options.ts';
@@ -49,40 +31,6 @@ export { DEFAULT_ASSETS, RECHECK_MS } from './options.ts';
 import { assertLoopbackHost } from './token.ts';
 
 export { assertLoopbackHost, webTokenFromEnv } from './token.ts';
-
-/** The routes of the panel in the order they are tried: the raw ones, then the JSON table. */
-function routeTable(kit: RouteKit): { raw: RawRoute[]; table: Route[] } {
-  return {
-    raw: [
-      repositoriesRoute(kit),
-      directoriesRoute(),
-      systemRoute(kit),
-      patchRoute(kit),
-      artifactRoute(kit),
-      attachmentRoute(kit),
-      uploadRoute(kit),
-    ],
-    table: [
-      runsRoutes,
-      groupsRoutes,
-      queueRoutes,
-      configRoutes,
-      improvementRoutes,
-      providerRoutes,
-      settingsRoutes,
-      mcpServerRoutes,
-      observerHistoryRoutes,
-      specialistsRoutes,
-      tagsRoutes,
-      processesRoutes,
-      statsRoutes,
-      auditRoutes,
-      accessRoutes,
-      integrationsRoutes,
-      webhooksRoutes,
-    ].flatMap((routes) => routes(kit)),
-  };
-}
 
 interface Dispatch {
   token: string | null;
@@ -159,7 +107,9 @@ async function handle(
     if (verb !== 'GET') throw panel('method_not_allowed', 'method not allowed');
     if (isAsset) return serveAsset(response, d.assets, url.pathname);
     const fromQuery = url.searchParams.get('token') ?? undefined;
-    return servePage(response, d.assets, d.token, fromQuery, incoming.headers.cookie);
+    return servePage(response, d.assets, d.token, fromQuery, incoming.headers.cookie, () =>
+      decisionBrowserCookie(d.kit, incoming.headers.cookie),
+    );
   }
   if (!url.pathname.startsWith('/api/')) throw panel('not_found', 'not found');
   return handleApi(d, incoming, response, url);

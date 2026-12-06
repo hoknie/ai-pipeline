@@ -8,6 +8,10 @@ import type {
   AgentBudgetReservation,
   ImprovementCommand,
   ImprovementState,
+  DecisionAction,
+  DecisionCommand,
+  DecisionControlCommand,
+  DecisionContext,
 } from '../../feature/improvements/types/index.ts';
 import type {
   ArtifactService,
@@ -37,6 +41,7 @@ import type {
   SharedConfigService,
 } from '../../feature/swarm-edit/services/index.ts';
 import type { TagCatalogService } from '../../feature/tags/services/index.ts';
+import type { Actor } from '../../feature/identity/types/index.ts';
 
 /** The services of the features the transport of the daemon reads and calls. */
 export interface DaemonServices {
@@ -66,6 +71,31 @@ export interface DaemonServices {
   identity: IdentityServices;
   audit: AuditLog;
   access: AccessService;
+  improvementDecisionContexts: {
+    confirmations?: {
+      confirmation(
+        id: string,
+      ): import('../../feature/improvements/types/index.ts').DecisionConfirmation | undefined;
+      saveConfirmation(
+        id: string,
+        value: import('../../feature/improvements/types/index.ts').DecisionConfirmation,
+      ): void;
+      pruneConfirmations(now: number): void;
+      confirmationCount(): number;
+      requestFingerprint(id: string): string | undefined;
+      bindRequest(id: string, fingerprint: string, receiptId: string): void;
+    };
+    read(actor: Actor): DecisionContext;
+    confirmed(
+      session: string,
+      request: (DecisionCommand | DecisionControlCommand) & { action: DecisionAction },
+      proof: { sessionId: string; expiresAt: number; signature: string },
+    ): DecisionContext;
+    confirmedLocal(
+      proof: { sessionId: string; expiresAt: number; signature: string },
+      request: (DecisionCommand | DecisionControlCommand) & { action: DecisionAction },
+    ): DecisionContext;
+  };
   improvements: Omit<ImprovementsServices, 'agentBudget' | 'state'> & {
     state: Pick<ImprovementsServices['state'], 'list' | 'show' | 'metadata' | 'cancelCurrent'> & {
       record(command: ImprovementCommand): Promise<ImprovementState>;

@@ -5,6 +5,19 @@ import { canonical } from '../types/canonical.ts';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
+function movedScope(value: string, from: string, to: string): string {
+  try {
+    const scope: unknown = JSON.parse(value);
+    if (Array.isArray(scope) && scope[0] === from) {
+      scope[0] = to;
+      return canonical(scope);
+    }
+  } catch {
+    // Other records may carry opaque scopes, not generation suppression tuples.
+  }
+  return value;
+}
+
 function movedPattern(key: string, from: string, to: string): string | undefined {
   try {
     const parts: unknown = JSON.parse(key);
@@ -25,6 +38,8 @@ export class ImprovementRepositoryMoveService {
 
   /** No nested transaction: compose owns the atomic move of all project data. */
   writeMove(from: string, to: string): void {
+    if (this.repository.hasActiveDecisions(from))
+      throw rejected('the project has active improvement decisions; roll back or reset them first');
     // Admission can await policy and sending can await a paid response. Both retain
     // the original fingerprint for CAS; do not change it until they have settled.
     for (const fingerprint of this.repository.pendingAnalysisFingerprints()) {
@@ -54,6 +69,7 @@ export class ImprovementRepositoryMoveService {
         );
       if (typeof value !== 'string') return value;
       if (field === 'repository' && value === from) return to;
+      if (field === 'scope') return movedScope(value, from, to);
       if (field === 'patternKey' || field === 'patternId' || field === 'pattern_key')
         return patterns.get(value) ?? value;
       if (

@@ -1,6 +1,7 @@
 import type { Dictionary } from '../types.ts';
 import { providersEs } from './providers.es.ts';
 import { swarmEs } from './swarm.es.ts';
+import { improvementsEs } from './improvements.ts';
 
 /*
  * Glosario: run — ejecución, group — grupo, step — paso, attempt — intento,
@@ -8,6 +9,7 @@ import { swarmEs } from './swarm.es.ts';
  * Pipeline y worktree se dejan en inglés.
  */
 export const es: Dictionary = {
+  improvements: improvementsEs,
   providers: providersEs,
   swarm: swarmEs,
   links: {

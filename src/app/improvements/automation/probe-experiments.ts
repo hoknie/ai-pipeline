@@ -114,48 +114,52 @@ export function improvementProbeExperiments(runs: RunsServices): ImprovementProb
         if (runs.probes.find(id) === null) return null;
         throw error;
       }
-      const improved = improvedOf(view);
-      const { comparison } = view;
-      // A held plan (a stopped queue, a disabled area) has nothing new to decide yet: the next
-      // batch may still come, so a wait is not a conclusion even with no unfinished probe.
-      const finished =
-        comparison.status !== 'running' &&
-        (view.experiment.waiting ?? null) === null &&
-        (view.experiment.stopped !== null ||
-          view.experiment.runs.length >= view.experiment.planned);
-      const same = comparison.versus.find((entry) => entry.candidate === improved);
-      const safe =
-        improved !== null &&
-        comparison.winner === improved &&
-        pairReport(view.experiment, comparison.observations, comparison.winner).safe;
-      const incomplete =
-        comparison.status === 'failed' ||
-        comparison.status === 'budget_exhausted' ||
-        unsafeSignal(view) ||
-        (same !== undefined && !same.sameInput);
-      const outcome: ProbeExperimentOutcome['outcome'] =
-        finished && safe && !incomplete ? 'positive' : incomplete ? 'unsafe' : 'insufficient';
-      const result: ProbeExperimentOutcome = {
-        runIds: view.experiment.runs.map(({ candidate, repetition, runId }) => ({
-          candidate,
-          repetition,
-          runId,
-        })),
-        status: comparison.status,
-        finished,
-        comparisonRef: `probe-comparison:${id}`,
-        outcome,
-        reason: comparison.reason,
-        winner: comparison.winner,
-        spent: {
-          runs: comparison.spent.runs,
-          tokens: comparison.spent.tokens,
-          unknownTokens: unknownTokens(view),
-        },
-      };
-      return result;
+      return probeExperimentOutcome(id, view);
     },
 
     stop: (id) => stopExperiment(runs, id),
   };
+}
+
+/** Derive every admission signal from the same experiment-owner view. */
+export function probeExperimentOutcome(id: string, view: ProbeView): ProbeExperimentOutcome {
+  const improved = improvedOf(view);
+  const { comparison } = view;
+  // A held plan (a stopped queue, a disabled area) has nothing new to decide yet: the next
+  // batch may still come, so a wait is not a conclusion even with no unfinished probe.
+  const finished =
+    comparison.status !== 'running' &&
+    (view.experiment.waiting ?? null) === null &&
+    (view.experiment.stopped !== null || view.experiment.runs.length >= view.experiment.planned);
+  const same = comparison.versus.find((entry) => entry.candidate === improved);
+  const safe =
+    improved !== null &&
+    comparison.winner === improved &&
+    pairReport(view.experiment, comparison.observations, comparison.winner).safe;
+  const incomplete =
+    comparison.status === 'failed' ||
+    comparison.status === 'budget_exhausted' ||
+    unsafeSignal(view) ||
+    (same !== undefined && !same.sameInput);
+  const outcome: ProbeExperimentOutcome['outcome'] =
+    finished && safe && !incomplete ? 'positive' : incomplete ? 'unsafe' : 'insufficient';
+  const result: ProbeExperimentOutcome = {
+    runIds: view.experiment.runs.map(({ candidate, repetition, runId }) => ({
+      candidate,
+      repetition,
+      runId,
+    })),
+    status: comparison.status,
+    finished,
+    comparisonRef: `probe-comparison:${id}`,
+    outcome,
+    reason: comparison.reason,
+    winner: comparison.winner,
+    spent: {
+      runs: comparison.spent.runs,
+      tokens: comparison.spent.tokens,
+      unknownTokens: unknownTokens(view),
+    },
+  };
+  return result;
 }
