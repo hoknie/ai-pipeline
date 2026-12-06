@@ -41,6 +41,7 @@ import { ensureGroupWorktree, logPath, workspaceOf } from './worktrees.ts';
 import { finishAttempt } from './conversations/outcome.ts';
 import { checkpointHistory } from './conversations/history.ts';
 import { guardProbeInput, readyToLaunch } from './prepare/probe-input.ts';
+import { loadContinuationFacts, launchInput } from './prepare/continuation.ts';
 
 /** The parts of the effects an attempt of a specialist uses. */
 export interface AttemptParts {
@@ -105,6 +106,7 @@ export class AttemptStarter {
     await this.parts.outside.begin(state, key);
     let process: SupervisedProcess;
     try {
+      await loadContinuationFacts(this.dependencies, prepared);
       if (!(await readyToLaunch(this.dependencies, prepared))) {
         this.release(token);
         this.parts.outside.forget(key);
@@ -252,10 +254,7 @@ export class AttemptStarter {
     const { context, entry, socket, environment, graceMs, timings } = this.dependencies;
     const launch = runtime.buildLaunch({
       specialist: effectiveSpecialist(withBridges(specialist, entry, token, socket), attempt),
-      input: {
-        ...attempt.input,
-        ...(prepared.checkpoint ? { checkpoint: prepared.checkpoint } : {}),
-      },
+      input: launchInput(prepared),
       worktree,
       environment,
       attemptDirectory: directory,

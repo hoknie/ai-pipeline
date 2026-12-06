@@ -1,5 +1,5 @@
 import type { AgentsService } from '../../../agents/services/index.ts';
-import type { Runtime } from '../../../agents/types/index.ts';
+import type { Runtime, StepInput, ContinuationFacts } from '../../../agents/types/index.ts';
 import type { NetworkMonitor } from '../../../network/services/index.ts';
 import type { ConfigService } from '../../../swarm-config/services/index.ts';
 import type { Specialist } from '../../../swarm-config/types/index.ts';
@@ -51,6 +51,13 @@ export interface EffectTimings {
 }
 
 export interface EffectDependencies {
+  /** Read-only, launch-time projection after physical cleanup; never starts a check. */
+  continuationFacts?: (
+    state: RunState,
+    group: Group,
+    attempt: Attempt,
+    worktree: string,
+  ) => Promise<ContinuationFacts>;
   verificationHandoff?: {
     commit(
       state: RunState,
@@ -120,5 +127,6 @@ export interface Prepared {
   specialist: Specialist;
   /** The folder the attachments of the run are laid out in; null without attachments. */
   attachments: string | null;
-  checkpoint?: { seq: number; text: string };
+  checkpoint?: StepInput['checkpoint'];
+  continuationFacts?: ContinuationFacts;
 }

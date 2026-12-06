@@ -26,6 +26,13 @@ export const groupHandlers = {
   group: async (params, { services, snapshots }) =>
     snapshots.group(services.runs.reads.group(params.runId, params.group, params.tailLines)),
   worker_run_show: async (params, { services, snapshots }) => {
+    if (
+      params.pageBytes !== undefined ||
+      params.cursor !== undefined ||
+      params.source !== undefined
+    ) {
+      return services.runs.reads.historyForWorker(params);
+    }
     const read = services.runs.reads.forWorker(params);
     return {
       run: snapshots.run(read.state),

@@ -31,6 +31,58 @@ steps:
 - **`stages`** lists the [actions](actions.md) by point; a point set here replaces the shared one.
 - **`variants`** are named versions of the pipeline for one task, see [Variants](#variants).
 - **`split`** divides a task into groups, see [Split](#split).
+- **`continuation_envelope`** explicitly selects the compact continuation input for a new run, see [Continuation envelope](#continuation-envelope).
+
+### Continuation envelope
+
+Add this field to the pipeline file to select version 1 for newly created runs:
+
+```yaml
+continuation_envelope: { version: 1 }
+```
+
+The selection is frozen separately from refreshable configuration when the run is created.
+Editing or removing this field does not switch an existing run, including after retry,
+resume, a variant switch or daemon restart. Without the field, new runs keep the legacy
+input; older snapshots also keep it, even if review cycles or verification are enabled.
+Only numeric version `1` is accepted; other versions and unknown fields are configuration errors.
+To return to the legacy input for future runs, remove the field and create a new run.
+The envelope does not change session selection or retry/resume rules.
+
+The daemon derives the envelope from saved handoffs, original constraints and accepted
+answers, and observes the actual tree and managed check receipts before launch. A
+model summary, recovery strategy or checked Markdown box is advisory, not proof of
+verification or an accepted plan cursor. Missing structured plan/unit progress is
+explicitly shown as unknown; the envelope does not invent the next action. Optional
+checkpoint artifacts include their author and age. Their loss never removes a requirement
+or turns a claimed check into evidence, and no checkpoint file in the worktree is required.
+
+The serialized envelope is limited to 32 KiB of UTF-8. Whole records that do not fit
+are declared in a manifest, not silently shortened. Read mandatory omitted sources
+verbatim before acting, especially long human decisions and their original question
+order. Through worker `swarm_run_show`, pass the same `run` and `group` and
+`page_bytes` (2048–32768). Pass a manifest entry's `address` as `source` to enter that
+source directly, without replaying preceding rounds; an incomplete address list provides
+`sourcePage.next.source`. Continue using `nextCursor` as `cursor` (not together with
+`source`). An unavailable source revision must be reported, never replaced with newer
+text. Each page gives
+the source, revision, record index and end-exclusive UTF-8 byte range. Concatenate
+`text` fragments of one record in order, then parse its JSON. Do not mix revisions.
+An invalid, expired or stale cursor requires starting again without a cursor. Cursors
+are bound to the worker and run/group; they cannot be moved to another task.
+Receipt records in the same pages identify checks omitted from the envelope. In version 1,
+workers can read receipts of earlier attempts in their own run/group, but cannot reuse
+them as evidence for a new handoff. Read `swarm_check_status` for outcome and freshness.
+The overflow manifest retains the observed tree digest, base and changed-path count;
+if paths do not fit, reconstruct with the same verification snapshot rules, including
+explicit workspace inclusions, against that base. Historical path observations are not
+retained: only an identical digest reconstructs that observation. After a tree/rules
+change, report the old paths as unavailable rather than substituting current paths.
+The tree digest itself never proves a check fresh.
+Managed check output remains available through `swarm_check_read_output` with the
+receipt ID, stream and byte offset, without running the check again. Missing mandatory
+source data must be diagnosed explicitly; an unavailable advisory note is not such a
+failure. Neither reading history nor rebuilding the envelope accepts a handoff.
 
 ## Step fields
 

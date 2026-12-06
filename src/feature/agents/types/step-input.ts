@@ -40,8 +40,9 @@ export interface RegistryProjectRef {
 }
 
 export interface StepInput {
+  continuationEnvelope?: import('./review/continuation.ts').ContinuationEnvelope;
   /** Loaded for launch from artifact storage; advisory, never a verdict or an accepted decision. */
-  checkpoint?: { seq: number; text: string };
+  checkpoint?: { seq: number; text: string; specialist?: string; at?: number; ageMs?: number };
   review?: ReviewAssignment;
   /** A proven exact continuation; absent for a new or unknown CLI history. */
   continuation?: { generation: number; afterSeq: number; strategyChanged: boolean };

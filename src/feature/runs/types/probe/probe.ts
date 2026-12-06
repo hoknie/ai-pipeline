@@ -20,6 +20,8 @@ export interface ProbeInput {
   provider: string | null;
   baseCommit: string;
   config: ResolvedConfig;
+  /** The frozen delivery format, independent of subsequent configuration refreshes. */
+  continuationEnvelope?: RunState['run']['continuationEnvelope'];
   /** The task of a run that splits it; an empty string for a run of prepared groups. */
   task: string;
   groups: ProbeGroup[];
@@ -36,6 +38,7 @@ export function probeInputOf(state: RunState): ProbeInput {
     provider: state.run.provider,
     baseCommit: state.run.baseCommit,
     config: state.run.config,
+    continuationEnvelope: state.run.continuationEnvelope ?? null,
     task: split?.task ?? (state.groups.length === 1 ? (state.groups[0]?.task ?? '') : ''),
     groups: split === null ? state.groups.map(({ title, task }) => ({ title, task })) : [],
     attachments: state.run.attachments.map((attachment) => ({ ...attachment })),
@@ -44,7 +47,11 @@ export function probeInputOf(state: RunState): ProbeInput {
 
 /** Whether two runs start from the same input; the harness of each is what a probe compares. */
 export function sameProbeInput(left: ProbeInput, right: ProbeInput): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  const normalized = ({ continuationEnvelope, ...input }: ProbeInput) => ({
+    ...input,
+    continuationEnvelope: continuationEnvelope ?? null,
+  });
+  return JSON.stringify(normalized(left)) === JSON.stringify(normalized(right));
 }
 
 /**
@@ -109,7 +116,11 @@ export function probeInputKeys(state: RunState): { context: string; config: stri
   };
   return {
     context: probeKey(context),
-    config: probeKey({ variant: input.variant, config: input.config }),
+    config: probeKey({
+      variant: input.variant,
+      config: input.config,
+      ...(input.continuationEnvelope ? { continuationEnvelope: input.continuationEnvelope } : {}),
+    }),
   };
 }
 

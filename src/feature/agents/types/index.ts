@@ -14,3 +14,9 @@ export * from './models.ts';
 export * from './providers/providers.ts';
 export * from './review/protocol.ts';
 export * from './review/validate.ts';
+export type { ContinuationEnvelope, ContinuationRecord } from './review/continuation.ts';
+export {
+  continuationContentRevision,
+  continuationRenderRevision,
+} from './review/continuation-revision.ts';
+export type { ContinuationFacts, ContinuationCheckFact } from './review/continuation-facts.ts';

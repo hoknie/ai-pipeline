@@ -99,4 +99,6 @@ export interface Pipeline {
   stages?: StagePoints;
   /** Named overrides of steps, split and skips; absent in older snapshots. */
   variants?: PipelineVariant[];
+  /** Explicit new-run opt-in; absent keeps the legacy continuation input. */
+  continuationEnvelope?: { version: 1 };
 }

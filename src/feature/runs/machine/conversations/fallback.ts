@@ -10,16 +10,27 @@ export function conversationUnavailable(m: Ctx, slug: string, seq: number): void
   attempt.generation = attempt.seq;
   attempt.resumeSession = null;
   attempt.sessionId = null;
-  attempt.input = buildInput(m.state.run, group, {
-    stepIndex: attempt.stepIndex,
-    resume: false,
-    feedback: original.feedback,
-    humanAnswer: original.humanAnswer,
-    message: original.message,
-    reviewed: original.reviewed,
-    ...(original.review?.role === 'recovery' ? { recoveryFor: original.review.reviewerStep } : {}),
-  });
-  if (original.review) attempt.input.review = original.review;
+  attempt.input = buildInput(
+    m.state.run,
+    { ...group, attempts: group.attempts.filter((a) => a.seq < seq) },
+    {
+      stepIndex: attempt.stepIndex,
+      resume: false,
+      feedback: original.feedback,
+      humanAnswer: original.humanAnswer,
+      message: original.message,
+      reviewed: original.reviewed,
+      ...(original.review?.role === 'recovery'
+        ? { recoveryFor: original.review.reviewerStep }
+        : {}),
+    },
+    undefined,
+    {
+      originalTask: m.state.split?.task ?? group.task,
+      review: original.review,
+      generation: attempt.generation,
+    },
+  );
   if (original.registryProject) attempt.input.registryProject = original.registryProject;
 }
 

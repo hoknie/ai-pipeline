@@ -27,6 +27,7 @@ import { Snapshots } from '../presentation/ipc/snapshots.ts';
 import { createActors, createIpcContext } from './actors.ts';
 import { createProtectedArtifacts } from './verification/logs.ts';
 import { syntaxVerification } from './verification/syntax-backend.ts';
+import { continuationReadPort } from './verification/continuation.ts';
 import type { VerificationExecutionPort } from '../feature/runs/ports/index.ts';
 import { wire } from './wire.ts';
 import { createLower } from './services/lower.ts';
@@ -142,6 +143,7 @@ function createRuns(context: ApplicationContext, lower: Lower) {
     verificationInputs:
       options.verificationInputs ?? (options.verificationExecution ? undefined : syntax.inputs),
     verificationExecution: options.verificationExecution ?? syntax.execution,
+    ...continuationReadPort(built, options, syntax.inputs, ports.verificationLogs.port),
   });
   runs = assembled.services;
   return { runs, processes, reserveProbe: assembled.reserveProbe };

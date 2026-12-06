@@ -80,7 +80,7 @@ describe('checkpoint recovery', () => {
     await h.waitFor(id, (view) => view.groups[0]?.status === 'failed');
     const artifacts = h.running.application.services.artifacts;
     const query = { runId: id, group: 'g1', step: 'code', specialist: 'coder', beforeSeq: 2 };
-    expect(await artifacts.checkpoint(query)).toEqual({
+    expect(await artifacts.checkpoint(query)).toMatchObject({
       seq: 1,
       text: 'Checked lib.ts; next: add regression test.',
     });

@@ -62,6 +62,7 @@ import {
 import { probeQueueOf, queueLimit } from './assembly/queues.ts';
 
 export interface RunsDependencies {
+  continuationFacts?: EffectDependencies['continuationFacts'];
   verificationExecution?: VerificationExecutionPort;
   verificationLogs?: VerificationLogsPort;
   verificationInputs?: VerificationInputsProvider;

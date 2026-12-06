@@ -1,4 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { rejected } from '../../../platform/errors/index.ts';
+import { workerHistoryPage } from './history/worker-page.ts';
+import type { WorkerHistorySource } from '../types/history/worker-page.ts';
 import { readLines, readTail, readTimes, timesPath } from '../../agents/services/index.ts';
 import type { AgentsService } from '../../agents/services/index.ts';
 import type { AgentTranscript, TranscriptEntry } from '../../agents/types/index.ts';
@@ -32,6 +35,7 @@ export interface WorkerRunRead {
 
 /** Reads of a run that need the files of its attempts. */
 export class RunReads {
+  private readonly historySecret = randomBytes(32);
   private readonly dependencies: {
     states: RunStates;
     effects: RunEffects;
@@ -148,6 +152,23 @@ export class RunReads {
       tasks: state.groups.map(({ slug, title, task }) => ({ slug, title, task })),
       group: slug === null ? null : this.group(id, slug, params.tailLines),
     };
+  }
+
+  historyForWorker(params: {
+    token: string;
+    run: string;
+    group?: string | undefined;
+    pageBytes?: number | undefined;
+    cursor?: string | undefined;
+    source?: WorkerHistorySource | undefined;
+  }) {
+    const read = this.forWorker(params);
+    const key = this.dependencies.effects.attemptFor(params.token);
+    const group = read.group?.group.slug ?? key?.group;
+    if (!key || read.state.run.id !== key.run || group !== key.group) {
+      throw rejected('history pages are restricted to the worker run/group');
+    }
+    return workerHistoryPage(read.state, group, params, this.historySecret);
   }
 
   /** The moment each provider's usage-limit hold lifts (keys `provider:<slug>`), by slug. */

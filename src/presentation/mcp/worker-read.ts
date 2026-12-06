@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
 import { WORKER_TOOLS } from '../../feature/agents/types/index.ts';
+import {
+  WORKER_PAGE_MIN_BYTES,
+  WORKER_PAGE_MAX_BYTES,
+  WORKER_CURSOR_MAX_LENGTH,
+  type WorkerHistoryPage,
+} from '../../feature/runs/types/index.ts';
 import { formatGroup, formatRun } from '../format/index.ts';
 import type { GroupView, RunView } from '../ipc/contract/index.ts';
 import { attempt } from './tools.ts';
@@ -45,16 +51,47 @@ export function registerRunShow(kit: WorkerKit): void {
           .max(500)
           .optional()
           .describe('Lines of the latest log of the group, 40 by default'),
+        page_bytes: z
+          .number()
+          .int()
+          .min(WORKER_PAGE_MIN_BYTES)
+          .max(WORKER_PAGE_MAX_BYTES)
+          .optional()
+          .describe(
+            'Opt into bounded canonical history JSON pages (UTF-8 bytes, including metadata). Read all mandatory ranges before acting; concatenate text per record then JSON.parse. No logs.',
+          ),
+        cursor: z
+          .string()
+          .min(1)
+          .max(WORKER_CURSOR_MAX_LENGTH)
+          .optional()
+          .describe(
+            'Opaque nextCursor from the same run/group and revision. Stale or expired cursors require rereading the manifest without a cursor.',
+          ),
+        source: z
+          .object({
+            afterSeq: z.number().int().nonnegative(),
+            revision: z.string().min(1).max(200),
+            index: z.number().int().nonnegative(),
+          })
+          .optional()
+          .describe(
+            'Direct source address from the continuation manifest; cannot combine with cursor. Unavailable revisions must not be replaced by current text.',
+          ),
       },
     },
-    ({ run, group, tail_lines }) =>
+    ({ run, group, tail_lines, page_bytes, cursor, source }) =>
       attempt(async () => {
         const view = (await options.send('worker_run_show', {
           token: options.token,
           run,
           ...(group !== undefined ? { group } : {}),
           ...(tail_lines !== undefined ? { tailLines: tail_lines } : {}),
-        })) as WorkerRunShow;
+          ...(page_bytes !== undefined ? { pageBytes: page_bytes } : {}),
+          ...(cursor !== undefined ? { cursor } : {}),
+          ...(source !== undefined ? { source } : {}),
+        })) as WorkerRunShow | WorkerHistoryPage;
+        if ('version' in view) return JSON.stringify(view);
         return view.group ? formatGroup(view.group, undefined, true) : runText(view);
       }),
   );

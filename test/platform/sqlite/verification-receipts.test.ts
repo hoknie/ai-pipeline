@@ -71,6 +71,7 @@ describe('verification receipts additive migration', () => {
       storage.runs.saveRun(state);
       storage.database.exec('DROP TABLE verification_receipts');
       storage.database.exec('ALTER TABLE runs DROP COLUMN verification_policy_json');
+      storage.database.exec('ALTER TABLE runs DROP COLUMN continuation_envelope_json');
       storage.database.exec(
         `PRAGMA user_version = ${MIGRATIONS.indexOf(VERIFICATION_RECEIPTS_MIGRATION)}`,
       );

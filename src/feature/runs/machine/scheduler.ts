@@ -141,6 +141,7 @@ function startAttempt(
     group,
     pending,
     resumeSession ? previousOfStep.at(-1) : undefined,
+    { originalTask: state.split?.task ?? group.task, generation },
   );
   const attempt: Attempt = {
     unspawnedPending: { ...pending },
