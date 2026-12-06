@@ -34,6 +34,9 @@ function Panel({ api, openStream = browserSocket }: { api: Api; openStream?: Soc
   const { t } = useTranslation();
   const panel = usePanelData(api, openStream);
   const { state, route, setRoute } = panel;
+  const improvementConfirmation = new URLSearchParams(window.location.search).get(
+    'improvementConfirmation',
+  );
   const actions = useRepositoryActions(panel);
   const nav = usePanelNav(panel, actions);
   const mentions = useTaskMentions(panel, actions);
@@ -72,18 +75,9 @@ function Panel({ api, openStream = browserSocket }: { api: Api; openStream?: Soc
           >
             <Overlays panel={panel} />
             <DaemonBanner daemon={state.daemon} />
-            <details
-              open={new URLSearchParams(window.location.search).has('improvementConfirmation')}
-            >
-              <summary>{t('improvements.title')}</summary>
-              <DecisionPanel
-                api={api}
-                confirmationId={
-                  new URLSearchParams(window.location.search).get('improvementConfirmation') ??
-                  undefined
-                }
-              />
-            </details>
+            {improvementConfirmation && (
+              <DecisionPanel api={api} confirmationId={improvementConfirmation} />
+            )}
             <h1 className="sr-only">{sectionLabel(route.view, t)}</h1>
             <PageSwitch panel={panel} actions={actions} />
           </AppShell>
