@@ -75,6 +75,10 @@ export class Wiring {
 export function declarePorts() {
   const wiring = new Wiring();
   const ports = {
+    improvements:
+      wiring.port<import('../feature/improvements/ports/index.ts').ImprovementsPublishPort>(
+        'improvements.publish',
+      ),
     improvementRepository: wiring.port<{ writeMove(from: string, to: string): void }>(
       'compose.improvement-repository',
     ),

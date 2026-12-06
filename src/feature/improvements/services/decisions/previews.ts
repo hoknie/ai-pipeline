@@ -24,11 +24,13 @@ export async function showDecisionPreview(
     if (shown?.repository === binding.repository && shown.pipeline === binding.pipeline)
       return {
         ...shown,
+        // A legacy rejection-only row is not evidence of a checked scoped projection.
+        diff: shown.rejectionOnly ? '' : shown.diff,
         rejectionOnly: true,
         staleReason,
       };
-    // This is explicitly not a verified publication projection. It only describes
-    // the immutable candidate the human is declining; accept must rebuild its own.
+    // No checked scoped projection exists. Keep a rejection binding, but never expose
+    // the internal candidate splice (which can contain entire configuration snapshots).
     const candidate = binding.candidate;
     const value = {
       repository: binding.repository,
@@ -42,7 +44,7 @@ export async function showDecisionPreview(
       after: candidate.resultDigest,
       beforeSnapshot: candidate.baseSnapshot,
       afterSnapshot: candidate.resultSnapshot,
-      diff: candidate.diff,
+      diff: '',
       sourceVersions: candidate.sourceVersions,
       operation: candidate.provenance!.operation,
       proposalId: binding.proposal.id,

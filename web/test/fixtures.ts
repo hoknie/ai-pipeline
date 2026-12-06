@@ -1036,6 +1036,18 @@ export function fakeApi(overrides: Partial<Api> = {}): Api & { calls: [string, s
     entries: [],
   };
   const base: Omit<Api, 'forRepository'> = {
+    improvementList: vi.fn(async () => {
+      throw new Error('No research fixture');
+    }),
+    improvementShow: vi.fn(async () => {
+      throw new Error('No research fixture');
+    }),
+    improvementPause: vi.fn(async () => {
+      throw new Error('No research fixture');
+    }),
+    improvementCancel: vi.fn(async () => {
+      throw new Error('No research fixture');
+    }),
     improvementDecisionPreview: vi.fn(async () => {
       throw new Error('No decision preview fixture');
     }),

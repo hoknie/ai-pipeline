@@ -61,6 +61,54 @@ function setup() {
 }
 
 describe('decision transport boundaries', () => {
+  it('projects rollback/reset rights against the receipt pipeline and project visibility', async () => {
+    const box = setup();
+    box.context.actor = { kind: 'user' } as IpcContext['actor'];
+    box.service.history.mockResolvedValue([
+      box.receipt,
+      { ...box.receipt, id: 'rejected', action: 'reject' },
+    ]);
+    box.context.services.access.can = (_actor, action, resource) =>
+      action !== 'config.write' || resource?.pipeline === undefined;
+    const denied = await handlers.improvement_decision_history(command, box.context);
+    expect(denied.map((r) => r.authorizedActions)).toEqual([
+      { rollback: false, reset: false },
+      { rollback: false, reset: false },
+    ]);
+    box.context.services.access.can = () => true;
+    const allowed = await handlers.improvement_decision_history(command, box.context);
+    expect(allowed.map((r) => r.authorizedActions)).toEqual([
+      { rollback: true, reset: false },
+      { rollback: false, reset: true },
+    ]);
+    box.context.services.access.can = (_actor, action) => action !== 'project.read';
+    expect(
+      (await handlers.improvement_decision_history(command, box.context))[0]?.authorizedActions
+        ?.rollback,
+    ).toBe(false);
+  });
+  it('projects control permissions against the current repository after a move', async () => {
+    const box = setup();
+    box.context.actor = { kind: 'user' } as IpcContext['actor'];
+    box.service.history.mockResolvedValue([box.receipt]);
+    box.context.services.access.can = (_actor, _action, resource) =>
+      resource?.repository === '/moved';
+    const history = await handlers.improvement_decision_history(
+      { ...command, repository: '/moved' },
+      box.context,
+    );
+    expect(history[0]?.authorizedActions?.rollback).toBe(true);
+    box.context.services.access.can = (_actor, _action, resource) =>
+      resource?.repository !== '/moved';
+    expect(
+      (
+        await handlers.improvement_decision_history(
+          { ...command, repository: '/moved' },
+          box.context,
+        )
+      )[0]?.authorizedActions?.rollback,
+    ).toBe(false);
+  });
   it('returns completed pending and direct-confirm receipts before stale preview or old native proof checks', async () => {
     const box = setup();
     const pending = await handlers.improvement_decision_request(command, box.context);

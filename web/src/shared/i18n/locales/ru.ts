@@ -61,6 +61,7 @@ export const ru: Dictionary = {
     loadingStats: 'статистика',
   },
   nav: {
+    improvements: 'Улучшения',
     swarm: 'Рой',
     runs: 'Запуски',
     queue: 'Очередь',

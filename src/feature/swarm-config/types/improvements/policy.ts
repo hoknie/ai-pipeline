@@ -38,6 +38,7 @@ export interface ImprovementSettingsRequest {
   scope: ImprovementScope;
   patch: ImprovementSettings;
   expectedRevision: string;
+  reset?: string[];
 }
 export interface ImprovementReason {
   code: string;
@@ -68,6 +69,7 @@ export interface ImprovementPolicy {
   revision: string;
 }
 export interface ImprovementSettingsView {
+  quotas?: import('./quotas.ts').ImprovementQuota[];
   raw: ImprovementSettings;
   global: ImprovementSettings;
   project: ImprovementSettings;

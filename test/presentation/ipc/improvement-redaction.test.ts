@@ -79,6 +79,58 @@ function context(detail: ImprovementDetail, kind: 'local' | 'user'): IpcContext 
 }
 
 describe('improvement handler secret redaction', () => {
+  it('withholds an entire probe status in list and detail when a child run is hidden', async () => {
+    const { detail } = fixture();
+    const ctx = context(detail, 'user');
+    Object.assign(ctx.services, {
+      runs: {
+        states: {
+          metadata: (id: string) => ({
+            repository: '/repo',
+            pipeline: 'pipeline',
+            author: id,
+            tags: [],
+          }),
+        },
+      },
+      tags: { of: () => [] },
+      access: {
+        can: (_actor: unknown, action: string, resource: { author?: string }) =>
+          action !== 'run.read' || resource.author !== 'hidden-child',
+      },
+    });
+    Object.assign(ctx.services.improvements, {
+      probes: {
+        status: () => [
+          {
+            id: 'hidden-probe',
+            status: 'running',
+            experimentId: 'e',
+            reason: 'private-reason',
+            comparisonRef: 'private-comparison',
+            spent: { runs: 2, tokens: 999, unknownTokens: false },
+            runIds: [{ candidate: 'c', repetition: 1, runId: 'hidden-child' }],
+          },
+          {
+            id: 'visible-probe',
+            status: 'done',
+            experimentId: 'e',
+            reason: null,
+            comparisonRef: null,
+            runIds: [{ candidate: 'c', repetition: 1, runId: 'visible-child' }],
+          },
+        ],
+      },
+    });
+    const page = await improvementHandlers.improvement_list({ repository: '/repo' }, ctx);
+    const shown = await improvementHandlers.improvement_show({ repository: '/repo', id: 'i' }, ctx);
+    for (const resources of [page.items[0]!.resources, shown.resources]) {
+      expect(resources.probes?.map((p) => p.id)).toEqual(['visible-probe']);
+      expect(JSON.stringify(resources)).not.toMatch(
+        /hidden-child|private-reason|private-comparison|999/,
+      );
+    }
+  });
   it.each(['local', 'user'] as const)(
     'redacts list and show for %s without modifying storage',
     async (kind) => {

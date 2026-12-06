@@ -5,9 +5,13 @@ export function DecisionHistory({
   history,
   busy,
   onControl,
+  allowRollback,
+  allowReset,
 }: {
   history: DecisionReceipt[];
   busy: boolean;
+  allowRollback: boolean;
+  allowReset: boolean;
   onControl(action: 'rollback' | 'reset', receipt: DecisionReceipt): void;
 }) {
   const { t } = useTranslation();
@@ -32,7 +36,9 @@ export function DecisionHistory({
                 <li key={ref}>{ref}</li>
               ))}
             </ul>
-            {receipt.action === 'accept' &&
+            {allowRollback &&
+              receipt.authorizedActions?.rollback &&
+              receipt.action === 'accept' &&
               !history.some(
                 (item) => item.action === 'rollback' && item.decisionId === receipt.id,
               ) && (
@@ -40,7 +46,9 @@ export function DecisionHistory({
                   {t('improvements.rollback')}
                 </button>
               )}
-            {receipt.action === 'reject' &&
+            {allowReset &&
+              receipt.authorizedActions?.reset &&
+              receipt.action === 'reject' &&
               !history.some(
                 (item) => item.action === 'reset' && item.decisionId === receipt.id,
               ) && (

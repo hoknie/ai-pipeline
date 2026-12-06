@@ -50,6 +50,7 @@ function globalSignature(view: GlobalQueueView | null): string {
 
 /** Every publication port the features declare, implemented by the publisher. */
 export interface PublicationPorts {
+  improvements: import('../../feature/improvements/ports/index.ts').ImprovementsPublishPort;
   runs: RunsPublishPort;
   queue: QueuePublishPort;
   repos: ReposPublishPort;
@@ -89,6 +90,7 @@ export class Publisher {
   ports(): PublicationPorts {
     const runChanged = (state: RunState): void => this.run(state);
     return {
+      improvements: { changed: () => this.send('improvements', {}) },
       runs: {
         runSaved: (state) => {
           this.run(state);

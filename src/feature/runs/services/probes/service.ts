@@ -211,6 +211,11 @@ export class RunProbes {
   /** Private admission evidence: one owner snapshot, invalidated by executor changes during checks. */
   decisionSnapshot = (id: string) => decisionSnapshot(this.dependencies, id);
 
+  quotaUsage(repository: string | null) {
+    this.restore();
+    return this.dependencies.admissions.repository.quotaUsage(this.dependencies.now(), repository);
+  }
+
   /** A run changed: the probes look at their experiments once, however many changes arrive. */
   request(): void {
     if (this.dependencies.queue.stopping || this.requested) return;
@@ -231,7 +236,7 @@ export class RunProbes {
     if (this.dependencies.queue.stopping) return;
     this.restore();
     for (const experiment of [...this.active.values()]) await this.advanceOne(experiment);
-    this.releaseCompleted();
+    this.completions.release(this.dependencies);
   }
 
   /**
@@ -259,20 +264,13 @@ export class RunProbes {
     restoreActive(this.dependencies.admissions, { experiments, probeRuns }, (ids) =>
       this.dependencies.stats.markProbes(ids),
     );
-    this.releaseCompleted();
+    this.completions.release(this.dependencies);
   }
 
   /** Known terminal experiments and standalone runs, including legacy admissions after restart. */
   completed(): string[] {
     this.restore();
     return this.completions.completed(this.dependencies.states);
-  }
-
-  private releaseCompleted(): void {
-    for (const id of this.completions.completed(this.dependencies.states)) {
-      this.dependencies.admissions.repository.complete(id);
-      this.completions.forget(id);
-    }
   }
 
   /**

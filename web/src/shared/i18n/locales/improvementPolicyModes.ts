@@ -1,4 +1,4 @@
-/** Labels kept together with the small policy editor. Values, origins and refusals come from IPC. */
+/** Settings mode labels. Values, origins and refusals come from IPC. */
 export const improvementLabels = {
   es: {
     consent: 'Autorizo explícitamente la mejora de AIP en este nivel',
@@ -6,9 +6,6 @@ export const improvementLabels = {
     off: 'Desactivado',
     proposals: 'Solo hipótesis',
     automatic_probes: 'Pruebas automáticas',
-    advanced: 'Campos de política (JSON)',
-    advancedHelp:
-      'Ámbito, historial, tareas independientes, cooldown, agente/modelo, cambios y presupuestos. Los campos existentes omitidos se conservan. Los límites del proyecto solo restringen los globales.',
     effective: 'Política efectiva',
     global: 'Política global',
     project: 'Política del proyecto',
@@ -17,8 +14,9 @@ export const improvementLabels = {
     revision: 'Revisión de política',
     save: 'Guardar',
     saved: 'Guardado',
+    savedRefreshFailed: 'Política guardada; no se pudo actualizar',
     loading: 'Cargando política de mejora',
-    invalid: 'Los campos deben ser un objeto JSON. El consentimiento y el modo se indican arriba.',
+    invalid: 'Introduzca un número finito.',
   },
   zh: {
     consent: '我明确同意在此级别启用 AIP 改进',
@@ -26,9 +24,6 @@ export const improvementLabels = {
     off: '关闭',
     proposals: '仅提出假设',
     automatic_probes: '自动试验',
-    advanced: '策略字段（JSON）',
-    advancedHelp:
-      '范围、历史、独立任务、冷却时间、智能体/模型、允许的更改和预算。省略的现有字段保持不变。项目限制只能收紧全局限制。',
     effective: '有效策略',
     global: '全局策略',
     project: '项目策略',
@@ -37,8 +32,9 @@ export const improvementLabels = {
     revision: '策略版本',
     save: '保存',
     saved: '已保存',
+    savedRefreshFailed: '策略已保存；刷新失败',
     loading: '正在加载改进策略',
-    invalid: '策略字段必须是 JSON 对象。同意和模式在上方设置。',
+    invalid: '请输入有限数值。',
   },
   en: {
     consent: 'I explicitly allow AIP improvement at this level',
@@ -46,9 +42,6 @@ export const improvementLabels = {
     off: 'Off',
     proposals: 'Hypotheses only',
     automatic_probes: 'Automatic probes',
-    advanced: 'Policy fields (JSON)',
-    advancedHelp:
-      'Patch scope, history, independent tasks, cooldown, agent/model, allowed changes and budgets. Existing fields omitted from a patch are preserved. Project limits can only narrow global limits.',
     effective: 'Effective policy',
     global: 'Global policy',
     project: 'Project policy',
@@ -57,8 +50,9 @@ export const improvementLabels = {
     revision: 'Policy revision',
     save: 'Save',
     saved: 'Saved',
+    savedRefreshFailed: 'Policy saved; refresh failed',
     loading: 'Loading improvement policy',
-    invalid: 'Policy fields must be a JSON object. Consent and mode are set above.',
+    invalid: 'Enter a finite number.',
   },
   ru: {
     consent: 'Я явно разрешаю улучшение AIP на этом уровне',
@@ -66,9 +60,6 @@ export const improvementLabels = {
     off: 'Выключено',
     proposals: 'Только гипотезы',
     automatic_probes: 'Автоматические пробы',
-    advanced: 'Поля политики (JSON)',
-    advancedHelp:
-      'Правка области, истории, независимых задач, cooldown, агента/модели, видов правок и бюджетов. Пропущенные существующие поля сохраняются. Проектные лимиты могут только сужать общие.',
     effective: 'Эффективная политика',
     global: 'Общая политика',
     project: 'Политика проекта',
@@ -77,7 +68,8 @@ export const improvementLabels = {
     revision: 'Версия политики',
     save: 'Сохранить',
     saved: 'Сохранено',
+    savedRefreshFailed: 'Политика сохранена; обновление не удалось',
     loading: 'Загрузка политики улучшений',
-    invalid: 'Поля политики должны быть JSON-объектом. Согласие и режим задаются выше.',
+    invalid: 'Введите конечное число.',
   },
 };

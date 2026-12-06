@@ -82,7 +82,7 @@ describe('top navigation', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Runs', 'Queue', 'Swarm', 'Statistics', 'Settings']);
+    ).toEqual(['Runs', 'Queue', 'Swarm', 'Statistics', 'Improvements', 'Settings']);
     expect(within(bar!).getByText('web')).toBeTruthy();
     expect(within(bar!).getByRole('button', { name: 'Add repository…' })).toBeTruthy();
     for (const name of [/Command palette/, /^Notifications$/, /^Language/, /^Theme/])
@@ -112,6 +112,17 @@ describe('top navigation', () => {
       'page',
     );
     expect(within(nav).getByRole('link', { name: 'Runs' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('marks and opens the improvements section', () => {
+    const onNavigate = vi.fn();
+    mount({ view: 'improvements', onNavigate });
+    const nav = screen.getByRole('navigation', { name: 'sections' });
+    const link = within(nav).getByRole('link', { name: 'Improvements' });
+    expect(link.getAttribute('aria-current')).toBe('page');
+    expect(link.getAttribute('href')).toBe('#improvements');
+    fireEvent.click(link);
+    expect(onNavigate).toHaveBeenCalledWith('improvements');
   });
 
   it('navigates by the section links', () => {

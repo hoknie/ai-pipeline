@@ -36,6 +36,7 @@ function configPort(services: DaemonServices, publications: ReturnType<Publisher
   return {
     configChanged: (repository: string) => {
       publications.config.configChanged(repository);
+      publications.improvements.changed();
       services.observers.request();
       services.queue.scope.request();
       const { engine } = services.runs;
@@ -48,6 +49,7 @@ function configPort(services: DaemonServices, publications: ReturnType<Publisher
 export function wire(ports: Ports, services: DaemonServices, publisher: Publisher): void {
   ports.improvementRepository.set(services.improvements.repositoryMove);
   const publications = publisher.ports();
+  ports.improvements.set(publications.improvements);
   ports.repos.set(publications.repos);
   ports.tags.set(publications.tags);
   // Settings of a runtime may have changed: observers look at the incidents again.
