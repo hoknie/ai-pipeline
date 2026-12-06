@@ -1,5 +1,6 @@
 export * from './artifacts.ts';
 export * from './attachments.ts';
+export * from './checks/index.ts';
 export * from './config.ts';
 export * from './groups.ts';
 export * from './lessons/index.ts';

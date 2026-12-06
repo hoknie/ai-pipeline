@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 
 /** Shared budgets cover both passes and tools; contents never accumulate in the snapshot. */
@@ -12,6 +13,7 @@ export const verificationInputLimits = {
 export interface VerificationInputBudget {
   bytes: number;
   entries: number;
+  check?: (() => void) | undefined;
 }
 
 export function verificationInputBudget(): VerificationInputBudget {
@@ -23,7 +25,10 @@ export async function verificationFileDigest(
   path: string,
   budget: VerificationInputBudget,
 ): Promise<string> {
-  const file = await open(path, 'r');
+  budget.check?.();
+  // A pathname may turn into a FIFO or symlink after the caller's lstat.
+  // Never block while opening it, and validate the descriptor before reading.
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
     const stat = await file.stat();
     if (
@@ -36,7 +41,9 @@ export async function verificationFileDigest(
     const chunk = Buffer.alloc(64 * 1024);
     let size = 0;
     for (;;) {
+      budget.check?.();
       const { bytesRead } = await file.read(chunk, 0, chunk.length, null);
+      budget.check?.();
       if (bytesRead === 0) break;
       size += bytesRead;
       budget.bytes += bytesRead;

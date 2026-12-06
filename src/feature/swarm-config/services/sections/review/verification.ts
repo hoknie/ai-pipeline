@@ -34,8 +34,8 @@ export function checkVerificationPolicy(
           readString(ctx, row[key], `${field}.${key}`),
         ]),
       );
-      if (row.scope !== 'final')
-        addError(ctx, `${field}.scope`, 'required check must have final scope');
+      if (row.scope !== 'final' && row.scope !== 'target')
+        addError(ctx, `${field}.scope`, 'check scope must be target or final');
       const argv: string[] = [];
       if (!Array.isArray(row.argv) || row.argv.length === 0 || row.argv.length > 100)
         addError(ctx, `${field}.argv`, 'must be a non-empty bounded argv array');
@@ -47,6 +47,8 @@ export function checkVerificationPolicy(
         });
       if (Object.values(strings).some((item) => item === null)) return;
       const { id, command, source, revision, cwd } = strings as Record<string, string>;
+      if (id !== id!.trim())
+        addError(ctx, `${field}.id`, 'must not have leading or trailing whitespace');
       if (id!.length > 80) addError(ctx, `${field}.id`, 'must be at most 80 characters');
       if (checks.some((check) => check.id === id))
         addError(ctx, `${field}.id`, 'duplicate check ID');
@@ -59,11 +61,11 @@ export function checkVerificationPolicy(
         revision: revision!,
         cwd: cwd!,
         argv,
-        scope: 'final',
+        scope: row.scope === 'target' ? 'target' : 'final',
       });
     });
   for (const command of required) {
-    if (checks.filter((check) => check.command === command).length !== 1)
+    if (checks.filter((check) => check.command === command && check.scope === 'final').length !== 1)
       addError(
         ctx,
         `${path}.checks`,

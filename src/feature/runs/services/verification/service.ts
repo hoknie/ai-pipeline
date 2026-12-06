@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sameVerificationFacts } from '../../types/verification/equality.ts';
+import type { CheckRerun } from '../../types/verification/admission.ts';
 import { verificationLogLosses } from '../../types/verification/logs.ts';
 import { rejected } from '../../../../platform/errors/index.ts';
 import type { Event } from '../../machine/index.ts';
@@ -22,11 +23,8 @@ import {
   type VerificationInputLease,
 } from './context.ts';
 import { intactVerificationLog, verificationLogDigest } from './integrity.ts';
-import {
-  approveVerificationInputs,
-  assertVerificationInvocation,
-  verificationInvocationPaths,
-} from './inputs.ts';
+import { approveVerificationInputs, assertVerificationInvocation } from './inputs.ts';
+import { beginVerification } from './begin.ts';
 
 export interface VerificationRequest {
   runId: string;
@@ -49,6 +47,8 @@ export interface RunVerificationDependencies {
 /** Daemon capability, deliberately absent from worker transports. Never starts a command. */
 export class RunVerificationService implements VerificationPreflight {
   private readonly dependencies: RunVerificationDependencies;
+  /** An unpersisted observation must not permit a retry to resample different inputs. */
+  private readonly observing = new Set<string>();
   constructor(dependencies: RunVerificationDependencies) {
     this.dependencies = dependencies;
   }
@@ -57,67 +57,18 @@ export class RunVerificationService implements VerificationPreflight {
     request: VerificationRequest,
     options: VerificationInputOptions,
     redaction: { secrets: readonly string[]; redactionSafe: boolean },
-  ): Promise<{ id: string; logRef: string }> {
-    return this.dependencies.engine.serial(async () => {
-      const { state, group, attempt } = this.attempt(request);
-      const policy = attempt.input.review?.verification;
-      const definition = policy?.checks.find((check) => check.id === request.checkId);
-      if (!policy || !definition || !attempt.input.review?.revision)
-        throw rejected('verification requires an approved snapshot catalog');
-      const resolvedCwd = await approveVerificationInputs(
-        state,
-        group,
+    managed?: { rerun?: CheckRerun },
+  ): Promise<{ id: string; logRef: string; created?: boolean }> {
+    return this.dependencies.engine.serial(() =>
+      beginVerification(
+        { ...this.dependencies, logs: () => this.logs() },
+        this.attempt(request),
+        request,
         options,
-        definition.cwd,
-        definition.argv,
-      );
-      const invocationPaths = verificationInvocationPaths(options);
-      const previous = state.verificationReceipts?.find(
-        (r) => r.provenance.invocationId === request.invocationId,
-      );
-      if (previous) {
-        if (
-          previous.provenance.eventId !== request.eventId ||
-          previous.checkId !== request.checkId ||
-          previous.attemptSeq !== attempt.seq ||
-          previous.groupId !== group.slug
-        )
-          throw rejected('conflicting verification invocation');
-        return { id: previous.id, logRef: previous.logRef };
-      }
-      const before = await collectVerificationInputs({
-        ...options,
-        checkCatalogRevision: policy.revision,
-        planRevision: JSON.stringify(attempt.input.review.revision),
-      });
-      const scope = verificationScope(state, group, attempt);
-      const provenance = {
-        channel: 'daemon' as const,
-        invocationId: request.invocationId,
-        eventId: request.eventId,
-      };
-      const logRef = await this.logs().begin(
-        verificationLogScope({ ...scope, provenance }),
         redaction,
-      );
-      const start = {
-        ...scope,
-        v: 1 as const,
-        id: randomUUID(),
-        checkId: definition.id,
-        definition: { source: definition.source, revision: definition.revision },
-        argv: [...definition.argv],
-        cwd: definition.cwd,
-        resolvedCwd,
-        invocationPaths,
-        before,
-        logRef,
-        provenance,
-        startedAt: this.dependencies.now(),
-      };
-      await this.dependencies.engine.apply(state, { kind: 'verification_started', start });
-      return { id: start.id, logRef };
-    });
+        managed,
+      ),
+    );
   }
 
   async finish(
@@ -158,6 +109,8 @@ export class RunVerificationService implements VerificationPreflight {
         receipt.invocationPaths,
       );
       // Claim durably BEFORE observing the tree. A crash/retry must never resample it.
+      const resampled = this.observing.has(id);
+      this.observing.add(id);
       await this.dependencies.engine.apply(state, {
         kind: 'verification_observed',
         id,
@@ -165,7 +118,7 @@ export class RunVerificationService implements VerificationPreflight {
         observation,
       });
       const after =
-        receipt.observation || losses.length > 0
+        receipt.observation || resampled || losses.length > 0
           ? null
           : await this.exitInputs(state, group, receipt, options);
       // A retry after a seal/transaction crash reuses the same immutable descriptor.
@@ -192,6 +145,7 @@ export class RunVerificationService implements VerificationPreflight {
           logComplete: complete,
         },
       });
+      this.observing.delete(id);
     });
   }
 
@@ -215,6 +169,41 @@ export class RunVerificationService implements VerificationPreflight {
       // Deleted/replaced cwd or unreadable inputs do not discard the bound exit event.
       return null;
     }
+  }
+
+  /** Assembly/effects only: call after the owner proves physical cleanup, never on a timer alone. */
+  async interrupt(runId: string, id: string): Promise<void> {
+    await this.dependencies.engine.serial(async () => {
+      const state = this.dependencies.states.get(runId);
+      const receipt = state.verificationReceipts?.find((r) => r.id === id);
+      if (!receipt || receipt.completion) return;
+      let digest: string | null = null;
+      try {
+        const descriptor = await this.logs().seal(receipt.logRef, ['stream-loss']);
+        digest = verificationLogDigest(descriptor);
+      } catch {
+        // An unpublished writer may be lost on restart. Cleanup still closes the intent;
+        // no descriptor or success is reconstructed from the current filesystem.
+      }
+      await this.dependencies.engine.apply(state, {
+        kind: 'verification_interrupted',
+        id,
+        completion: {
+          ...(receipt.observation?.facts ?? {
+            eventId: randomUUID(),
+            endedAt: this.dependencies.now(),
+            exitCode: null,
+            signal: null,
+            timedOut: null,
+            cancelled: true,
+          }),
+          after: null,
+          logRef: receipt.logRef,
+          logDigest: digest,
+          logComplete: false,
+        },
+      });
+    });
   }
 
   async prepare(state: RunState, event: Event): ReturnType<VerificationPreflight['prepare']> {

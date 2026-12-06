@@ -4,8 +4,6 @@ import { rejected } from '../../../platform/errors/index.ts';
 import {
   excludeWorkspace,
   prepareRunBranch,
-  refExists,
-  runGit,
   resolveBase,
   workspaceRoot,
 } from '../../../platform/git/index.ts';
@@ -31,7 +29,6 @@ import {
   runId,
   sameProbeInput,
   type Harness,
-  type NewGroup,
   type ProbeRunRequest,
   type RunCreated,
   type RunRequest,
@@ -43,6 +40,7 @@ import type { RunEffects } from './effects/effects.ts';
 import { providerEvent } from './refresh.ts';
 import type { RunEngine } from './engine.ts';
 import type { RunStates } from './states.ts';
+import { checkTargetRef, probeGroups } from './requests/inputs.ts';
 
 export interface RunRequestsDependencies {
   states: RunStates;
@@ -58,6 +56,7 @@ export interface RunRequestsDependencies {
 /** The changes of runs the clients and the agents ask for. */
 export class RunRequests {
   private readonly dependencies: RunRequestsDependencies;
+  private readonly admitted = new Set<Promise<unknown>>();
 
   constructor(dependencies: RunRequestsDependencies) {
     this.dependencies = dependencies;
@@ -105,7 +104,15 @@ export class RunRequests {
   }
 
   /** Creates the run of a queue item:the branch, the run itself, the naming in the background. */
-  async create(
+  create(
+    params: RunRequest,
+    tagIds: string[],
+    queueItem: { id: string; number: number },
+  ): Promise<RunCreated> {
+    return this.admit(() => this.createAdmitted(params, tagIds, queueItem));
+  }
+
+  private async createAdmitted(
     params: RunRequest,
     tagIds: string[],
     queueItem: { id: string; number: number },
@@ -176,7 +183,11 @@ export class RunRequests {
    * harness. Its own id gives it its own refs and worktrees; an explicit `apply` is its only way
    * into the working tree.
    */
-  async probe(baseId: string, harness?: Harness): Promise<RunCreated> {
+  probe(baseId: string, harness?: Harness): Promise<RunCreated> {
+    return this.admit(() => this.probeAdmitted(baseId, harness));
+  }
+
+  private async probeAdmitted(baseId: string, harness?: Harness): Promise<RunCreated> {
     const { registry, now } = this.dependencies;
     const base = this.dependencies.states.get(baseId);
     if (base.run.cleanedAt !== null) {
@@ -244,7 +255,11 @@ export class RunRequests {
    * Creates the run of a probe: one task from one base commit with one variant of the harness. The
    * run is not a queue item, never delivers by itself and shares the task number of its source run.
    */
-  async createProbe(request: ProbeRunRequest): Promise<RunCreated> {
+  createProbe(request: ProbeRunRequest): Promise<RunCreated> {
+    return this.admit(() => this.createProbeAdmitted(request));
+  }
+
+  private async createProbeAdmitted(request: ProbeRunRequest): Promise<RunCreated> {
     const { registry, config: configs, now } = this.dependencies;
     const repository = await registry.rootOf(request.repository);
     // A pinned configuration is the resolved one of the first run of the variant; the first
@@ -291,41 +306,37 @@ export class RunRequests {
     return this.started(state, false, false);
   }
 
+  private assertOpen(): void {
+    const { engine } = this.dependencies;
+    if (engine.reconciling || engine.stopping)
+      throw rejected('daemon is stopping or reconciling; new runs are closed');
+  }
+
+  private async admit<T>(work: () => Promise<T>): Promise<T> {
+    this.assertOpen();
+    const pending = work();
+    this.admitted.add(pending);
+    try {
+      return await pending;
+    } finally {
+      this.admitted.delete(pending);
+    }
+  }
+
+  /** After engine.halt(): finish already admitted ref/budget writes before resources close. */
+  async drain(): Promise<void> {
+    await Promise.allSettled([...this.admitted]);
+  }
+
   private async started(state: RunState, naming: boolean, dirty: boolean): Promise<RunCreated> {
     const { states, engine, effects } = this.dependencies;
     states.add(state);
     engine.save(state);
     await engine.schedule();
-    if (state.run.title === null && naming) void effects.nameRun(state);
+    if (!engine.stopping && state.run.title === null && naming) void effects.nameRun(state);
     return runCreated(
       state,
       dirty ? ['the repository has uncommitted changes; they are not part of this run'] : [],
     );
   }
-}
-
-async function checkTargetRef(
-  repository: string,
-  target: RunRequest['deliveryBranch'],
-): Promise<void> {
-  if (!target) return;
-  if (
-    (
-      await runGit(repository, ['check-ref-format', '--branch', target.name], {
-        allowFailure: true,
-      })
-    ).code !== 0
-  )
-    throw rejected('deliveryBranch must contain a valid local branch name');
-  const exists = await refExists(repository, `refs/heads/${target.name}`);
-  if (target.strategy === 'existing' && !exists)
-    throw rejected(`deliveryBranch \`${target.name}\` does not exist`);
-  if (target.strategy === 'create' && exists)
-    throw rejected(`deliveryBranch \`${target.name}\` already exists`);
-}
-
-/** The groups of a probe: the split task again, or the groups of the run as they were given. */
-function probeGroups(base: RunState): NewGroup[] {
-  if (base.split !== null) return groupsFromTask(base.split.task, base.run.title ?? undefined);
-  return base.groups.map(({ title, task }) => ({ title, task }));
 }

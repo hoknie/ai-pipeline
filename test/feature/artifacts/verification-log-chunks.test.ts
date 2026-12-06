@@ -29,7 +29,7 @@ async function setup(quotas = {}) {
   return { storage, logs };
 }
 
-it('bounds storage reads for pages of a single large append, including unaligned pages and EOF', async () => {
+it('bounds range reads in addition to whole-log integrity checks, including EOF', async () => {
   const { storage, logs } = await setup();
   const id = await logs.begin(scope, { secrets: [], redactionSafe: true });
   const input = Buffer.alloc(8 * pageSize, 'x');
@@ -49,7 +49,7 @@ it('bounds storage reads for pages of a single large append, including unaligned
     expect(
       Buffer.from(page.base64, 'base64').equals(input.subarray(offset, offset + pageSize)),
     ).toBe(true);
-    expect(readBytes).toBeLessThanOrEqual(2 * pageSize);
+    expect(readBytes).toBeLessThanOrEqual(input.length + 2 * pageSize);
   }
   readBytes = 0;
   reads.mockClear();
@@ -57,8 +57,8 @@ it('bounds storage reads for pages of a single large append, including unaligned
     eof: true,
     base64: '',
   });
-  expect(readBytes).toBe(0);
-  expect(reads).toHaveBeenCalledTimes(1);
+  expect(readBytes).toBe(input.length);
+  expect(reads).toHaveBeenCalledTimes(10);
 });
 
 it.each([

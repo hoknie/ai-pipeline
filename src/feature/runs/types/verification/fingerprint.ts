@@ -12,6 +12,7 @@ export type VerificationFingerprintReason =
   | 'key-unavailable'
   | 'dependencies-unknown'
   | 'isolation-unproven'
+  | 'snapshot-unproven'
   | 'inputs-unreadable'
   | 'inputs-unstable'
   | 'unsupported-input'

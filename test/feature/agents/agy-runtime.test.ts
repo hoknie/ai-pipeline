@@ -95,6 +95,9 @@ describe('agy launches', () => {
         'swarm_report',
         'swarm_artifact',
         'swarm_run_show',
+        'swarm_check_request',
+        'swarm_check_status',
+        'swarm_check_read_output',
         'swarm_split',
       ]);
     }

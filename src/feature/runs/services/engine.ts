@@ -85,6 +85,8 @@ export class RunEngine {
   private effects: EffectRunner | null = null;
   private probes: ProbeProgress | null = null;
   private halted = false;
+  /** Startup reconciliation is not execution authorization and must not dispatch work. */
+  reconciling = false;
   /** Queued groups the scheduler holds back, by `waitKey`; recomputed after each `schedule()`. */
   private waits = new Map<string, GroupWait>();
   /** Waits of each unfinished run as text, to tell subscribers when they change. */
@@ -127,11 +129,26 @@ export class RunEngine {
       effects = transition(state, event, this.dependencies.now(), prepared?.context);
       this.dependencies.states.write(state);
     } catch (error) {
-      if (event.kind === 'verification_started' || event.kind === 'verification_finished')
+      if (
+        event.kind === 'verification_started' ||
+        event.kind === 'verification_observed' ||
+        event.kind === 'verification_finished' ||
+        event.kind === 'verification_interrupted'
+      )
         state.verificationReceipts = previousReceipts;
       throw error;
     } finally {
       if (prepared) await prepared.release();
+    }
+    // Receipt events carry no scheduling effects. A failed observer cannot strand a
+    // durable reservation before its caller transfers it to the physical owner.
+    if (event.kind.startsWith('verification_')) {
+      try {
+        this.publishSaved(state);
+      } catch {
+        // State is durable; subscribers can reload it on their next request.
+      }
+      return;
     }
     // Durable state must never be rolled back in memory by a failed subscriber.
     this.publishSaved(state);
@@ -162,7 +179,7 @@ export class RunEngine {
   }
 
   async schedule(): Promise<void> {
-    if (this.halted) return;
+    if (this.halted || this.reconciling) return;
     const { states, now } = this.dependencies;
     try {
       const all = states.all();

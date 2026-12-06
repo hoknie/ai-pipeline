@@ -1,6 +1,7 @@
 import { INCIDENT_KINDS } from '../../../feature/runs/types/index.ts';
 import { accessRequests } from './access/access.ts';
 import { agentsRequests } from './agents.ts';
+import { checksRequests } from './checks/checks.ts';
 import { artifactsRequests } from './artifacts.ts';
 import { configRequests } from './config.ts';
 import { groupsRequests } from './groups.ts';
@@ -25,6 +26,7 @@ import { z } from 'zod';
 
 export const requestSchema = z.discriminatedUnion('method', [
   ...runsRequests,
+  ...checksRequests,
   ...improvementRequests,
   ...lessonsRequests,
   ...probeRequests,

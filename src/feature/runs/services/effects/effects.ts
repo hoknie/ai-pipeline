@@ -44,9 +44,11 @@ export class RunEffects implements EffectRunner {
   }
 
   async perform(state: RunState, effects: Effect[]): Promise<void> {
+    this.dependencies.verificationChanged?.(state);
     try {
       for (const effect of effects) await this.performOne(state, effect);
     } finally {
+      this.dependencies.verificationChanged?.(state);
       for (const group of allGroups(state)) purgeConversations(state, group.slug);
     }
   }

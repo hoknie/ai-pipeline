@@ -51,3 +51,15 @@ export async function verifyProtectedLog(
     return false;
   }
 }
+
+export async function verifiedLogDescriptor(
+  storage: VerificationLogStorage,
+  source: VerificationLogDescriptor,
+): Promise<VerificationLogDescriptor> {
+  const descriptor = structuredClone(source);
+  if (descriptor.complete && !(await verifyProtectedLog(storage, descriptor))) {
+    descriptor.complete = false;
+    descriptor.losses.push('integrity-unavailable');
+  }
+  return descriptor;
+}

@@ -45,6 +45,13 @@ export interface VerificationReceiptV1 extends VerificationScope {
   /** Intent reference; only completion plus a durable seal makes it evidence. */
   logRef: string;
   startedAt: number;
+  /** Durable admission. Missing on legacy daemon observations. */
+  managed?: {
+    key: string;
+    deadline: number;
+    ordinal: number;
+    rerun?: { previousId: string; reason: string };
+  };
   provenance: { channel: 'daemon'; invocationId: string; eventId: string };
   completion: VerificationCompletion | null;
   /** Durable claim of the exit event, written BEFORE sampling inputs or sealing logs.

@@ -13,7 +13,7 @@ import type { VerificationLogManifest } from '../repositories/verification-log-m
 import { LogRedactor } from './log-redaction.ts';
 import { verificationLogGroupSize, loadVerificationLog } from './log-quota.ts';
 import { sweepVerificationLogs } from './log-retention.ts';
-import { sealStreamDigest, verifyProtectedLog } from './log-integrity.ts';
+import { sealStreamDigest, verifiedLogDescriptor, verifyProtectedLog } from './log-integrity.ts';
 
 interface Pending {
   manifest: VerificationLogManifest;
@@ -167,12 +167,10 @@ export class VerificationLogsService {
     logRef: string,
   ): Promise<VerificationLogDescriptor> {
     await this.authorize(subject, scope);
-    const descriptor = structuredClone((await this.load(scope, logRef)).descriptor);
-    if (descriptor.complete && !(await this.verify(descriptor))) {
-      descriptor.complete = false;
-      descriptor.losses.push('integrity-unavailable');
-    }
-    return descriptor;
+    return verifiedLogDescriptor(
+      this.dependencies.storage,
+      (await this.load(scope, logRef)).descriptor,
+    );
   }
 
   /** Daemon-only: transports must use metadata/page, which always authorize. */
@@ -213,6 +211,7 @@ export class VerificationLogsService {
       }
       position += chunk.size;
     }
+    const descriptor = await verifiedLogDescriptor(this.dependencies.storage, manifest.descriptor);
     return {
       logRef,
       stream,
@@ -220,8 +219,8 @@ export class VerificationLogsService {
       nextOffset: end,
       eof: end === size,
       base64: Buffer.concat(parts).toString('base64'),
-      complete: manifest.descriptor.complete,
-      losses: [...manifest.descriptor.losses],
+      complete: descriptor.complete,
+      losses: descriptor.losses,
     };
   }
 

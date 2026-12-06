@@ -98,6 +98,7 @@ export type DeliveryResult =
 export type Event =
   | { kind: 'attempt_deferred'; group: string; seq: number }
   | { kind: 'verification_started'; start: VerificationStart }
+  | { kind: 'verification_interrupted'; id: string; completion: VerificationCompletion }
   | {
       kind: 'verification_observed';
       id: string;

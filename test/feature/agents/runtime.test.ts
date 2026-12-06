@@ -274,6 +274,9 @@ describe('claude adapter', () => {
       'mcp__aip__swarm_report',
       'mcp__aip__swarm_artifact',
       'mcp__aip__swarm_run_show',
+      'mcp__aip__swarm_check_request',
+      'mcp__aip__swarm_check_status',
+      'mcp__aip__swarm_check_read_output',
       'mcp__aip__swarm_split',
     ]);
   });
@@ -375,6 +378,9 @@ describe('claude adapter', () => {
       'mcp__aip__swarm_report',
       'mcp__aip__swarm_artifact',
       'mcp__aip__swarm_run_show',
+      'mcp__aip__swarm_check_request',
+      'mcp__aip__swarm_check_status',
+      'mcp__aip__swarm_check_read_output',
       'mcp__aip__swarm_split',
     ]);
     expect(launch.args).toContain('Bash(git push:*)');
@@ -396,6 +402,9 @@ describe('claude adapter', () => {
       'mcp__aip__swarm_report',
       'mcp__aip__swarm_artifact',
       'mcp__aip__swarm_run_show',
+      'mcp__aip__swarm_check_request',
+      'mcp__aip__swarm_check_status',
+      'mcp__aip__swarm_check_read_output',
       'mcp__aip__swarm_split',
     ]);
     expect(launch.args).toEqual(

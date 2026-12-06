@@ -58,7 +58,7 @@ export interface VerificationPolicyV1 {
   checks: {
     id: string;
     command: string;
-    scope: 'final';
+    scope: 'target' | 'final';
     source: string;
     revision: string;
     argv: string[];

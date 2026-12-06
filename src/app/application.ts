@@ -26,6 +26,8 @@ import { Snapshots } from '../presentation/ipc/snapshots.ts';
 
 import { createActors, createIpcContext } from './actors.ts';
 import { createProtectedArtifacts } from './verification/logs.ts';
+import { syntaxVerification } from './verification/syntax-backend.ts';
+import type { VerificationExecutionPort } from '../feature/runs/ports/index.ts';
 import { wire } from './wire.ts';
 import { createLower } from './services/lower.ts';
 import { createImprovements } from './improvements/create.ts';
@@ -39,10 +41,14 @@ import { createNotifications } from './notifications/index.ts';
 import { createLifecycle } from './lifecycle.ts';
 import { DEFAULT_TIMINGS, type DaemonTimings } from './timings.ts';
 import { declarePorts, runFiles, type Ports } from './wiring.ts';
+import type { ApplicationContext } from './context/types.ts';
+export type { ApplicationContext } from './context/types.ts';
 
 export interface ApplicationOptions {
   /** Trusted observation/barrier adapter only; no command producer is installed by default. */
   verificationInputs?: VerificationInputsProvider;
+  /** Trusted supervisor only; native CLIs without containment fail closed by default. */
+  verificationExecution?: VerificationExecutionPort;
   stateDirectory: string;
   entry: string[];
   environment?: NodeJS.ProcessEnv;
@@ -91,16 +97,6 @@ export interface Application {
   stop(): Promise<void>;
 }
 
-export interface ApplicationContext {
-  options: ApplicationOptions;
-  environment: NodeJS.ProcessEnv;
-  timings: DaemonTimings;
-  database: Database;
-  socket: string;
-  now: () => number;
-  ports: Ports;
-}
-
 const stderr = (message: string): void => console.error(`[aip] ${message}`);
 
 type Lower = ReturnType<typeof createLower>;
@@ -108,6 +104,7 @@ type Lower = ReturnType<typeof createLower>;
 /** The runs and the background processes: each needs the other, the processes get closures. */
 function createRuns(context: ApplicationContext, lower: Lower) {
   const { options, timings, ports } = context;
+  const syntax = syntaxVerification(options.stateDirectory);
   let runs: RunsServices | null = null;
   const built = (): RunsServices => {
     if (runs === null) throw new Error('the runs are not built yet');
@@ -144,7 +141,9 @@ function createRuns(context: ApplicationContext, lower: Lower) {
     stats: ports.stats.port,
     agentExit: processes,
     probePolicy: (repository) => probeAdmissionPolicy(lower.config, repository),
-    verificationInputs: options.verificationInputs,
+    verificationInputs:
+      options.verificationInputs ?? (options.verificationExecution ? undefined : syntax.inputs),
+    verificationExecution: options.verificationExecution ?? syntax.execution,
   });
   runs = assembled.services;
   return { runs, processes, reserveProbe: assembled.reserveProbe };

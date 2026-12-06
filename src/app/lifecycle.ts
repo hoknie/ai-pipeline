@@ -23,7 +23,6 @@ export function createLifecycle(
     delivery,
     artifacts,
     attachments,
-    processes,
     stats,
     integrations,
     notifications,
@@ -32,6 +31,7 @@ export function createLifecycle(
   const skillCachePruner = createSkillCachePruner(services, log);
   return {
     async start() {
+      runs.engine.reconciling = true;
       // Synchronously, before the socket can process a request: the listening socket accepts a
       // probe before this method reaches its first `await`, and the first admission must see the
       // places of the plans of an earlier daemon.
@@ -41,8 +41,11 @@ export function createLifecycle(
       await integrations.secrets.recover();
       await delivery.patches.sweep();
       await artifacts.sweep();
+      const recovered = await runs.engine.serial(async () => runs.states.recover());
+      // Physical owner reconciliation can finish receipts through engine.serial itself.
+      // Keep it outside that queue and ahead of scheduling any recovered/new work.
+      await runs.checks.recover();
       await runs.engine.serial(async () => {
-        const recovered = runs.states.recover();
         queue.store.load();
         // The mode of the settings may have changed while the daemon was stopped.
         queue.scope.sync();
@@ -61,6 +64,7 @@ export function createLifecycle(
         // A delivery cut off by the restart starts again.
         for (const { state, effects } of recovered) await runs.effects.perform(state, effects);
         await sweepFinishedConversations(runs);
+        runs.engine.reconciling = false;
         await runs.engine.schedule();
         await queue.advance.resume();
         // Incidents from before the start, in finished runs too.
@@ -83,15 +87,32 @@ export function createLifecycle(
       skillCachePruner.stop();
       // Block new probe issuance while the discovery dispatcher aborts and drains.
       runs.engine.halt();
-      await services.improvements.discovery.stop();
-      await notifications.channels.stop();
-      await notifications.dispatcher.stop();
-      network.stop();
-      processes.stop();
-      await runs.engine.drain();
-      database.close();
+      await stopServices(services, database);
     },
   };
+}
+
+/** Independent owners must all receive shutdown even when one cannot confirm cleanup. */
+async function stopServices(services: DaemonServices, database: Database): Promise<void> {
+  const failures: unknown[] = [];
+  for (const stop of [
+    () => services.runs.requests.drain(),
+    () => services.runs.checks.stop(),
+    () => services.improvements.discovery.stop(),
+    () => services.notifications.channels.stop(),
+    () => services.notifications.dispatcher.stop(),
+    () => services.network.stop(),
+    () => services.processes.stop(),
+    () => services.runs.engine.drain(),
+    () => database.close(),
+  ]) {
+    try {
+      await stop();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'daemon cleanup failed');
 }
 
 /** A crash after persisting completion may leave homes of runs that no longer need recovery. */

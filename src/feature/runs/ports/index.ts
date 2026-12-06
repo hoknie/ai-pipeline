@@ -1,6 +1,12 @@
 export type { RunCheckpointsPort } from './progress/index.ts';
 export type { AgentExitPort } from './agent-exit.ts';
 export type { VerificationLogsPort } from './verification/logs.ts';
+export type {
+  VerificationExecutionPort,
+  VerificationExecutionAdmission,
+  VerificationExecutionLease,
+  VerificationExit,
+} from './verification/execution.ts';
 export type { RunAttachmentsPort } from './attachments.ts';
 export type { CommitStamp, RunCommitsPort } from './commits.ts';
 export type { DiffPort } from './diff.ts';
