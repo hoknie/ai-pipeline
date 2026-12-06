@@ -14,6 +14,7 @@ import {
   checkSyntaxPreparation,
 } from './syntax-capture.ts';
 import { SyntaxSlots } from './syntax-slots.ts';
+import { syntaxComparisonInputs } from './syntax-inputs.ts';
 
 /** A deliberately narrow production runtime. The sole untrusted input is bounded
  * .mjs text, parsed but never evaluated. It grants no general subprocess authority. */
@@ -75,5 +76,8 @@ export function syntaxVerification(stateDirectory: string): {
     reconcile: (receipt) => slots.reconcile(receipt, path(receipt.id), socket(receipt.id)),
     changed: (state) => slots.changed(state),
   };
-  return { execution, inputs: slots.inputs };
+  return {
+    execution,
+    inputs: syntaxComparisonInputs(() => (key ??= syntaxKey(directory))),
+  };
 }

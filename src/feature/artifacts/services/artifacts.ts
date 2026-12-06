@@ -113,12 +113,20 @@ export class ArtifactService {
       )
       .sort((a, b) => b.seq - a.seq);
     const record = records[0];
-    if (!record || record.size > CHECKPOINT_LIMIT * 4) return null;
+    if (
+      !record ||
+      record.runId !== params.runId ||
+      record.group !== params.group ||
+      record.size > CHECKPOINT_LIMIT * 4
+    )
+      return null;
     const storage = artifactStorageFor(this.dependencies.storages, record.uri);
-    const bytes = await storage?.get(record.uri).catch(() => null);
-    if (!bytes) return null;
+    const bytes = await storage
+      ?.get(record.uri, { runId: params.runId, key: record.id, maxBytes: CHECKPOINT_LIMIT * 4 })
+      .catch(() => null);
+    if (!bytes || bytes.length > CHECKPOINT_LIMIT * 4) return null;
     const text = bytes.toString('utf8');
-    return text.length <= CHECKPOINT_LIMIT ? { seq: record.seq, text } : null;
+    return text.length <= CHECKPOINT_LIMIT ? { seq: record.seq, text, at: record.createdAt } : null;
   }
 
   /** `artifact_publish`: a running attempt stores a file; the same name replaces its earlier one. */

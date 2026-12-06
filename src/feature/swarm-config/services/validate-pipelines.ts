@@ -25,7 +25,15 @@ import {
 
 const SPLIT_KEYS = ['specialist', 'max_groups', 'additional_prompt', 'pipeline', 'workflow'];
 
-const PIPELINE_KEYS = ['name', 'split', 'steps', 'tags', 'stages', 'variants'];
+const PIPELINE_KEYS = [
+  'name',
+  'split',
+  'steps',
+  'tags',
+  'stages',
+  'variants',
+  'continuation_envelope',
+];
 
 const STEP_KEYS = ['id', 'specialist', 'on_reject', 'additional_prompt', 'human_review'];
 
@@ -85,6 +93,14 @@ export function checkPipeline(
   // Tags are metadata for the panel: checked here, never part of the pipeline.
   if ('tags' in mapping) checkTagNames(ctx, mapping.tags, join(path, 'tags'));
   const name = 'name' in mapping ? readString(ctx, mapping.name, join(path, 'name')) : null;
+  const continuationEnvelope =
+    'continuation_envelope' in mapping
+      ? checkContinuationEnvelope(
+          ctx,
+          mapping.continuation_envelope,
+          join(path, 'continuation_envelope'),
+        )
+      : undefined;
   const split =
     'split' in mapping ? checkSplit(ctx, mapping.split, join(path, 'split'), known) : null;
   const stages =
@@ -102,6 +118,7 @@ export function checkPipeline(
       ...pipeline,
       ...(stages === undefined ? {} : { stages }),
       ...(variants.length > 0 ? { variants } : {}),
+      ...(continuationEnvelope ? { continuationEnvelope } : {}),
     };
   };
   const stepsPath = join(path, 'steps');
@@ -140,6 +157,21 @@ export function checkPipeline(
   });
   checkReviewTargets(ctx, steps, stepsPath, known);
   return withStages({ id, name: name?.trim() ?? null, split, steps });
+}
+
+function checkContinuationEnvelope(
+  ctx: ValidateContext,
+  value: unknown,
+  path: string,
+): Pipeline['continuationEnvelope'] {
+  const mapping = readMapping(ctx, value, path);
+  if (!mapping) return undefined;
+  readEntries(ctx, mapping, path, ['version']);
+  if (mapping.version !== 1) {
+    addError(ctx, join(path, 'version'), 'unsupported continuation envelope version; expected 1');
+    return undefined;
+  }
+  return { version: 1 };
 }
 
 export function checkSplit(

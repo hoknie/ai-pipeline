@@ -30,3 +30,4 @@ export { RunVerificationService, type VerificationRequest } from './verification
 export type { VerificationInputsProvider, VerificationInputLease } from './verification/context.ts';
 export { worktreePath } from './effects/worktrees.ts';
 export { authorizeCheck } from './verification/authorization.ts';
+export { readContinuationFacts } from './verification/continuation/facts.ts';

@@ -9,44 +9,28 @@ import { type Group, type Pending, isSplitGroup, stepsOf } from './group.ts';
 import { type Run, runPipeline, specialistOfStep } from './run.ts';
 import { findingsText, reviewAssignment } from './review/history.ts';
 import type { Attempt } from './attempt.ts';
+import { projectContinuation } from './continuation/project.ts';
 
 export function buildInput(
   run: Run,
   group: Group,
   pending: Pending,
   resumedFrom?: Attempt,
+  context?: { originalTask?: string; review?: ReviewAssignment; generation?: number | null },
 ): StepInput {
   const step = stepsOf(run, group)[pending.stepIndex];
   if (!step) throw new Error(`step ${pending.stepIndex} does not exist`);
   const specialist = specialistOfStep(run, group, step);
   if (!specialist) throw new Error(`specialist ${step.specialist} does not exist`);
-  const review = reviewAssignment(run, group, pending);
+  const review = context?.review ?? reviewAssignment(run, group, pending);
   const continuation = continuationOf(group, step.id, review, resumedFrom);
   const reports = group.attempts.filter(
     (attempt) => attempt.status === 'finished' && attempt.report,
   );
   const latest = new Map(reports.map((attempt) => [attempt.stepId, attempt]));
   const attempts = review ? latestOutcomes(reports) : reports;
-  const previous: PreviousStep[] = (continuation ? [] : attempts).flatMap((attempt) =>
-    attempt.status === 'finished' && attempt.report
-      ? [
-          {
-            stepId: attempt.stepId,
-            specialist: attempt.specialist,
-            verdict: attempt.report.verdict,
-            summary: [
-              review ? outcomeSummary(group, attempt) : attempt.report.summary,
-              !review && latest.get(attempt.stepId) === attempt && attempt.report.review
-                ? findingsText(attempt.report.review.findings)
-                : '',
-            ]
-              .filter(Boolean)
-              .join('\n\n'),
-          },
-        ]
-      : [],
-  );
-  return {
+  const previous = previousSteps(group, continuation ? [] : attempts, latest, !!review);
+  const input: StepInput = {
     ...(review ? { review: structuredClone(review) } : {}),
     ...(review ? { decisionCount: group.decisions.length } : {}),
     ...(continuation ? { continuation } : {}),
@@ -59,7 +43,9 @@ export function buildInput(
     specialistName: specialist.name,
     skills: [...specialist.skills],
     previous,
-    feedback: review ? reviewFeedback(pending.feedback, review, reports) : pending.feedback,
+    feedback: review
+      ? reviewFeedback(pending.feedback, review, reports, run.continuationEnvelope?.version === 1)
+      : pending.feedback,
     humanAnswer:
       review && group.decisions.some((decision) => decision.answer === pending.humanAnswer)
         ? null
@@ -88,6 +74,48 @@ export function buildInput(
         }
       : {}),
   };
+  if (run.continuationEnvelope?.version === 1)
+    input.continuationEnvelope = projectContinuation(
+      run,
+      group,
+      pending,
+      input,
+      buildPrompt(specialist.prompt, group.task, step.additionalPrompt ?? null) +
+        splitInstruction(run, group),
+      (attempt) => outcomeSummary(group, attempt),
+      context?.originalTask,
+      (decision) => (review ? decisionQuestion(group, decision) : decision.question),
+    );
+  if (input.continuationEnvelope && context?.generation !== undefined)
+    input.continuationEnvelope.provenance.generation = context.generation;
+  return input;
+}
+
+function previousSteps(
+  group: Group,
+  attempts: Attempt[],
+  latest: Map<string, Attempt>,
+  review: boolean,
+): PreviousStep[] {
+  return attempts.flatMap((attempt) =>
+    attempt.status === 'finished' && attempt.report
+      ? [
+          {
+            stepId: attempt.stepId,
+            specialist: attempt.specialist,
+            verdict: attempt.report.verdict,
+            summary: [
+              review ? outcomeSummary(group, attempt) : attempt.report.summary,
+              !review && latest.get(attempt.stepId) === attempt && attempt.report.review
+                ? findingsText(attempt.report.review.findings)
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+          },
+        ]
+      : [],
+  );
 }
 
 /** A question must not overwrite the last substantive completed result of a step. */
@@ -133,7 +161,7 @@ function continuationOf(
 }
 
 /** Keep the latest useful outcome, but do not replay details already carried by the ledger. */
-function outcomeSummary(group: Group, attempt: Attempt): string {
+export function outcomeSummary(group: Group, attempt: Attempt): string {
   let summary = attempt.report!.summary;
   const findings = group.attempts.flatMap((item) => item.report?.review?.findings ?? []);
   const fragments = findings.map((finding) => findingsText([finding]));
@@ -158,16 +186,30 @@ function reviewFeedback(
   feedback: string | null,
   review: ReviewAssignment,
   reports: Attempt[],
+  envelope: boolean,
 ): string | null {
-  return feedback === findingsText(review.findings) ||
+  if (
+    feedback === findingsText(review.findings) ||
     reports.some(
       (attempt) =>
         attempt.report?.review &&
         attempt.report.feedback === feedback &&
         duplicatesFindings(feedback, attempt.report.review.findings),
     )
-    ? null
-    : feedback;
+  )
+    return null;
+  if (!feedback || !envelope) return feedback;
+  const snapshots = [
+    review.findings,
+    ...reports.flatMap((a) => (a.report?.review ? [a.report.review.findings] : [])),
+  ];
+  for (const findings of snapshots) {
+    if (!findings.length) continue;
+    feedback = `\n${feedback}\n`
+      .replaceAll(`\n${findingsText(findings)}\n`, '\nSee the current structured handoff.\n')
+      .slice(1, -1);
+  }
+  return feedback;
 }
 
 function duplicatesFindings(text: string | null, findings: ReviewAssignment['findings']): boolean {
@@ -181,7 +223,7 @@ function duplicatesFindings(text: string | null, findings: ReviewAssignment['fin
 }
 
 /** Only daemon-owned quoted context is projected out; answers and arbitrary questions stay verbatim. */
-function decisionQuestion(group: Group, decision: HumanDecision): string {
+export function decisionQuestion(group: Group, decision: HumanDecision): string {
   const asking = group.attempts.find((attempt) => attempt.seq === decision.attemptSeq);
   if (!asking?.report) return decision.question;
   const question = decision.question;

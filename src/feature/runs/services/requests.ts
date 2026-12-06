@@ -207,6 +207,7 @@ export class RunRequests {
       baseCommit: base.run.baseCommit,
       config: base.run.config,
       configIsResolved: true,
+      continuationEnvelope: base.run.continuationEnvelope ?? null,
       dirtyWarning: false,
       groups: probeGroups(base),
       split: base.split !== null,

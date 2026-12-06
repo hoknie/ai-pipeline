@@ -193,6 +193,7 @@ export function dropImprovementTables(database: import('node:sqlite').DatabaseSy
 
 /** Removes receipt storage when constructing a pre-receipt database fixture. */
 export function dropVerificationTables(database: import('node:sqlite').DatabaseSync): void {
+  dropColumn(database, 'runs', 'continuation_envelope_json');
   database.exec('DROP TABLE IF EXISTS verification_receipts');
   dropColumn(database, 'runs', 'verification_policy_json');
 }

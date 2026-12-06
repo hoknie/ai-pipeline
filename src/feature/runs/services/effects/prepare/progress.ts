@@ -39,14 +39,31 @@ export async function loadCheckpoint(
   dependencies: EffectDependencies,
   prepared: Prepared,
 ): Promise<void> {
-  prepared.checkpoint =
-    (await dependencies.checkpoints?.checkpoint({
+  try {
+    const note = await dependencies.checkpoints?.checkpoint({
       runId: prepared.state.run.id,
       group: prepared.key.group,
       step: prepared.attempt.stepId,
       specialist: prepared.attempt.specialist,
       beforeSeq: prepared.key.seq,
-    })) ?? undefined;
+    });
+    const author = prepared.group.attempts.find((attempt) => attempt.seq === note?.seq);
+    prepared.checkpoint =
+      note && author
+        ? {
+            ...note,
+            specialist: author.specialist,
+            at: note.at ?? author.finishedAt ?? author.startedAt,
+            ageMs: Math.max(
+              0,
+              dependencies.now() - (note.at ?? author.finishedAt ?? author.startedAt),
+            ),
+          }
+        : undefined;
+  } catch {
+    // An optional artifact may have been cleaned up or become unreadable. It cannot erase facts.
+    prepared.checkpoint = undefined;
+  }
 }
 
 /** Queue and persist the session immediately, before a timeout can discard the exit metadata. */
