@@ -40,6 +40,7 @@ import type { UsageBuffers } from './usage.ts';
 import { ensureGroupWorktree, logPath, workspaceOf } from './worktrees.ts';
 import { finishAttempt } from './conversations/outcome.ts';
 import { checkpointHistory } from './conversations/history.ts';
+import { guardProbeInput, readyToLaunch } from './prepare/probe-input.ts';
 
 /** The parts of the effects an attempt of a specialist uses. */
 export interface AttemptParts {
@@ -67,6 +68,8 @@ export class AttemptStarter {
   }
 
   private async startNow(state: RunState, slug: string, seq: number): Promise<void> {
+    if (!(await guardProbeInput(this.dependencies, state, { run: state.run.id, group: slug, seq })))
+      return;
     const prepared = await this.prepare(state, slug, seq);
     if (prepared === null) return;
     const { key, specialist, runtime } = prepared;
@@ -102,6 +105,11 @@ export class AttemptStarter {
     await this.parts.outside.begin(state, key);
     let process: SupervisedProcess;
     try {
+      if (!(await readyToLaunch(this.dependencies, prepared))) {
+        this.release(token);
+        this.parts.outside.forget(key);
+        return;
+      }
       process = this.launch(prepared, directory, token, skills.directory, skills.lessons === true);
     } catch (error) {
       this.release(token);
@@ -157,13 +165,21 @@ export class AttemptStarter {
       });
       return null;
     }
-    const problem = runtimeProblem(this.dependencies, state.run.repository, attempt.runtime);
+    const problem = runtimeProblem(
+      this.dependencies,
+      state.run.repository,
+      attempt.runtime,
+      state.run.origin === 'experiment' ? state.run.config.runtimes : undefined,
+    );
     if (problem) {
       await this.fail(state, key, problem);
       return null;
     }
     const { config, agents } = this.dependencies;
-    const settings = config.runtimeSettings(state.run.repository);
+    const settings =
+      state.run.origin === 'experiment'
+        ? state.run.config.runtimes
+        : config.runtimeSettings(state.run.repository);
     if (typeof settings === 'string') return null;
     const runtime = agents.runtimeFor(attempt.runtime, settings);
     let worktree: string;
@@ -198,6 +214,7 @@ export class AttemptStarter {
       return null;
     }
     let attachments: string | null = null;
+    if (!(await guardProbeInput(this.dependencies, state, key))) return null;
     if (state.run.attachments.length > 0) {
       try {
         attachments = await this.dependencies.attachments.materialize(state.run);
@@ -262,6 +279,7 @@ export class AttemptStarter {
       },
     });
     if (launch.sessionId) attempt.sessionId = launch.sessionId;
+    delete attempt.unspawnedPending;
     context.save(state);
     const log = logPath(state, group.slug, key.seq);
     return launchProcess(launch, {

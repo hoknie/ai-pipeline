@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { improvementDetailSchema, improvementPageSchema, improvementStateSchema } from './state.ts';
+import {
+  improvementDetailSchema,
+  improvementPageSchema,
+  improvementStateSchema,
+  improvementReasonSchema,
+} from './state.ts';
 import { detectionViewSchema } from './detection.ts';
 
 const amount = z.number().finite().nonnegative();
@@ -29,6 +34,30 @@ const usageSchema = z.strictObject({
 export const improvementResourcesSchema = z.strictObject({
   reservations: z.array(reservationSchema),
   usage: z.strictObject({ analysis: usageSchema, generation: usageSchema }),
+  probes: z
+    .array(
+      z.strictObject({
+        id: z.string(),
+        status: z.enum(['planned', 'admitted', 'running', 'done', 'cancelled']),
+        experimentId: z.string(),
+        reason: z.string().nullable(),
+        admissionReason: improvementReasonSchema.optional(),
+        spent: z
+          .strictObject({ runs: counter, tokens: counter, unknownTokens: z.boolean() })
+          .optional(),
+        runIds: z
+          .array(
+            z.strictObject({
+              candidate: z.string(),
+              repetition: counter.min(1),
+              runId: z.string(),
+            }),
+          )
+          .optional(),
+        comparisonRef: z.string().nullable(),
+      }),
+    )
+    .optional(),
 });
 export const improvementListResultSchema = improvementPageSchema.extend({
   items: z.array(improvementStateSchema.extend({ resources: improvementResourcesSchema })),

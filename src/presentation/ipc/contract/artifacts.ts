@@ -6,6 +6,22 @@ import {
 } from '../../../feature/artifacts/types/index.ts';
 import { target } from './runs.ts';
 import { z } from 'zod';
+import { VERIFICATION_LOG_PAGE_MAX } from '../../../feature/runs/types/index.ts';
+
+export const verificationLogScopeSchema = z.object({
+  runId: z.string().min(1),
+  groupId: z.string().min(1),
+  stepId: z.string().min(1),
+  unitId: z.string().min(1),
+  attemptSeq: z.number().int().positive(),
+  generation: z.number().int().nonnegative().nullable(),
+  invocationId: z.string().min(1),
+});
+const verificationLogRead = {
+  scope: verificationLogScopeSchema,
+  logRef: z.string().uuid(),
+  token: z.string().min(1).optional(),
+};
 
 /** A file a specialist publishes outside of git: exactly one of `content` and `path`. */
 export const artifactPublishParams = z
@@ -24,6 +40,16 @@ export const artifactPublishParams = z
   });
 
 export const artifactsRequests = [
+  z.object({ method: z.literal('verification_log'), params: z.object(verificationLogRead) }),
+  z.object({
+    method: z.literal('verification_log_page'),
+    params: z.object({
+      ...verificationLogRead,
+      stream: z.enum(['stdout', 'stderr']),
+      offset: z.number().int().nonnegative(),
+      limit: z.number().int().min(1).max(VERIFICATION_LOG_PAGE_MAX),
+    }),
+  }),
   z.object({ method: z.literal('group_artifacts'), params: z.object(target) }),
   z.object({
     method: z.literal('artifact'),

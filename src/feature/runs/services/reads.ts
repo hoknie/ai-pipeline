@@ -32,10 +32,33 @@ export interface WorkerRunRead {
 
 /** Reads of a run that need the files of its attempts. */
 export class RunReads {
-  private readonly dependencies: { states: RunStates; effects: RunEffects; agents: AgentsService };
+  private readonly dependencies: {
+    states: RunStates;
+    effects: RunEffects;
+    agents: AgentsService;
+    persistedIds?: () => string[];
+    persistedLogRefs?: () => string[];
+  };
 
-  constructor(dependencies: { states: RunStates; effects: RunEffects; agents: AgentsService }) {
+  constructor(dependencies: {
+    states: RunStates;
+    effects: RunEffects;
+    agents: AgentsService;
+    persistedIds?: () => string[];
+    persistedLogRefs?: () => string[];
+  }) {
     this.dependencies = dependencies;
+  }
+
+  persistedIds(): string[] {
+    if (!this.dependencies.persistedIds) throw new Error('persisted run reader is not configured');
+    return this.dependencies.persistedIds();
+  }
+
+  persistedLogRefs(): string[] {
+    if (!this.dependencies.persistedLogRefs)
+      throw new Error('persisted log reader is not configured');
+    return this.dependencies.persistedLogRefs();
   }
 
   /** The group of the run; throws when there is none. */

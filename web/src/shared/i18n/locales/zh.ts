@@ -616,6 +616,9 @@ export const zh: Dictionary = {
   },
   runs: {
     reviewCycle: {
+      receipt: '验证凭证',
+      historicalOutcome: '历史结果',
+      freshnessUnknown: '时效性未知：尚未检查当前输入和日志完整性。',
       title: '审查循环',
       blocker: '阻断',
       major: '重要',

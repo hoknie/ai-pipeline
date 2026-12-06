@@ -1,8 +1,48 @@
 import type { DaemonServices } from '../presentation/ipc/services.ts';
 import type { Publisher } from '../presentation/ipc/publisher.ts';
+import { improvementProbeHold } from './improvements/automation/probe-hold.ts';
 
 import { integrationOperations } from './integration-operations.ts';
 import type { Ports } from './wiring.ts';
+import type { RunAttachmentsPort } from '../feature/runs/ports/index.ts';
+
+function attachmentPort(services: DaemonServices): RunAttachmentsPort {
+  return {
+    materialize: (run) => services.attachments.materialize(run),
+    read: async (run, id) =>
+      (await services.attachments.content(run.id, id, run.attachments)).bytes,
+  };
+}
+
+/** The queue's execution port and its separate read-only research admission policy. */
+function queuePort(services: DaemonServices) {
+  const { advance } = services.queue;
+  return {
+    runChanged: advance.runChanged.bind(advance),
+    wakeMoments: advance.wakeMoments.bind(advance),
+    resume: advance.resume.bind(advance),
+    onLimitOf: advance.onLimitOf.bind(advance),
+    automaticProbeHold: (
+      repository: string,
+      experimentId?: string,
+      provider?: string | null,
+      runId?: string,
+      issuing?: readonly string[],
+    ) => improvementProbeHold(services, repository, experimentId, provider, runId, issuing),
+  };
+}
+
+function configPort(services: DaemonServices, publications: ReturnType<Publisher['ports']>) {
+  return {
+    configChanged: (repository: string) => {
+      publications.config.configChanged(repository);
+      services.observers.request();
+      services.queue.scope.request();
+      const { engine } = services.runs;
+      void engine.serial(() => engine.schedule()).catch(() => undefined);
+    },
+  };
+}
 
 /** Sets every port against the arrows: the publisher, the queue, the observers and the diffs. */
 export function wire(ports: Ports, services: DaemonServices, publisher: Publisher): void {
@@ -11,18 +51,7 @@ export function wire(ports: Ports, services: DaemonServices, publisher: Publishe
   ports.repos.set(publications.repos);
   ports.tags.set(publications.tags);
   // Settings of a runtime may have changed: observers look at the incidents again.
-  ports.config.set({
-    configChanged: (repository) => {
-      publications.config.configChanged(repository);
-      services.observers.request();
-      // The queue mode is a setting of the shared settings.yaml.
-      services.queue.scope.request();
-      // The limits and the pools are settings of the same file: the waits and the free places are
-      // looked at again, queued after the change of the mode, without a run event.
-      const { engine } = services.runs;
-      void engine.serial(() => engine.schedule()).catch(() => undefined);
-    },
-  });
+  ports.config.set(configPort(services, publications));
   ports.integrations.set(integrationOperations(services));
   // The channels follow the connections; the notifications follow the runs.
   ports.integrationChanges.set({
@@ -68,7 +97,8 @@ export function wire(ports: Ports, services: DaemonServices, publisher: Publishe
     },
   });
   ports.checkpoints.set(services.artifacts);
-  ports.attachments.set({ materialize: (run) => services.attachments.materialize(run) });
+  ports.verificationLogs.set(services.verificationLogs);
+  ports.attachments.set(attachmentPort(services));
   // The MCP servers of a specialist that go through a connection of a service registry.
   ports.remoteMcp.set({
     resolve: (project, connection) => {
@@ -86,7 +116,7 @@ export function wire(ports: Ports, services: DaemonServices, publisher: Publishe
   ports.registryProject.set({
     projectFor: (project, servers) => services.serviceRegistry.links.projectFor(project, servers),
   });
-  ports.queue.set(services.queue.advance);
+  ports.queue.set(queuePort(services));
   ports.observe.set(services.observers);
   ports.repair.set(services.observers);
   ports.diff.set({

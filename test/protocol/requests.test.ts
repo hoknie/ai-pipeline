@@ -10,6 +10,18 @@ const run = { runId: 'r' };
 const target = { runId: 'r', group: 'g' };
 const repository = { repository: '/repo' };
 const written = { ...repository, kind: 'specialist', id: 'dev', value: {}, revision: null };
+const verificationLog = {
+  logRef: '123e4567-e89b-42d3-a456-426614174000',
+  scope: {
+    runId: 'r',
+    groupId: 'g',
+    stepId: 'code',
+    unitId: 'unit',
+    attemptSeq: 1,
+    generation: null,
+    invocationId: 'invocation',
+  },
+};
 
 /** The smallest valid params of every IPC method. */
 const SAMPLES: Record<Method, unknown> = {
@@ -26,6 +38,8 @@ const SAMPLES: Record<Method, unknown> = {
   group_file_diff: { ...target, path: 'a.ts' },
   group_artifacts: target,
   artifact: { ...target, id: 'a1' },
+  verification_log: verificationLog,
+  verification_log_page: { ...verificationLog, stream: 'stdout', offset: 0, limit: 65536 },
   attachment: { ...run, id: 'a1' },
   run_patch: run,
   run_lessons: run,
@@ -38,6 +52,7 @@ const SAMPLES: Record<Method, unknown> = {
   improvement_settings_set: { scope: 'global', patch: { mode: 'off' }, expectedRevision: 'v1' },
   improvement_list: repository,
   improvement_show: { ...repository, id: 'i1' },
+  improvement_cancel: { ...repository, id: 'i1' },
   config_catalog: repository,
   config_models: { ...repository, refresh: true },
   config_providers: repository,
@@ -248,9 +263,9 @@ describe('provider requests of the shared level', () => {
 });
 
 describe('IPC requests', () => {
-  it('has 164 methods, each in the request schema once', () => {
+  it('has 167 methods, each in the request schema once', () => {
     const declared = requestSchema.options.map((option) => option.shape.method.value);
-    expect(methods).toHaveLength(164);
+    expect(methods).toHaveLength(167);
     expect(new Set(declared).size).toBe(declared.length);
     expect([...declared].sort()).toEqual([...methods].sort());
   });

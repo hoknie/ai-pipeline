@@ -646,6 +646,9 @@ export const ru: Dictionary = {
   },
   runs: {
     reviewCycle: {
+      receipt: 'Квитанция проверки',
+      historicalOutcome: 'Исторический исход',
+      freshnessUnknown: 'Свежесть неизвестна: текущие входы и целостность журнала не проверены.',
       title: 'Цикл ревью',
       blocker: 'Блокирующее',
       major: 'Существенное',

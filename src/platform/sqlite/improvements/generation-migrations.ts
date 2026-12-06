@@ -1,7 +1,9 @@
 import { IMPROVEMENT_GENERATION_CALL_MIGRATION } from './generation-call-migration.ts';
 import { IMPROVEMENT_CANDIDATE_MIGRATION } from './candidate-migration.ts';
+import { IMPROVEMENT_PROBE_INTENTS_MIGRATION } from './probe-intent-migration.ts';
 
 export const GENERATION_MIGRATIONS = [
   IMPROVEMENT_GENERATION_CALL_MIGRATION,
   IMPROVEMENT_CANDIDATE_MIGRATION,
+  IMPROVEMENT_PROBE_INTENTS_MIGRATION,
 ];

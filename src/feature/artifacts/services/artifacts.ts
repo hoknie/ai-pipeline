@@ -26,6 +26,7 @@ export interface ArtifactDependencies {
   runs: Pick<RunsServices, 'states' | 'reads' | 'effects' | 'engine'>;
   now: () => number;
   publish: ArtifactsPublishPort;
+  sweepVerificationLogs?: () => Promise<void>;
 }
 
 /** A file a specialist publishes from its attempt: its content or a path in the worktree. */
@@ -47,6 +48,7 @@ export class ArtifactService {
 
   /** Removes artifact files of runs the database does not know and files it has no record of. */
   async sweep(): Promise<void> {
+    await this.dependencies.sweepVerificationLogs?.();
     const keep = this.dependencies.artifacts.artifactUris();
     for (const storage of this.dependencies.storages) {
       await storage.sweep(keep).catch(() => undefined);

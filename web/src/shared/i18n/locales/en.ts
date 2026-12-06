@@ -634,6 +634,10 @@ export const en = {
   },
   runs: {
     reviewCycle: {
+      receipt: 'Verification receipt',
+      historicalOutcome: 'Historical outcome',
+      freshnessUnknown:
+        'Freshness unknown: current inputs and log integrity have not been checked.',
       title: 'Review cycle',
       blocker: 'Blocker',
       major: 'Major',

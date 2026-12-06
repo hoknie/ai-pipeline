@@ -2,6 +2,13 @@ import type { RunStatsPort } from '../../ports/stats/index.ts';
 import type { ProbeSummary } from '../../types/probe/harness-comparison.ts';
 import type { ProbeCheckResult } from '../../types/probe/experiment.ts';
 import { allGroups, isRunFinished, runPipeline, type RunState } from '../../types/run.ts';
+import { COMMAND_RUNTIME } from '../../types/constants.ts';
+import type { Attempt } from '../../types/attempt.ts';
+
+/** Command actions have no outside-tree capture, including legacy records without a flag. */
+function outsideKnown({ attempt }: { attempt: Attempt }): boolean {
+  return attempt.runtime !== COMMAND_RUNTIME && !attempt.outsideChangesUnknown;
+}
 
 /** Adapts one probe and the journal for that run without treating a check as delivery. */
 export function harnessProbe(
@@ -39,9 +46,10 @@ export function harnessProbe(
   // Journal token zeros are also placeholders for absent usage, not measurements.
   const tokensKnown = attempts.every(
     ({ attempt }) =>
-      attempt.usage != null &&
-      typeof attempt.usage.inputTokens === 'number' &&
-      typeof attempt.usage.outputTokens === 'number',
+      attempt.runtime === COMMAND_RUNTIME ||
+      (attempt.usage != null &&
+        typeof attempt.usage.inputTokens === 'number' &&
+        typeof attempt.usage.outputTokens === 'number'),
   );
   return {
     runId: state.run.id,
@@ -59,9 +67,10 @@ export function harnessProbe(
     denials: finished
       ? attempts.reduce((total, { attempt }) => total + (attempt.denials?.length ?? 0), 0)
       : null,
-    outsideChanges: finished
-      ? attempts.reduce((total, { attempt }) => total + (attempt.outsideChanges?.length ?? 0), 0)
-      : null,
+    outsideChanges:
+      finished && state.run.config.outsideChanges !== 'off' && attempts.every(outsideKnown)
+        ? attempts.reduce((total, { attempt }) => total + (attempt.outsideChanges?.length ?? 0), 0)
+        : null,
     reviewerGroups: state.groups.map((group) => group.slug),
     reviewerAttempts: state.groups
       .flatMap((group) => group.attempts.map((attempt) => ({ group, attempt })))

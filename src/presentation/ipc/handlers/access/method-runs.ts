@@ -55,6 +55,9 @@ export const runMethods = {
   group_file_diff: onRun('run.read'),
   group_artifacts: onRun('run.read'),
   artifact: onRun('run.read'),
+  // The protected service checks live run ABAC or exact worker scope on every page.
+  verification_log: worker,
+  verification_log_page: worker,
   attachment: onRun('run.read'),
   transcript: onRun('run.read'),
   // the calls of a worker carry its report token, not a user

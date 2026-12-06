@@ -10,15 +10,21 @@ export function completedProbes(
     const state = states.lookup(id);
     return state !== undefined && isRunFinished(state);
   };
+  const materialized = (experiment: ProbeExperiment) => [
+    ...experiment.runs,
+    ...(experiment.pendingRuns ?? []).filter((run) => states.lookup(run.runId) !== undefined),
+  ];
   const members = new Set(
-    experiments.flatMap((experiment) => experiment.runs.map((run) => run.runId)),
+    experiments.flatMap((experiment) =>
+      [...experiment.runs, ...(experiment.pendingRuns ?? [])].map((run) => run.runId),
+    ),
   );
   return [
     ...experiments
       .filter(
         (experiment) =>
           (experiment.stopped !== null || experiment.runs.length >= experiment.planned) &&
-          experiment.runs.every((run) => finished(run.runId)),
+          materialized(experiment).every((run) => finished(run.runId)),
       )
       .map((experiment) => experiment.id),
     ...probes

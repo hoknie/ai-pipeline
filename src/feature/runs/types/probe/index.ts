@@ -2,6 +2,7 @@ export * from './compare.ts';
 export * from './experiment.ts';
 export * from './harness.ts';
 export * from './observation.ts';
+export * from './pair-report.ts';
 export * from './plan.ts';
 export * from './probe.ts';
 export * from './proposal.ts';

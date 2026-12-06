@@ -18,7 +18,10 @@ import { CONFIG_TEXT, finish, run, runningAttempt, step } from './helpers.ts';
 const LIMITED = CONFIG_TEXT.replace('coder: { name: Coder,', 'coder: { name: Coder, max: 1,');
 
 /** Groups of the run go through `plan` and wait for `code`. */
-function planned(groups: number, options: { id?: string; now?: number; max?: number } = {}) {
+function planned(
+  groups: number,
+  options: { id?: string; now?: number; max?: number; probeOf?: string | null } = {},
+) {
   const state = run(groups, { configText: LIMITED, ...options });
   step(state);
   for (let index = 1; index <= groups; index++) finish(state, 'done', { slug: `group-${index}` });
@@ -37,6 +40,18 @@ function withMax(state: RunState, max: number): RunState {
 }
 
 describe('planDispatch', () => {
+  it('starts an ordinary run before an older probe run when one place is free', () => {
+    // A probe of an experiment yields to the tasks: the younger ordinary run starts first.
+    const probe = planned(1, { id: 'run-probe', now: 1000, max: 1, probeOf: 'source' });
+    const ordinary = planned(1, { id: 'run-ordinary', now: 2000, max: 1 });
+    const plan = planDispatch([probe, ordinary], 1500);
+    expect(plan.start.map((entry) => entry.state.run.id)).toEqual(['run-ordinary']);
+    // The probe missed the one free place: a visible wait, never a stop of the queue.
+    expect(plan.waits.get(waitKey('run-probe', 'group-1'))).toMatchObject({
+      max: 1,
+    });
+  });
+
   it('starts what dispatch starts and leaves the state untouched', () => {
     const state = planned(3);
     const before = structuredClone(state);

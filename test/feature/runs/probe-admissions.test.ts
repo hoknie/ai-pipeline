@@ -28,8 +28,18 @@ describe('the admissions of the probe budget', () => {
       const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
       expect(admissions.probes().sort(byId)).toEqual(
         [
-          { id: probe.run.id, probeOf: ordinary.run.id, createdAt: probe.run.createdAt },
-          { id: nested.run.id, probeOf: probe.run.id, createdAt: nested.run.createdAt },
+          {
+            id: probe.run.id,
+            probeOf: ordinary.run.id,
+            createdAt: probe.run.createdAt,
+            title: null,
+          },
+          {
+            id: nested.run.id,
+            probeOf: probe.run.id,
+            createdAt: nested.run.createdAt,
+            title: null,
+          },
         ].sort(byId),
       );
     } finally {

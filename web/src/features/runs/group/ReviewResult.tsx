@@ -45,10 +45,11 @@ export function ReviewResult({ attempt }: { attempt: AttemptView }) {
             </p>
           ))}
           {attempt.implementation.checks.map((check) => (
-            <p key={check.command}>
-              <code>{check.command}</code> · {t(`runs.reviewCycle.${check.result}`)}:{' '}
-              {check.evidence}
-            </p>
+            <CheckResult
+              key={check.receiptId ?? check.command}
+              check={check}
+              resolvedChecks={attempt.resolvedChecks}
+            />
           ))}
         </>
       ) : null}
@@ -65,5 +66,40 @@ export function ReviewResult({ attempt }: { attempt: AttemptView }) {
         </>
       ) : null}
     </section>
+  );
+}
+
+function CheckResult({
+  check,
+  resolvedChecks,
+}: {
+  check: NonNullable<AttemptView['implementation']>['checks'][number];
+  resolvedChecks: AttemptView['resolvedChecks'];
+}) {
+  const { t } = useTranslation();
+  if (check.receiptId === undefined) {
+    return (
+      <p>
+        <code>{check.command}</code> · {t(`runs.reviewCycle.${check.result}`)}: {check.evidence}
+      </p>
+    );
+  }
+  const resolved = resolvedChecks?.find((item) => item.receiptId === check.receiptId);
+  return (
+    <div className="space-y-1">
+      <p>
+        {t('runs.reviewCycle.receipt')}: <code>{check.receiptId}</code>
+      </p>
+      {resolved ? (
+        <>
+          <p>
+            <code>{resolved.command}</code> · {t('runs.reviewCycle.historicalOutcome')}:{' '}
+            <code>{resolved.result}</code>
+          </p>
+          <p>{resolved.evidence}</p>
+        </>
+      ) : null}
+      <p>{t('runs.reviewCycle.freshnessUnknown')}</p>
+    </div>
   );
 }

@@ -45,6 +45,11 @@ export const ACTIONS: readonly ActionInfo[] = [
   { name: 'queue.add', description: 'add a task to a queue', resource: 'project' },
   { name: 'queue.edit', description: 'edit, remove, start now or return a task', resource: 'task' },
   { name: 'queue.control', description: 'start, pause or configure a queue', resource: 'project' },
+  {
+    name: 'improvement.cancel',
+    description: 'cancel an improvement and stop its active probes',
+    resource: 'project',
+  },
   { name: 'tag.write', description: 'add, edit or remove a tag of a project', resource: 'project' },
   {
     name: 'config.read',

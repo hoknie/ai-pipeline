@@ -2,9 +2,19 @@ import { blocksReview } from '../../../agents/types/index.ts';
 import type { Attempt, Report } from '../attempt.ts';
 import type { Group } from '../group.ts';
 import { reviewHistory } from './history.ts';
+import { sameVerificationFacts } from '../verification/equality.ts';
+import {
+  resolveVerificationReport,
+  type VerificationReportContext,
+} from '../verification/reports.ts';
 
 /** Semantic checks use earlier saved reports, never an agent's claim that a finding disappeared. */
-export function validateCycleReport(group: Group, attempt: Attempt, report: Report): string | null {
+export function validateCycleReport(
+  group: Group,
+  attempt: Attempt,
+  report: Report,
+  verification?: VerificationReportContext,
+): string | null {
   const assignment = attempt.input.review;
   if (!assignment) return null;
   if (report.verdict === 'needs_human')
@@ -41,6 +51,25 @@ export function validateCycleReport(group: Group, attempt: Attempt, report: Repo
     )
   )
     return 'resolution refers to an unknown finding';
+  if (assignment.verification) {
+    if (!verification || !sameVerificationFacts(verification.policy, assignment.verification))
+      return 'missing current daemon verification facts for frozen policy';
+    if (
+      verification.scope.runId !== assignment.revision!.run ||
+      verification.scope.groupId !== group.slug ||
+      verification.scope.stepId !== attempt.stepId ||
+      verification.scope.unitId !== attempt.stepId ||
+      verification.scope.revision !== assignment.verification.revision ||
+      verification.scope.attemptSeq !== attempt.seq ||
+      verification.scope.generation !== attempt.generation ||
+      verification.scope.inputRev !== JSON.stringify(assignment.revision)
+    )
+      return 'daemon verification context belongs to another attempt';
+    return resolveVerificationReport(implementation, assignment.requiredChecks, verification)
+      .problem;
+  }
+  if (implementation.checks.some((check) => check.receiptId !== undefined))
+    return 'receipt references require explicit verification policy';
   for (const command of assignment.requiredChecks) {
     if (!implementation.checks.some((item) => item.command === command && item.result === 'passed'))
       return `required check has not passed: ${command}`;
@@ -87,8 +116,7 @@ function validateRevision(group: Group, attempt: Attempt): string | null {
     source.reviewerStep !== revision.reviewerStep ||
     source.round !== revision.round ||
     source.implementationSeq !== implementation.seq ||
-    JSON.stringify(assignment.implementation) !==
-      JSON.stringify(implementation.report.implementation)
+    !sameVerificationFacts(assignment.implementation, implementation.report.implementation)
   )
     return 'review requires a fresh completed implementation of its daemon revision';
   return null;

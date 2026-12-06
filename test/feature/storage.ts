@@ -18,6 +18,8 @@ import { TagRepository } from '../../src/feature/tags/repositories/index.ts';
 /** A database with the repositories of every feature on it, the way `app` assembles them. */
 export function openStorage(path: string) {
   const database = new Database(path);
+  // Disposable test databases need no disk flush for every fixture schema rewrite.
+  database.exec('PRAGMA synchronous = OFF');
   const runs = new RunRepository(database);
   return {
     database,
@@ -52,7 +54,6 @@ export function maxTaskNumber(storage: Storage, repository: string): number {
 export function temporaryStorage(): Storage {
   const directory = ensureDirectory(join(mkdtempSync(join(tmpdir(), 'aip-store-')), 'aip'));
   const storage = openStorage(databasePath(directory));
-  storage.database.exec('PRAGMA synchronous = OFF');
   return storage;
 }
 
@@ -83,6 +84,7 @@ export function dropProjectAttributes(database: import('node:sqlite').DatabaseSy
 
 /** Takes away the columns of the newest migrations (the probe budget, the origin of a record in the journal, the harness of a run, the tag inheritance and the cleanup time), when they are there. */
 export function dropQueueFilter(database: import('node:sqlite').DatabaseSync): void {
+  dropVerificationTables(database);
   dropImprovementTables(database);
   // The newest migrations add the table of the probe admissions and the origin of a record.
   database.exec('DROP TABLE IF EXISTS probe_admissions');
@@ -163,6 +165,7 @@ export function dropQueueFilter(database: import('node:sqlite').DatabaseSync): v
 export function dropImprovementTables(database: import('node:sqlite').DatabaseSync): void {
   dropColumn(database, 'runs', 'origin');
   for (const table of [
+    'improvement_probe_intents',
     'improvement_candidate_suppressions',
     'improvement_candidate_sources',
     'improvement_candidate_fingerprints',
@@ -186,6 +189,12 @@ export function dropImprovementTables(database: import('node:sqlite').DatabaseSy
     'improvements',
   ])
     database.exec(`DROP TABLE IF EXISTS ${table}`);
+}
+
+/** Removes receipt storage when constructing a pre-receipt database fixture. */
+export function dropVerificationTables(database: import('node:sqlite').DatabaseSync): void {
+  database.exec('DROP TABLE IF EXISTS verification_receipts');
+  dropColumn(database, 'runs', 'verification_policy_json');
 }
 
 function dropColumn(database: import('node:sqlite').DatabaseSync, table: string, name: string) {

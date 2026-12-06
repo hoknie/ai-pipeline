@@ -4,6 +4,7 @@ import {
   improvementSettingsResultSchema,
   improvementListResultSchema,
   improvementDetailResultSchema,
+  improvementCancelResultSchema,
 } from '../../contract/index.ts';
 import { improvementResources } from '../../views/improvements/resources.ts';
 import { improvementDetailView, improvementStateView } from '../../views/improvements/state.ts';
@@ -52,8 +53,12 @@ export const improvementHandlers = {
   improvement_list: async (params, context) => {
     const repository = await context.services.registry.resolve(params.repository);
     const { state } = context.services.improvements;
-    const resources = (id: string) =>
-      improvementResources(context.services.improvements.agentBudget.reservations(repository, id));
+    const resources = (id: string) => ({
+      ...improvementResources(
+        context.services.improvements.agentBudget.reservations(repository, id),
+      ),
+      probes: context.services.improvements.probes?.status(id) ?? [],
+    });
     const pageView = (page: ReturnType<typeof state.list>) =>
       improvementListResultSchema.parse({
         ...page,
@@ -93,9 +98,24 @@ export const improvementHandlers = {
       throw notFound('improvements.missing', 'Improvement not found');
     return improvementDetailResultSchema.parse({
       ...improvementDetailView(detail),
-      resources: improvementResources(
-        context.services.improvements.agentBudget.reservations(repository, params.id),
-      ),
+      resources: {
+        ...improvementResources(
+          context.services.improvements.agentBudget.reservations(repository, params.id),
+        ),
+        probes: context.services.improvements.probes?.status(params.id) ?? [],
+      },
     });
+  },
+  improvement_cancel: async (params, context) => {
+    const repository = await context.services.registry.resolve(params.repository);
+    const services = context.services.improvements;
+    // Terminal for this improvement only: the event is journaled, then the pending probe work
+    // is withdrawn and the runs that still hold a place are asked to stop. History stays.
+    const query = { repository, id: params.id };
+    const reason = { code: params.reason ?? 'cancelled_by_operator' };
+    const stoppedRuns = services.probes
+      ? await services.probes.cancelCurrent(query, `cancel:${params.id}`, reason)
+      : (services.state.cancelCurrent(query, `cancel:${params.id}`, reason), []);
+    return improvementCancelResultSchema.parse({ cancelled: true, stoppedRuns });
   },
 } satisfies Partial<HandlerTable>;

@@ -75,6 +75,40 @@ it('reserves the last active plan slot atomically and never refunds B.3 on compl
   }
 });
 
+it('reacquires an inactive reservation atomically without spending its quota again', () => {
+  const db = new Database(':memory:');
+  try {
+    const repository = new ProbeAdmissionRepository(db, PROBE_LIMITS);
+    const first = {
+      id: 'retry',
+      rootRunId: 'source',
+      runs: 12,
+      now: 1000,
+      repository: '/a',
+      limits: { globalConcurrency: 1, projectConcurrency: 1 },
+    };
+    repository.reserve(first);
+    repository.complete(first.id);
+    repository.reserve({ ...first, id: 'other', rootRunId: 'other' });
+    expect(() => repository.reserve({ ...first, now: 2000 })).toThrow('global_concurrency');
+    expect(db.prepare('SELECT active FROM probe_admissions WHERE id = ?').get(first.id)).toEqual({
+      active: 0,
+    });
+    repository.reserve({ ...first, now: 2000, completed: () => ['other'] });
+    expect(
+      db.prepare('SELECT active, admitted_at FROM probe_admissions WHERE id = ?').get(first.id),
+    ).toEqual({ active: 1, admitted_at: 1000 });
+    expect(db.prepare('SELECT SUM(runs) AS used FROM probe_admissions').get()).toEqual({
+      used: 24,
+    });
+    expect(() =>
+      repository.reserve({ ...first, id: 'third', rootRunId: 'third', runs: 1 }),
+    ).toThrow('24h window');
+  } finally {
+    db.close();
+  }
+});
+
 it('narrows project and whole-plan quotas, conservatively including unresolved old roots', () => {
   const db = new Database(':memory:');
   try {

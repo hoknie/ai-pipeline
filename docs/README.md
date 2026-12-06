@@ -37,6 +37,7 @@ New to `aip`? Install it, read [how it works](getting-started/concepts.md), then
 | Page | What it covers |
 |---|---|
 | [usage/runs.md](usage/runs.md) | starting, following, answering, retrying and cleaning up runs; run states; artifacts |
+| [verification-receipts.md](verification-receipts.md) | historical outcomes versus current evidence, protected log pages, authorization, completeness and retention |
 | [usage/probes.md](usage/probes.md) | contrast probes: two variants of a pipeline on one task and base, the objective signals, the budget and the proposal |
 | [usage/improvements.md](usage/improvements.md) | versioned improvement settings, saved-state reads, CLI, host MCP and reason objects |
 | [usage/queue.md](usage/queue.md) | the task queue: order, parallelism, autopilot, usage limits, dependencies, pausing and freezing |

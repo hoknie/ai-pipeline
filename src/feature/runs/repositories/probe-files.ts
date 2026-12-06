@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { ProbeExperiment, ProbeStore } from '../types/index.ts';
@@ -15,7 +16,14 @@ export class ProbeFiles implements ProbeStore {
 
   save(experiment: ProbeExperiment): void {
     mkdirSync(this.directory, { recursive: true });
-    writeFileSync(join(this.directory, `${experiment.id}.json`), JSON.stringify(experiment));
+    // A process crash must not replace a recoverable member identity with half-written JSON.
+    const temporary = join(this.directory, `.${experiment.id}.${randomUUID()}.tmp`);
+    try {
+      writeFileSync(temporary, JSON.stringify(experiment));
+      renameSync(temporary, join(this.directory, `${experiment.id}.json`));
+    } finally {
+      rmSync(temporary, { force: true });
+    }
   }
 
   load(id: string): ProbeExperiment | null {
@@ -27,25 +35,36 @@ export class ProbeFiles implements ProbeStore {
     let names: string[];
     try {
       names = readdirSync(this.directory);
-    } catch {
-      return [];
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
     }
     return names
       .filter((name) => name.endsWith('.json') && ID.test(name.slice(0, -5)))
       .flatMap((name) => {
-        const experiment = this.read(name, name.slice(0, -5));
-        return experiment === null ? [] : [experiment];
+        try {
+          const experiment = this.read(name, name.slice(0, -5));
+          return experiment === null ? [] : [experiment];
+        } catch {
+          // An unreadable history entry is not an owner or completion proof. Direct loads
+          // still fail, and automatic members without a verified owner remain held.
+          return [];
+        }
       });
   }
 
   private read(file: string, id: string): ProbeExperiment | null {
+    let text: string;
     try {
-      const text = readFileSync(join(this.directory, file), 'utf8');
-      const parsed = JSON.parse(text) as ProbeExperiment;
-      return parsed.id === id && Array.isArray(parsed.runs) ? parsed : null;
-    } catch {
-      return null;
+      text = readFileSync(join(this.directory, file), 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
     }
+    const parsed = JSON.parse(text) as ProbeExperiment;
+    if (parsed.id !== id || !Array.isArray(parsed.runs))
+      throw new Error(`invalid probe experiment ${id}`);
+    return parsed;
   }
 
   writeProposal(id: string, markdown: string): string {

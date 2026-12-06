@@ -26,13 +26,13 @@ import {
   specialistName,
   specialistOfStep,
   stepsOf,
-} from '../types/index.ts';
+} from '../../types/index.ts';
 import {
   providerName,
   type ResolvedConfig,
   type Specialist,
-} from '../../swarm-config/types/index.ts';
-import { OFF_NETWORK, type NetworkSnapshot } from '../../network/types/index.ts';
+} from '../../../swarm-config/types/index.ts';
+import { OFF_NETWORK, type NetworkSnapshot } from '../../../network/types/index.ts';
 
 export interface DispatchPlan {
   /** Groups the scheduler starts now, in start order. */
@@ -143,13 +143,16 @@ function capacityWaitOf(
   return null;
 }
 
-/** The groups ready to start in the order of the queue: the older run first, then by position. */
+/** The groups ready to start in the order of the queue: the older run first, then by position.
+ * Probe runs stand behind every ordinary run: paid automatic work yields to the tasks. */
 function queuedGroups(states: RunState[]): { state: RunState; group: Group }[] {
   return states
     .filter((state) => state.run.finishedAt === null)
     .sort(
       (left, right) =>
-        left.run.createdAt - right.run.createdAt || left.run.id.localeCompare(right.run.id, 'en'),
+        Number(left.run.probeOf !== null) - Number(right.run.probeOf !== null) ||
+        left.run.createdAt - right.run.createdAt ||
+        left.run.id.localeCompare(right.run.id, 'en'),
     )
     .flatMap((state) =>
       [...allGroups(state)]
@@ -175,21 +178,17 @@ export function planDispatch(
   now: number,
   network: NetworkSnapshot = OFF_NETWORK,
   dispatchLimit: DispatchLimit = REPOSITORY_LIMIT,
+  blockedRuns: ReadonlySet<string> = new Set(),
 ): DispatchPlan {
   const start: DispatchPlan['start'] = [];
   const waits = new Map<string, GroupWait>();
   const fail: DispatchPlan['fail'] = [];
-  const repository = runningByRepository(states);
-  const counters: Counters = {
-    machine: [...repository.values()].reduce((sum, count) => sum + count, 0),
-    repository,
-    specialist: runningBySpecialist(states),
-    pool: runningByPool(states, dispatchLimit),
-  };
+  const counters = countersOf(states, dispatchLimit);
   const limits = repositoryLimits(states);
   const holds = limitHolds(states, now);
   const queue = queuedGroups(states);
   for (const { state, group } of queue) {
+    if (blockedRuns.has(state.run.id)) continue;
     if (isCommandAction(state, group)) {
       start.push({ state, group });
       continue;
@@ -252,6 +251,16 @@ export function planDispatch(
     bump(counters.repository, state.run.repository);
   }
   return { start, waits, fail };
+}
+
+function countersOf(states: RunState[], limit: DispatchLimit): Counters {
+  const repository = runningByRepository(states);
+  return {
+    machine: [...repository.values()].reduce((sum, count) => sum + count, 0),
+    repository,
+    specialist: runningBySpecialist(states),
+    pool: runningByPool(states, limit),
+  };
 }
 
 /** The reason a step fails when its chain has no enabled item of the provider of the run. */

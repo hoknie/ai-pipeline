@@ -16,6 +16,7 @@ export function statePolicy(
       return {
         mode: policy.mode,
         revision: policy.revision,
+        changes: policy.changes,
         ...(policy.unavailableReason === null
           ? {}
           : { unavailableReason: policy.unavailableReason }),

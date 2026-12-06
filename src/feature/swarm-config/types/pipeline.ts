@@ -48,6 +48,22 @@ export interface ReviewPolicy {
   recoveryStep?: string;
   escalationSpecialist?: string;
   requiredChecks: string[];
+  verification?: VerificationPolicyV1;
+}
+
+/** Frozen with the run snapshot; absent means the unchanged legacy report protocol. */
+export interface VerificationPolicyV1 {
+  v: 1;
+  revision: string;
+  checks: {
+    id: string;
+    command: string;
+    scope: 'final';
+    source: string;
+    revision: string;
+    argv: string[];
+    cwd: string;
+  }[];
 }
 
 export interface Step {

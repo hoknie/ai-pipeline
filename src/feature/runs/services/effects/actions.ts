@@ -19,6 +19,8 @@ import {
 import type { EffectDependencies } from './context.ts';
 import type { RunningAgents } from './running.ts';
 import { ensureGroupWorktree, logPath, resetRunTree, workspaceOf } from './worktrees.ts';
+import { guardProbeInput } from './prepare/probe-input.ts';
+import { waitingToSpawn } from './conversations/before-spawn.ts';
 
 /** The output of a command is only logged: it has no usage, session or denials. */
 const QUIET: OutputParser = {
@@ -109,6 +111,8 @@ export class ActionRunner {
     const attempt = group?.attempts.find((candidate) => candidate.seq === seq);
     const action = group ? actionOf(state.run, group) : undefined;
     if (!group || !attempt || !action || action.run === null) return;
+    const key = { run: state.run.id, group: slug, seq };
+    if (!(await guardProbeInput(this.dependencies, state, key))) return;
     const { context } = this.dependencies;
     const finish = async (outcome: ActionOutcome): Promise<void> => {
       await this.discardChanges(state, group);
@@ -123,6 +127,8 @@ export class ActionRunner {
       await finish({ kind: 'spawn', message: (error as Error).message });
       return;
     }
+    if (!(await guardProbeInput(this.dependencies, state, key))) return;
+    if (!(await waitingToSpawn(context, state, key))) return;
     this.launch(
       state,
       group,
@@ -143,6 +149,14 @@ export class ActionRunner {
   ): void {
     const { context, environment, graceMs, timings, agentExit, publish } = this.dependencies;
     const key = { run: state.run.id, group: group.slug, seq };
+    const attempt = group.attempts.find((item) => item.seq === seq);
+    if (attempt) {
+      delete attempt.unspawnedPending;
+      // Commands are not covered by agent outside-tree capture. Never call this an
+      // observed zero: the existing safety comparison must see an unknown signal.
+      attempt.outsideChangesUnknown = true;
+    }
+    context.save(state);
     const log = logPath(state, group.slug, seq);
     mkdirSync(attemptDirectory(workspaceOf(state), state.run.id, group.slug, seq), {
       recursive: true,

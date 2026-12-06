@@ -6,5 +6,6 @@ export function reviewPolicyValue(policy: ReviewPolicy): Record<string, unknown>
     ...(policy.recoveryStep ? { recovery_step: policy.recoveryStep } : {}),
     ...(policy.escalationSpecialist ? { escalation_specialist: policy.escalationSpecialist } : {}),
     required_checks: [...policy.requiredChecks],
+    ...(policy.verification ? { verification: structuredClone(policy.verification) } : {}),
   };
 }

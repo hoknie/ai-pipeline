@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
 import { MIGRATIONS, SCHEMA_VERSION, migrate } from '../../../src/platform/sqlite/index.ts';
-import { dropImprovementTables } from '../../feature/storage.ts';
+import { dropImprovementTables, dropVerificationTables } from '../../feature/storage.ts';
 
 describe('migration that adds the result of the last check of a connection', () => {
   it('adds the table of results to an older database, keeps its connections and is repeatable', () => {
@@ -24,6 +24,7 @@ describe('migration that adds the result of the last check of a connection', () 
     expect(old.prepare('SELECT * FROM integration_connection_checks').all()).toEqual([]);
     // a database whose version was set back runs the migration again without harm
     dropImprovementTables(old);
+    dropVerificationTables(old);
     old.exec('DROP TABLE probe_admissions');
     old.exec('ALTER TABLE stats_attempts DROP COLUMN is_probe');
     old.exec('ALTER TABLE stats_runs DROP COLUMN is_probe');

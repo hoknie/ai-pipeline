@@ -4,6 +4,7 @@ const areas = [
   ['improvements', 'id', ['repository', 'state_json']],
   ['improvement_events', 'event_id', ['fingerprint', 'history_json', 'result_json']],
   ['improvement_intents', 'id', ['intent_json']],
+  ['improvement_probe_intents', 'id', ['record_json']],
   ...['problems', 'hypotheses', 'candidates', 'experiments', 'proposals', 'decisions'].map(
     (kind) => [`improvement_${kind}`, 'id', ['entity_json']] as const,
   ),

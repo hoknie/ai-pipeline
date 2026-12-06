@@ -24,11 +24,20 @@ import { unavailable } from '../../../platform/errors/index.ts';
 import { ImprovementRepositoryMoveRepository } from '../repositories/repository-move.ts';
 import { ImprovementRepositoryMoveService } from './repository-move.ts';
 import { GenerationRepository } from '../repositories/generation.ts';
+import { ProbeIntentsRepository } from '../repositories/probe-intents.ts';
 import { GenerationCallRepository } from '../repositories/generation-call.ts';
 import { GenerationCallService } from './generation/call.ts';
 import { GenerationService } from './generation/service.ts';
+import { ProbeAutomationService } from './automation/probes.ts';
+import { ProbeBackfillService } from './automation/backfill.ts';
+import { ProbeBackfillRepository } from '../repositories/probe-backfill.ts';
 import type { GeneratorPort } from '../ports/generation.ts';
 import type { GenerationPreparationPort } from '../ports/generation-preparation.ts';
+import type {
+  ImprovementAdmissionPort,
+  ImprovementProbeExperimentsPort,
+  ImprovementProbePlanPort,
+} from '../ports/index.ts';
 
 const unboundedAnalyzer: AnalyzerPort = {
   guarantee: () => ({
@@ -53,6 +62,8 @@ export interface ImprovementsServices {
   handoff: HypothesisHandoffService;
   discovery: ImprovementDiscoveryService;
   generation: GenerationService;
+  /** The automatic probe dispatcher; present when its ports are wired by the composition root. */
+  probes?: ProbeAutomationService;
 }
 interface ImprovementsDependencies {
   database: Database;
@@ -67,6 +78,10 @@ interface ImprovementsDependencies {
   validateResponse?: ConstructorParameters<typeof HypothesesService>[0]['validate'];
   targetAvailable?: (hypothesis: Hypothesis) => boolean;
   discovery?: ImprovementDiscoveryPort;
+  /** The ports of the automatic probes; without them no dispatcher is built. */
+  plan?: ImprovementProbePlanPort;
+  experiments?: ImprovementProbeExperimentsPort;
+  admission?: ImprovementAdmissionPort;
   log?: (message: string) => void;
 }
 
@@ -94,6 +109,26 @@ function createGenerationCall(
   );
 }
 
+function createAnalysis(dependencies: ImprovementsDependencies, agentBudget: AgentBudgetService) {
+  return new AnalysisService(
+    new AnalysisRepository(dependencies.database),
+    {
+      condition: dependencies.admissionCondition,
+      reserve:
+        dependencies.reserveAgent ??
+        (async () => {
+          throw unavailable(
+            'improvements.analysis_unavailable',
+            'Bounded analysis admission unavailable',
+          );
+        }),
+    },
+    agentBudget,
+    dependencies.analyzer ?? unboundedAnalyzer,
+    dependencies.now,
+  );
+}
+
 export function createImprovementsServices(
   dependencies: ImprovementsDependencies,
 ): ImprovementsServices {
@@ -111,24 +146,26 @@ export function createImprovementsServices(
     repository: new DetectionRepository(dependencies.database),
     now: dependencies.now,
   });
-  const analysis = new AnalysisService(
-    new AnalysisRepository(dependencies.database),
-    {
-      condition: dependencies.admissionCondition,
-      reserve:
-        dependencies.reserveAgent ??
-        (async () => {
-          throw unavailable(
-            'improvements.analysis_unavailable',
-            'Bounded analysis admission unavailable',
-          );
-        }),
-    },
-    agentBudget,
-    dependencies.analyzer ?? unboundedAnalyzer,
-    dependencies.now,
-  );
+  const analysis = createAnalysis(dependencies, agentBudget);
   const generationCall = createGenerationCall(dependencies, agentBudget);
+  const probeIntents = new ProbeIntentsRepository(dependencies.database);
+  new ProbeBackfillService(
+    new ProbeBackfillRepository(dependencies.database),
+    probeIntents,
+  ).recover();
+  const probes =
+    dependencies.plan && dependencies.experiments && dependencies.admission
+      ? new ProbeAutomationService({
+          repository: probeIntents,
+          state,
+          policy: dependencies.policy,
+          plan: dependencies.plan,
+          experiments: dependencies.experiments,
+          admission: dependencies.admission,
+          now: dependencies.now,
+          log: dependencies.log,
+        })
+      : undefined;
   return {
     repositoryMove: new ImprovementRepositoryMoveService(
       new ImprovementRepositoryMoveRepository(dependencies.database),
@@ -142,6 +179,7 @@ export function createImprovementsServices(
       state,
       call: generationCall,
       preparation: dependencies.preparation,
+      probeIntents,
     }),
     hypotheses: new HypothesesService({
       state,
@@ -164,5 +202,6 @@ export function createImprovementsServices(
       dependencies.discovery ?? { scan: async () => undefined },
       dependencies.log ?? (() => undefined),
     ),
+    ...(probes ? { probes } : {}),
   };
 }

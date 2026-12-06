@@ -17,7 +17,7 @@ export async function finishAttempt(
   const attempt = group.attempts.find((item) => item.seq === key.seq);
   if (!attempt) return;
   if (attempt.status !== 'running' || group.attempts.at(-1) !== attempt) {
-    parts.outside.forget(key);
+    const outsideChanges = await parts.outside.finish(state, key);
     const missingSession =
       state.run.cleanedAt === null &&
       group.attempts.at(-1) === attempt &&
@@ -36,7 +36,8 @@ export async function finishAttempt(
         sessionId: exit.outcome.sessionId,
         usage: exit.outcome.usage,
         failure: null,
-        outsideChanges: [],
+        outsideChanges: outsideChanges ?? [],
+        outsideChangesUnknown: outsideChanges === null,
       },
     });
     purgeConversations(state, group.slug, key.seq);
@@ -44,7 +45,7 @@ export async function finishAttempt(
   }
   await parts.actions.discardChanges(state, group);
   const outsideChanges = await parts.outside.finish(state, key);
-  if (network === null && outsideChanges.length === 0 && preTaskResumeRefusal(attempt, exit)) {
+  if (network === null && outsideChanges?.length === 0 && preTaskResumeRefusal(attempt, exit)) {
     await dependencies.context.apply(state, {
       kind: 'conversation_refused',
       group: key.group,
@@ -63,7 +64,8 @@ export async function finishAttempt(
           : exit.outcome.sessionId,
       usage: exit.outcome.usage,
       failure: conversationFailure(attempt, exit, network),
-      outsideChanges,
+      outsideChanges: outsideChanges ?? [],
+      outsideChangesUnknown: outsideChanges === null,
       denials: exit.outcome.denials,
       onLimit: dependencies.queue.onLimitOf(state.run.repository),
       reply: exit.outcome.reply ?? null,

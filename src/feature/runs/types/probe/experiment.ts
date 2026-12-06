@@ -23,8 +23,28 @@ export interface ProbeRun {
   repetition: number;
 }
 
-/** Why the experiment has fewer runs than its plan: the token budget, or a probe that did not start. */
-export type ProbeStop = 'tokens' | 'creation_failed';
+/** Why the experiment has fewer runs than its plan: the token budget, a probe that did not start,
+ * or the cancel of the improvement that owns it. */
+export type ProbeStop = 'tokens' | 'creation_failed' | 'cancelled';
+
+/**
+ * The pinned resolved configuration of one candidate: every repetition of the variant repeats it
+ * instead of reading `swarm.yaml` again. Present on automatic plans from the first repetition;
+ * manual plans pin the configuration after the first run of the variant, as before.
+ */
+export type ProbePinnedConfigs = Record<string, ResolvedConfig>;
+
+/** Immutable non-config launch input of an automatic experiment. */
+export interface ProbeLaunchInput {
+  groupTitle: string;
+  split: boolean;
+  provider: string | null;
+  skip: string[];
+  attachments: RunAttachment[];
+  attachmentDigests?: Record<string, string>;
+  number: number;
+  skills: { path: string; digest: string; name?: string; runtime?: string }[];
+}
 
 /** A candidate is a pipeline variant: the harness overlay the pipeline describes. */
 export interface ProbeExperiment {
@@ -58,9 +78,25 @@ export interface ProbeExperiment {
   /** The error of the launcher that stopped the experiment; null when none did. */
   stopReason: string | null;
   runs: ProbeRun[];
+  /** Durable launch intents; an array from the initial save marks the exact-identity protocol.
+   * Absent on legacy plans whose missing members cannot safely be recreated. */
+  pendingRuns?: ProbeRun[];
   createdAt: number;
   /** The proposal file of a finished experiment; null before it is written. */
   proposalPath: string | null;
+  /**
+   * True when an automatic improvement plan owns the experiment: its whole plan was admitted in
+   * advance, it starts after ordinary work and rechecks the effective permissions before every
+   * new batch. Absent on manual experiments.
+   */
+  automatic?: boolean;
+  /** The immutable identity of the admitted plan; the executor refuses another content. */
+  planFingerprint?: string;
+  /** The resolved configuration of each variant, pinned once for every repetition. */
+  configs?: ProbePinnedConfigs;
+  input?: ProbeLaunchInput;
+  /** Why the next batch is not created yet; a wait, not a stop. Null when nothing holds it. */
+  waiting?: string | null;
 }
 
 /** A run of an experiment a candidate and a repetition stand for. */
@@ -71,6 +107,10 @@ export interface ProbeRunSpec {
 
 /** The request of the probe runner: a run of the same task and base with one variant of the harness. */
 export interface ProbeRunRequest {
+  /** Automatic ownership must stay recognizable even if its experiment file is lost. */
+  automatic?: boolean;
+  /** Preallocated by the experiment and persisted before invoking the launcher. */
+  runId?: string;
   repository: string;
   pipeline: string;
   /** The title of the probed group; it goes into the step input of the agents. */
@@ -133,6 +173,17 @@ export interface ProbeQueue {
   serial<T>(work: () => Promise<T>): Promise<T>;
   /** The daemon is stopping: nothing new starts. */
   readonly stopping: boolean;
+  /**
+   * Why an automatic probe of the repository must not start now (a stopped task queue, a
+   * disabled area); null when it may. Manual probes never ask.
+   */
+  automaticProbeHold?(
+    repository: string,
+    experimentId?: string,
+    provider?: string | null,
+    runId?: string,
+    issuing?: readonly string[],
+  ): string | null;
 }
 
 /** The request that starts an experiment. */
@@ -143,6 +194,31 @@ export interface ProbeStartRequest {
   repetitions: number;
   maxRuns: number;
   maxTokens?: number | null | undefined;
+}
+
+/**
+ * One admitted automatic plan: the whole experiment is already reserved in the shared budget
+ * under `id`. The resolved configuration of both variants is pinned; the remaining launch input
+ * (provider, skip, attachments, task number, group title) is taken from the source run.
+ */
+export interface ProbeAdmittedPlan {
+  sourceRun: string;
+  sourceGroup: string;
+  task: string;
+  baseCommit: string;
+  input?: ProbeLaunchInput;
+  repetitions: number;
+  /** Baseline first; each variant with its one pinned resolved configuration. */
+  candidates: { variant: string; config: ResolvedConfig }[];
+}
+
+/** The internal entry of an already paid plan: the same id as its admission, never a manual start. */
+export interface ProbeAdmittedStart {
+  /** The id of the reservation and of the experiment: one id, one plan. */
+  id: string;
+  plan: ProbeAdmittedPlan;
+  /** The immutable identity of the plan; another content under this id is refused. */
+  fingerprint: string;
 }
 
 /** What the probes of a run do with one candidate: the objective signal and the cost. */
@@ -238,7 +314,7 @@ export interface ProbeComparison {
 
 /** What a client gets for an experiment. */
 export interface ProbeView {
-  experiment: ProbeExperiment;
+  experiment: Omit<ProbeExperiment, 'configs' | 'input' | 'planFingerprint'>;
   status: ProbeStatus;
   comparison: ProbeComparison;
   proposalPath: string | null;

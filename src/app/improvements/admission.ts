@@ -16,6 +16,7 @@ interface Dependencies {
   reserve(
     request: { id: string; run: string; runs: number; now: number } & ProbeAdmissionOptions,
   ): void;
+  release?(id: string): void | Promise<void>;
 }
 
 /** Authorize the actual root before entering the one shared admission journal. Never starts a run. */
@@ -25,8 +26,10 @@ export function improvementAdmission({
   availability,
   now,
   reserve,
+  release,
 }: Dependencies): ImprovementAdmissionPort {
   return {
+    release: async (id) => release?.(id),
     reserve: async (request) => {
       const rootId = probeRootOf((id) => runs.states.lookup(id)?.run, request.rootRunId);
       const root = runs.states.lookup(rootId)?.run;
@@ -39,8 +42,10 @@ export function improvementAdmission({
         request.pipeline,
         await availability(request.repository),
       );
-      if (policy.revision !== request.policyRevision)
+      if (policy.revision !== (request.authorizationRevision ?? request.policyRevision))
         return { admitted: false, reason: { code: 'policy_revision' } };
+      if (!request.changeKind || !policy.changes.includes(request.changeKind))
+        return { admitted: false, reason: { code: 'change_kind_disabled' } };
       if (policy.mode !== 'automatic_probes' || policy.unavailableReason) {
         return {
           admitted: false,

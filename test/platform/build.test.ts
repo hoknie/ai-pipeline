@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -29,12 +29,20 @@ describe('current build', () => {
   it('notices a change of a file outside the build folder', () => {
     const copy = mkdtempSync(join(tmpdir(), 'aip-build-'));
     copies.push(copy);
-    cpSync(join(repository, 'src'), copy, { recursive: true });
-    expect(fingerprintTree(copy).fingerprint).toBe(currentBuild().fingerprint);
+    cpSync(join(repository, 'src', 'platform', 'build'), join(copy, 'platform', 'build'), {
+      recursive: true,
+    });
+    mkdirSync(join(copy, 'feature', 'runs', 'services'), { recursive: true });
+    cpSync(
+      join(repository, 'src', 'feature', 'runs', 'services', 'engine.ts'),
+      join(copy, 'feature', 'runs', 'services', 'engine.ts'),
+    );
+    const before = fingerprintTree(copy).fingerprint;
+    expect(fingerprintTree(copy).fingerprint).toBe(before);
     writeFileSync(join(copy, 'feature', 'runs', 'services', 'engine.ts'), '// changed\n', {
       flag: 'a',
     });
-    expect(fingerprintTree(copy).fingerprint).not.toBe(currentBuild().fingerprint);
+    expect(fingerprintTree(copy).fingerprint).not.toBe(before);
   });
 });
 

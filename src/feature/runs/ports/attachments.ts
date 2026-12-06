@@ -7,4 +7,6 @@ export interface RunAttachmentsPort {
    * for a run without attachments. Throws when the bytes of an attachment are gone.
    */
   materialize(run: Run): Promise<string | null>;
+  /** Reads the original stored bytes, not a previously materialized mutable copy. */
+  read?(run: Run, id: string): Promise<Uint8Array>;
 }

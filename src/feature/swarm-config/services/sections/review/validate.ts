@@ -1,4 +1,5 @@
 import type { ReviewPolicy, Step } from '../../../types/pipeline.ts';
+import { checkVerificationPolicy } from './verification.ts';
 import {
   addError,
   join,
@@ -21,6 +22,7 @@ export function checkReviewPolicy(
     'recovery_step',
     'escalation_specialist',
     'required_checks',
+    'verification',
   ]);
   const policy: ReviewPolicy = {
     stagnantRounds:
@@ -53,6 +55,13 @@ export function checkReviewPolicy(
         }
       });
   }
+  if ('verification' in mapping)
+    policy.verification = checkVerificationPolicy(
+      ctx,
+      mapping.verification,
+      `${path}.verification`,
+      policy.requiredChecks,
+    );
   return policy;
 }
 

@@ -26,7 +26,22 @@ describe('server-owned improvement probe ceilings', () => {
     const published = h.running.application.services;
     expect(published.runs).not.toHaveProperty('admissions');
     expect(published.runs).not.toHaveProperty('reserveProbe');
+    // Keep the mode off but authorize this change kind, so the refusal exercises mode
+    // enforcement rather than an earlier missing-change permission check.
+    for (const scope of ['global', 'project'] as const) {
+      const address = scope === 'global' ? { scope } : { scope, repository: h.repo };
+      const before = (await h.call('improvement_settings_get', address)) as ImprovementSettingsView;
+      expect(
+        await h.call('improvement_settings_set', {
+          ...address,
+          expectedRevision: before.revision,
+          patch: { changes: ['additional_prompt'] },
+        }),
+      ).toMatchObject({ ok: true });
+    }
     const disabled = published.config.resolveImprovementPolicy(h.repo, 'feature');
+    expect(disabled.mode).toBe('off');
+    expect(disabled.changes).toContain('additional_prompt');
     expect(
       await published.improvements.admission.reserve({
         operationId: 'disabled-automatic',
@@ -36,10 +51,11 @@ describe('server-owned improvement probe ceilings', () => {
         policyRevision: disabled.revision,
         rootRunId: source.runId,
         planFingerprint: 'plan',
+        changeKind: 'additional_prompt',
         runs: 1,
         ...{ now: 0 },
       }),
-    ).toMatchObject({ admitted: false });
+    ).toEqual({ admitted: false, reason: { code: 'global_disabled' } });
     expect(
       h.running.application.database.prepare('SELECT COUNT(*) AS n FROM probe_admissions').get(),
     ).toEqual({ n: 0 });
@@ -138,7 +154,10 @@ describe('server-owned improvement probe ceilings', () => {
             model: 'sonnet',
             analysis: budget,
             generation: budget,
-            probes: { per_window: scenario.endsWith('id-collision') ? 12 : 1, concurrency: 1 },
+            probes: {
+              per_window: scenario.endsWith('id-collision') || scenario === 'race' ? 12 : 1,
+              concurrency: 1,
+            },
           },
         }),
       ).toMatchObject({ ok: true });
@@ -156,7 +175,8 @@ describe('server-owned improvement probe ceilings', () => {
       policyRevision: policy.revision,
       rootRunId: source.runId,
       planFingerprint: 'whole-plan',
-      runs: 1,
+      changeKind: 'additional_prompt' as const,
+      runs: scenario === 'race' ? 12 : 1,
       ...{ now: 0 },
     };
     if (scenario === 'contrast-member-id-collision') {
@@ -220,7 +240,7 @@ describe('server-owned improvement probe ceilings', () => {
     expect(Number(admitted) + Number(manual.status === 'fulfilled')).toBe(1);
     expect(
       h.running.application.database.prepare('SELECT operation, runs FROM probe_admissions').all(),
-    ).toEqual([{ operation: admitted ? 'automatic' : 'manual', runs: 1 }]);
+    ).toEqual([{ operation: admitted ? 'automatic' : 'manual', runs: admitted ? 12 : 1 }]);
     expect(
       h.running.application.database
         .prepare('SELECT COUNT(*) AS n FROM runs WHERE probe_of IS NOT NULL')

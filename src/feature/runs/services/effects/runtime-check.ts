@@ -1,5 +1,5 @@
 import { findExecutable } from '../../../../platform/process/index.ts';
-import type { Runtime as RuntimeName } from '../../../swarm-config/types/index.ts';
+import type { Runtime as RuntimeName, RuntimeSettings } from '../../../swarm-config/types/index.ts';
 import type { ProcessExit } from '../../../agents/services/index.ts';
 import type { NetworkMonitor } from '../../../network/services/index.ts';
 import { findGroup, type FailReason, type RunState } from '../../types/index.ts';
@@ -15,13 +15,19 @@ export function runtimeProblem(
   dependencies: Pick<EffectDependencies, 'config' | 'agents' | 'environment'>,
   repository: string,
   name: string,
+  launchSettings?: RuntimeSettings,
 ): FailReason | null {
   const runtime = name as RuntimeName;
   const { config, agents, environment } = dependencies;
   const settings = config.runtimeSettings(repository);
   if (typeof settings === 'string') return { kind: 'spawn', message: settings };
   if (!agents.isEnabled(runtime, settings)) return { kind: 'runtime_disabled', runtime };
-  if (!findExecutable(agents.runtimeFor(runtime, settings).executable, environment.PATH)) {
+  if (
+    !findExecutable(
+      agents.runtimeFor(runtime, launchSettings ?? settings).executable,
+      environment.PATH,
+    )
+  ) {
     return { kind: 'runtime_not_found', runtime };
   }
   return null;

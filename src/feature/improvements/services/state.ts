@@ -74,6 +74,31 @@ export class ImprovementStateService {
     });
   }
 
+  /** The operator's cancel: terminal for this improvement only, from any non-terminal stage. */
+  cancelCurrent(
+    query: { repository: string; id: string },
+    eventId: string,
+    reason: import('../types/index.ts').ImprovementReason,
+  ): ImprovementState {
+    const current = this.show(query).state;
+    if (current.stage === 'cancelled') return current;
+    let policyRevision = current.policyRevision;
+    try {
+      policyRevision = this.dependencies.policy.resolve(current).revision || policyRevision;
+    } catch {
+      // record() permits safe controls under the durable revision for broken configuration.
+    }
+    return this.record({
+      id: current.id,
+      repository: current.repository,
+      pipeline: current.pipeline,
+      expectedRevision: current.rev,
+      policyRevision,
+      eventId,
+      event: { type: 'cancel', reason },
+    });
+  }
+
   /** An exact durable replay needs neither fresh discovery nor another policy decision. */
   replay(command: ImprovementCommand): ImprovementState | null {
     const previous = this.dependencies.repository.event(command.eventId);

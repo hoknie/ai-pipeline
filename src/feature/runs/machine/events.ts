@@ -1,3 +1,4 @@
+import type { VerificationReportContext } from '../types/verification/reports.ts';
 import type {
   Denial,
   PermissionsRefresh,
@@ -6,6 +7,12 @@ import type {
   Usage,
 } from '../../agents/types/index.ts';
 import type { ResolvedConfig, Specialist } from '../../swarm-config/types/index.ts';
+import type {
+  VerificationStart,
+  VerificationScope,
+  VerificationCompletion,
+  VerificationObservation,
+} from '../types/verification/receipt.ts';
 import type {
   FailReason,
   Incident,
@@ -46,6 +53,7 @@ export interface AttemptExit {
   usage: Usage | null;
   failure: FailReason | null;
   outsideChanges: string[];
+  outsideChangesUnknown?: boolean;
   /** Tool calls the agent CLI refused; absent when the runtime does not report them. */
   denials?: Denial[];
   /** What a usage limit does to the group: `wait` (default) keeps it queued, `stop` fails it. */
@@ -88,6 +96,20 @@ export type DeliveryResult =
   | { kind: 'failed'; message: string };
 
 export type Event =
+  | { kind: 'attempt_deferred'; group: string; seq: number }
+  | { kind: 'verification_started'; start: VerificationStart }
+  | {
+      kind: 'verification_observed';
+      id: string;
+      scope: VerificationScope;
+      observation: VerificationObservation;
+    }
+  | {
+      kind: 'verification_finished';
+      id: string;
+      scope: VerificationScope;
+      completion: VerificationCompletion;
+    }
   | { kind: 'conversation_refused'; group: string; seq: number }
   | { kind: 'conversation_unavailable'; group: string; seq: number }
   | { kind: 'report'; group: string; seq: number; report: Report }
@@ -166,6 +188,7 @@ export type Event =
 
 /** What a transition works on: the run, the clock, the collected effects and two flags. */
 export interface Ctx {
+  readonly verification?: VerificationReportContext;
   readonly state: RunState;
   readonly now: number;
   readonly effects: Effect[];

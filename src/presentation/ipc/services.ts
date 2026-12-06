@@ -9,7 +9,10 @@ import type {
   ImprovementCommand,
   ImprovementState,
 } from '../../feature/improvements/types/index.ts';
-import type { ArtifactService } from '../../feature/artifacts/services/index.ts';
+import type {
+  ArtifactService,
+  VerificationLogsService,
+} from '../../feature/artifacts/services/index.ts';
 import type { AttachmentService } from '../../feature/attachments/services/index.ts';
 import type { ComposeServices } from '../../feature/compose/services/index.ts';
 import type { DeliveryServices } from '../../feature/delivery/services/index.ts';
@@ -50,6 +53,7 @@ export interface DaemonServices {
   processes: ProcessService;
   delivery: DeliveryServices;
   artifacts: ArtifactService;
+  verificationLogs: VerificationLogsService;
   attachments: AttachmentService;
   queue: QueueServices;
   observers: ObserverService;
@@ -63,7 +67,7 @@ export interface DaemonServices {
   audit: AuditLog;
   access: AccessService;
   improvements: Omit<ImprovementsServices, 'agentBudget' | 'state'> & {
-    state: Pick<ImprovementsServices['state'], 'list' | 'show' | 'metadata'> & {
+    state: Pick<ImprovementsServices['state'], 'list' | 'show' | 'metadata' | 'cancelCurrent'> & {
       record(command: ImprovementCommand): Promise<ImprovementState>;
     };
     agentBudget: Pick<

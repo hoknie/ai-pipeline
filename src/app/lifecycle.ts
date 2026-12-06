@@ -48,6 +48,9 @@ export function createLifecycle(
         queue.scope.sync();
         tags.load();
         registry.load();
+        await Promise.all(
+          registry.entries().map((entry) => services.improvementAvailability(entry.path)),
+        );
         await attachments.sweep({
           items: new Set(queue.store.all().flatMap((one) => one.items.map((item) => item.id))),
           hasRun: (id) => runs.states.lookup(id) !== undefined,
@@ -78,10 +81,11 @@ export function createLifecycle(
     async stop() {
       auditPruner.stop();
       skillCachePruner.stop();
+      // Block new probe issuance while the discovery dispatcher aborts and drains.
+      runs.engine.halt();
       await services.improvements.discovery.stop();
       await notifications.channels.stop();
       await notifications.dispatcher.stop();
-      runs.engine.halt();
       network.stop();
       processes.stop();
       await runs.engine.drain();

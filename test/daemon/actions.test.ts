@@ -11,6 +11,8 @@ import type {
 } from '../../src/presentation/ipc/contract/index.ts';
 
 import { git, harness, startRun, until, type Harness } from './harness.ts';
+import { harnessProbe } from '../../src/feature/runs/services/probes/harness-probe.ts';
+import { compareHarnessProbes } from '../../src/feature/runs/types/probe/harness-comparison.ts';
 
 let current: Harness | null = null;
 
@@ -69,6 +71,40 @@ async function plainRun(h: Harness): Promise<string> {
 }
 
 describe('actions before the split', () => {
+  it('keeps an unmeasured command side effect unknown through persistence and the recommendation', async () => {
+    const h = await start(`  actions:
+    prepare: { run: "echo changed > $AIP_REPOSITORY/outside-command.txt" }
+  stages:
+    before_split: [prepare]
+  delivery: { auto: false }`);
+    h.script({ ...SPLIT_TWO, code: [{}, {}] });
+    const created = (await startRun(h, {
+      repository: h.repo,
+      pipeline: 'feature',
+      task: 'do it',
+    })) as RunCreated;
+    await h.waitFor(created.runId, (run) => run.finished);
+    expect(readFileSync(join(h.repo, 'outside-command.txt'), 'utf8')).toBe('changed\n');
+    await h.restart();
+    const state = h.running.application.services.runs.states.get(created.runId);
+    expect(state.actions[0]?.attempts[0]?.outsideChangesUnknown).toBe(true);
+    const candidate = harnessProbe(state, { applied: true, conflicts: [] }, null, {
+      attempts: [],
+      wallMs: null,
+    });
+    const baseline = {
+      ...candidate,
+      runId: 'baseline',
+      outsideChanges: 0,
+      check: { applied: false, conflicts: 1, error: null },
+    };
+    expect(candidate.outsideChanges).toBeNull();
+    expect(compareHarnessProbes(baseline, candidate).recommendation).toBe('unknown');
+    // This would otherwise be a check win; unknown command safety is what prevents adoption.
+    expect(compareHarnessProbes(baseline, { ...candidate, outsideChanges: 0 }).recommendation).toBe(
+      'candidate',
+    );
+  });
   it('runs in the tree of the run and its changes reach the split and the groups', async () => {
     const h = await start(`  actions:
     plan: { run: "echo planned > plan.md" }

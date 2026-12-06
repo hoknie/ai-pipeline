@@ -4,7 +4,6 @@ import { snapshotProcesses, type PsRow } from '../platform/process/index.ts';
 import type { SecretStore } from '../platform/secrets/index.ts';
 import { Database } from '../platform/sqlite/index.ts';
 import { createAttachmentsServices } from '../feature/attachments/services/index.ts';
-import { createArtifactsServices } from '../feature/artifacts/services/index.ts';
 import { createComposeServices } from '../feature/compose/services/index.ts';
 import { createDeliveryServices } from '../feature/delivery/services/index.ts';
 import type { IntegrationAdapterPort } from '../feature/integrations/ports/index.ts';
@@ -13,7 +12,11 @@ import { type IntegrationsDependencies } from '../feature/integrations/services/
 import { createObserversServices } from '../feature/observers/services/index.ts';
 import { createProcessesServices } from '../feature/processes/services/index.ts';
 import { createQueueServices } from '../feature/queue/services/index.ts';
-import { createRunsServices, type RunsServices } from '../feature/runs/services/index.ts';
+import {
+  createRunsServices,
+  type RunsServices,
+  type VerificationInputsProvider,
+} from '../feature/runs/services/index.ts';
 import { createStatsServices } from '../feature/stats/services/index.ts';
 import type { PanelControl, Request } from '../presentation/ipc/contract/index.ts';
 import { handle } from '../presentation/ipc/handlers/index.ts';
@@ -22,6 +25,7 @@ import type { DaemonServices } from '../presentation/ipc/services.ts';
 import { Snapshots } from '../presentation/ipc/snapshots.ts';
 
 import { createActors, createIpcContext } from './actors.ts';
+import { createProtectedArtifacts } from './verification/logs.ts';
 import { wire } from './wire.ts';
 import { createLower } from './services/lower.ts';
 import { createImprovements } from './improvements/create.ts';
@@ -37,6 +41,8 @@ import { DEFAULT_TIMINGS, type DaemonTimings } from './timings.ts';
 import { declarePorts, runFiles, type Ports } from './wiring.ts';
 
 export interface ApplicationOptions {
+  /** Trusted observation/barrier adapter only; no command producer is installed by default. */
+  verificationInputs?: VerificationInputsProvider;
   stateDirectory: string;
   entry: string[];
   environment?: NodeJS.ProcessEnv;
@@ -138,13 +144,19 @@ function createRuns(context: ApplicationContext, lower: Lower) {
     stats: ports.stats.port,
     agentExit: processes,
     probePolicy: (repository) => probeAdmissionPolicy(lower.config, repository),
+    verificationInputs: options.verificationInputs,
   });
   runs = assembled.services;
   return { runs, processes, reserveProbe: assembled.reserveProbe };
 }
 
 /** The features above the runs, in the order of the graph. */
-function createUpper(context: ApplicationContext, lower: Lower, runs: RunsServices) {
+function createUpper(
+  context: ApplicationContext,
+  lower: Lower,
+  runs: RunsServices,
+  protectedArtifacts: ReturnType<typeof createProtectedArtifacts>,
+) {
   const { options, database, now, ports } = context;
   const { config, registry, projects, tags } = lower;
   const delivery = createDeliveryServices({
@@ -155,13 +167,6 @@ function createUpper(context: ApplicationContext, lower: Lower, runs: RunsServic
     publish: ports.delivery.port,
     config,
     authors: ports.authors.port,
-  });
-  const { artifacts } = createArtifactsServices({
-    database,
-    stateDirectory: options.stateDirectory,
-    runs,
-    now,
-    publish: ports.artifacts.port,
   });
   const { attachments } = createAttachmentsServices({
     database,
@@ -201,7 +206,7 @@ function createUpper(context: ApplicationContext, lower: Lower, runs: RunsServic
   const notifications = createNotifications(context, lower, runs);
   return {
     delivery,
-    artifacts,
+    ...protectedArtifacts,
     attachments,
     queue,
     observers: observersServices.observers,
@@ -225,30 +230,38 @@ function createUpper(context: ApplicationContext, lower: Lower, runs: RunsServic
   };
 }
 
-/** The one place that creates the database, the services of the features and the transport. */
-export function createApplication(options: ApplicationOptions): Application {
-  const environment = options.environment ?? process.env;
-  const timings: DaemonTimings = { ...DEFAULT_TIMINGS, ...options.timings };
-  const database = new Database(databasePath(options.stateDirectory));
-  const { wiring, ports } = declarePorts();
-  const context: ApplicationContext = {
+/** Shared settings and resources for constructing the application services. */
+function createContext(options: ApplicationOptions, ports: Ports): ApplicationContext {
+  return {
     options,
-    environment,
-    timings,
-    database,
+    environment: options.environment ?? process.env,
+    timings: { ...DEFAULT_TIMINGS, ...options.timings },
+    database: new Database(databasePath(options.stateDirectory)),
     socket: socketPath(options.stateDirectory),
     now: options.now ?? Date.now,
     ports,
   };
+}
+
+/** The one place that creates the database, the services of the features and the transport. */
+export function createApplication(options: ApplicationOptions): Application {
+  const { wiring, ports } = declarePorts();
+  const context = createContext(options, ports);
+  const { database, timings } = context;
   const lower = createLower(context);
   const availability = createImprovementAvailability({ ...lower, now: context.now });
   const { runs, processes, reserveProbe } = createRuns(context, lower);
-  const upper = createUpper(context, lower, runs);
   const { identity, audit, access, actorOfRequest } = createActors({
     ...context,
     config: lower.config,
     registry: lower.registry,
   });
+  const upper = createUpper(
+    context,
+    lower,
+    runs,
+    createProtectedArtifacts(context, runs, { ...lower, identity, access }),
+  );
   const services: DaemonServices = {
     now: context.now,
     ...lower,
@@ -258,23 +271,34 @@ export function createApplication(options: ApplicationOptions): Application {
     identity,
     audit,
     access,
-    improvements: {
-      ...createImprovements(
-        database,
-        lower.config,
-        context.now,
-        availability.cached,
-        availability.read,
-        improvementExecution(context, lower, runs, availability, () => services.improvements),
-      ),
-      admission: improvementAdmission({
+    improvements: (() => {
+      const admission = improvementAdmission({
         config: lower.config,
         runs,
         availability: availability.read,
         now: context.now,
         reserve: reserveProbe,
-      }),
-    },
+        release: (id) => runs.probes.releaseUnstarted(id),
+      });
+      return {
+        ...createImprovements(
+          database,
+          lower.config,
+          context.now,
+          availability.cached,
+          availability.read,
+          improvementExecution(
+            context,
+            lower,
+            runs,
+            availability,
+            () => services.improvements,
+            admission,
+          ),
+        ),
+        admission,
+      };
+    })(),
     improvementAvailability: availability.read,
   };
   const snapshots = new Snapshots(services);
@@ -290,12 +314,16 @@ export function createApplication(options: ApplicationOptions): Application {
     services,
     handle: (request, actorId) => handle(request, { ...ipc, actor: actorOfRequest(actorId) }),
     subscribe: (send, logs) => publisher.subscribe(send, logs),
-    start: async () => {
-      // Restore spending before discovery yields: requests during startup see the old plans.
-      runs.probes.restore();
-      await Promise.all(lower.registry.entries().map((entry) => availability.read(entry.path)));
-      await lifecycle.start();
-    },
+    start: () => startApplication(services, lifecycle),
     stop: () => lifecycle.stop(),
   };
+}
+
+/** Restore spending before discovery yields: requests during startup see the old plans. */
+async function startApplication(
+  services: DaemonServices,
+  lifecycle: ReturnType<typeof createLifecycle>,
+): Promise<void> {
+  services.runs.probes.restore();
+  await lifecycle.start();
 }

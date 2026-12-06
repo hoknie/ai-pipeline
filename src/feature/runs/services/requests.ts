@@ -250,16 +250,24 @@ export class RunRequests {
     // A pinned configuration is the resolved one of the first run of the variant; the first
     // repetition reads `swarm.yaml` and resolves its variant as any run does.
     const config = request.config ?? configs.load(repository);
-    const id = runId(now(), randomInt(36 ** 4));
+    const id = request.runId ?? runId(now(), randomInt(36 ** 4));
+    const existing = this.dependencies.states.lookup(id);
+    if (existing !== undefined) {
+      await this.dependencies.engine.schedule();
+      return runCreated(existing);
+    }
     const prepared = await prepareRunBranch(repository, `refs/aip/${id}/run`, {
       workingTree: false,
       include: [],
       snapshotRef: `refs/aip/${id}/base`,
       commit: request.baseCommit,
     });
+    // A probe works in the workspace of the repository like any run; its machinery directory
+    // must stay invisible to the user's `git status`.
+    await excludeWorkspace(repository, workspaceRoot(repository, config.workspaceDir));
     const state = createRun({
       id,
-      origin: 'research',
+      origin: request.automatic === true ? 'experiment' : 'research',
       repository,
       pipeline: request.pipeline,
       baseCommit: prepared.baseCommit,

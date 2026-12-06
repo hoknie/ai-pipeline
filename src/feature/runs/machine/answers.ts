@@ -126,7 +126,7 @@ export function reportAttempt(m: Ctx, slug: string, seq: number, report: Report)
   }
   const problem = validateReport(report);
   if (problem !== null) throw rejected(`invalid report: ${problem}`);
-  const cycleProblem = validateCycleReport(group, attempt, report);
+  const cycleProblem = validateCycleReport(group, attempt, report, m.verification);
   if (cycleProblem !== null) throw rejected(`invalid report: ${cycleProblem}`);
   attempt.report = {
     verdict: report.verdict,
