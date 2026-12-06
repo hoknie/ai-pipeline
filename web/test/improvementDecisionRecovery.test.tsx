@@ -14,8 +14,16 @@ it('recovers an actually committed decision through history after losing its res
     let loseResponse = true;
     const client: ImprovementDecisionsApi = {
       improvementDecisionPreview: vi.fn(async () => preview),
-      improvementDecisionHistory: vi.fn((repository, proposalId) =>
-        fixture.decisions.history({ repository, proposalId }, fixture.context),
+      improvementDecisionHistory: vi.fn(async (repository, proposalId) =>
+        (await fixture.decisions.history({ repository, proposalId }, fixture.context)).map(
+          (receipt) => ({
+            ...receipt,
+            authorizedActions: {
+              rollback: receipt.action === 'accept',
+              reset: receipt.action === 'reject',
+            },
+          }),
+        ),
       ),
       improvementDecisionRequest: vi.fn(async () => ({
         status: 'confirmation_required' as const,
@@ -38,26 +46,31 @@ it('recovers an actually committed decision through history after losing its res
         return committed;
       }),
     };
-    const view = render(<DecisionPanel api={client} confirmationId="c" />);
+    const onCommitted = vi.fn();
+    const view = render(
+      <DecisionPanel api={client} confirmationId="c" onCommitted={onCommitted} />,
+    );
     const confirm = await screen.findByRole('button', { name: 'Confirm this operation' });
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(confirm);
-    await screen.findByText('Response lost after commit');
+    await screen.findByText(/Saved receipt:/);
     await screen.findByRole('button', { name: 'Roll back' });
-    expect(screen.queryByText(/Saved receipt:/)).toBeNull();
+    expect(screen.queryByText('Response lost after commit')).toBeNull();
+    expect(onCommitted).toHaveBeenCalledTimes(1);
     const saved = await fixture.decisions.history(input, fixture.context);
     expect(saved).toHaveLength(1);
     expect(fixture.decisions.active('/project')).toHaveLength(1);
     expect(fixture.confirm).toHaveBeenCalledTimes(1);
-    // Replaying the same confirmation returns its durable receipt, not another publication.
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm this operation' }));
-    await screen.findByText(`Saved receipt: ${saved[0]!.id}`, { exact: false });
+    // The exact durable receipt resolves uncertainty without asking for a second consent.
+    expect(screen.queryByRole('button', { name: 'Confirm this operation' })).toBeNull();
+    expect(client.improvementDecisionConfirm).toHaveBeenCalledTimes(1);
+    expect(onCommitted).toHaveBeenCalledTimes(1);
     expect(fixture.confirm).toHaveBeenCalledTimes(1);
     expect(await fixture.decisions.history(input, fixture.context)).toEqual(saved);
     view.unmount();
     render(<DecisionPanel api={client} repository="/project" proposalId="proposal" />);
     await screen.findByRole('button', { name: 'Roll back' });
-    expect(client.improvementDecisionConfirm).toHaveBeenCalledTimes(2);
+    expect(client.improvementDecisionConfirm).toHaveBeenCalledTimes(1);
     expect(fixture.decisions.active('/project')).toHaveLength(1);
     expect(fixture.confirm).toHaveBeenCalledTimes(1);
   } finally {

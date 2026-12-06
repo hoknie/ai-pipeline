@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IMPROVEMENT_MODES, RUNTIMES } from '../../../../feature/swarm-config/types/index.ts';
+import { improvementQuotaSchema } from './quotas.ts';
 
 export type { ImprovementSettingsView } from '../../../../feature/swarm-config/types/index.ts';
 
@@ -43,17 +44,30 @@ export const improvementSettingsGetSchema = z.discriminatedUnion('scope', [
   z.strictObject({ scope: z.literal('global') }),
   z.strictObject({ scope: z.literal('project'), repository: text, pipeline: text.optional() }),
 ]);
+const resetPath = z.string().refine((path) => {
+  const [key, nested, extra] = path.split('.');
+  if (extra !== undefined) return false;
+  if (nested === undefined)
+    return (
+      Object.hasOwn(improvementPatchSchema.shape, key!) &&
+      !['analysis', 'generation', 'probes'].includes(key!)
+    );
+  if (key === 'analysis' || key === 'generation') return Object.hasOwn(budgetShape, nested);
+  return key === 'probes' && Object.hasOwn(probeShape, nested);
+}, 'must be an allowed policy leaf');
 export const improvementSettingsSetSchema = z.discriminatedUnion('scope', [
   z.strictObject({
     scope: z.literal('global'),
     patch: improvementPatchSchema,
     expectedRevision: text,
+    reset: z.array(resetPath).max(100).optional(),
   }),
   z.strictObject({
     scope: z.literal('project'),
     repository: text,
     patch: improvementPatchSchema,
     expectedRevision: text,
+    reset: z.array(resetPath).max(100).optional(),
   }),
 ]);
 
@@ -90,6 +104,7 @@ export const improvementPolicySchema = z.strictObject({
   revision: z.string(),
 });
 export const improvementSettingsViewSchema = z.strictObject({
+  quotas: z.array(improvementQuotaSchema).optional(),
   raw: improvementPatchSchema,
   global: improvementPatchSchema,
   project: improvementPatchSchema,

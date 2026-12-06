@@ -12,3 +12,4 @@ export * from './history.ts';
 export type * from './generation.ts';
 export type * from './generation-preparation.ts';
 export type * from './decisions.ts';
+export type { ImprovementsPublishPort } from './publish.ts';

@@ -2,6 +2,84 @@ import { expect, it } from 'vitest';
 import { decisionsFixture } from '../../feature/improvements/decisions-fixture.ts';
 import { improvementDecisionHandlers as handlers } from '../../../src/presentation/ipc/handlers/improvements/decisions.ts';
 import type { IpcContext } from '../../../src/presentation/ipc/handlers/types.ts';
+import { researchView } from '../../../src/presentation/ipc/handlers/improvements/research.ts';
+
+it.each([false, true])(
+  'hides an unchecked stale diff (legacy stored preview: %s) and retains rejection',
+  async (legacy) => {
+    const fixture = decisionsFixture();
+    try {
+      const secret = 'PRIVATE_LEGACY_CANDIDATE_SNAPSHOT';
+      if (legacy) {
+        const saved = await fixture.decisions.preview(
+          { repository: '/project', proposalId: 'proposal' },
+          fixture.context,
+        );
+        fixture.database
+          .prepare('UPDATE improvement_decision_previews SET preview_json = ?')
+          .run(JSON.stringify({ ...saved, rejectionOnly: true, diff: secret }));
+      }
+      fixture.database.prepare('DELETE FROM improvement_probe_intents').run();
+      const context = {
+        actor: { kind: 'local' },
+        services: {
+          now: () => 100,
+          improvements: { decisions: fixture.decisions },
+          access: { can: () => true },
+          config: { serverSettings: () => ({ enabled: false }) },
+          improvementDecisionContexts: {
+            read: () => fixture.context,
+            confirmedLocal: () => fixture.context,
+          },
+        },
+      } as unknown as IpcContext;
+      const preview = await handlers.improvement_decision_preview(
+        { repository: '/project', proposalId: 'proposal' },
+        context,
+      );
+      expect(preview).toMatchObject({ rejectionOnly: true, diff: null });
+      expect(JSON.stringify(preview)).not.toContain('beforeSnapshot');
+      expect(JSON.stringify(preview)).not.toContain(secret);
+      const internal = await fixture.decisions.preview(
+        { repository: '/project', proposalId: 'proposal' },
+        fixture.context,
+      );
+      expect(internal.diff).toBe('');
+      const state = fixture.services.state.show({ repository: '/project', id: 'one' }).state;
+      expect((await researchView(state, context)).diff).toBeNull();
+      const pending = await handlers.improvement_decision_request(
+        {
+          action: 'reject',
+          repository: preview.repository,
+          proposalId: preview.proposalId,
+          expectedRevision: preview.expectedRevision,
+          previewDigest: preview.previewDigest,
+          requestId: 'reject-unverified',
+        },
+        context,
+      );
+      if (!('confirmationId' in pending)) throw new Error('expected pending');
+      const receipt = await handlers.improvement_decision_confirm(
+        {
+          confirmationId: pending.confirmationId,
+          localProof: { sessionId: 'presence', expiresAt: 1000, signature: 'a'.repeat(64) },
+        },
+        context,
+      );
+      expect(receipt.action).toBe('reject');
+      expect(receipt.preview.diff).toBeNull();
+      expect(JSON.stringify(receipt)).not.toContain(secret);
+      const history = await handlers.improvement_decision_history(
+        { repository: '/project', proposalId: 'proposal' },
+        context,
+      );
+      expect(history[0]?.preview.diff).toBeNull();
+      expect(JSON.stringify(history)).not.toContain(secret);
+    } finally {
+      fixture.database.close();
+    }
+  },
+);
 
 it('keeps public reject request/pending/confirm available for the shown binding after losing the probe plan', async () => {
   const fixture = decisionsFixture();

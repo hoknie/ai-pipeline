@@ -12,6 +12,7 @@ import {
   improvementCancelSchema,
   improvementListSchema,
   improvementShowSchema,
+  improvementPauseSchema,
 } from './state.ts';
 
 export const improvementRequests = [
@@ -40,4 +41,5 @@ export const improvementRequests = [
   z.object({ method: z.literal('improvement_list'), params: improvementListSchema }),
   z.object({ method: z.literal('improvement_show'), params: improvementShowSchema }),
   z.object({ method: z.literal('improvement_cancel'), params: improvementCancelSchema }),
+  z.object({ method: z.literal('improvement_pause'), params: improvementPauseSchema }),
 ] as const;

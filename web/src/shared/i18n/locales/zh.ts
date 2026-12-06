@@ -55,6 +55,7 @@ export const zh: Dictionary = {
     loadingStats: '统计',
   },
   nav: {
+    improvements: '改进',
     swarm: '集群',
     runs: '运行',
     queue: '队列',

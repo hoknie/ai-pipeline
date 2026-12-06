@@ -14,7 +14,15 @@ it('projects only scope and distinct source roots for authorization before loadi
     for (const [index, event] of events().slice(0, 5).entries())
       state.record(command(index + 1, event));
     expect(state.metadata(scope)).toEqual([
-      { id: 'one', repository: scope.repository, sourceRootIds: ['root-a', 'root-b'] },
+      {
+        id: 'one',
+        repository: scope.repository,
+        pipeline: scope.pipeline,
+        sourceRootIds: ['root-a', 'root-b'],
+        stage: 'candidate',
+        kinds: ['problem', 'hypothesis', 'candidate'],
+        outcomes: [],
+      },
     ]);
     expect(state.metadata({ ...scope, pipeline: 'other' })).toEqual([]);
     expect(state.metadata({ ...scope, stage: 'waiting' })).toEqual([]);

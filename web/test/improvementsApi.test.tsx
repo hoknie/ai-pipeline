@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { improvementsApi } from '../src/shared/api/catalog/improvementsApi.ts';
+import {
+  improvementsApi,
+  ImprovementSettingsRefreshError,
+} from '../src/shared/api/catalog/improvementsApi.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 const response = (value: unknown) =>
@@ -9,6 +12,37 @@ const response = (value: unknown) =>
   });
 
 describe('improvement settings HTTP adapter', () => {
+  it('announces PUT confirmation before awaiting the authoritative GET', async () => {
+    const refresh = Promise.withResolvers<Response>();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(response({ ok: true, revision: 'v2' }))
+      .mockImplementationOnce(() => refresh.promise);
+    vi.stubGlobal('fetch', fetch);
+    const confirmed = vi.fn();
+    const saving = improvementsApi().improvementSettingsSet(
+      { level: 'global' },
+      {},
+      'v1',
+      undefined,
+      confirmed,
+    );
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    refresh.resolve(response({ revision: 'v2' }));
+    await expect(saving).resolves.toMatchObject({ revision: 'v2' });
+  });
+  it('distinguishes a confirmed write from a failed follow-up read', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(response({ ok: true, revision: 'v2' }))
+      .mockRejectedValueOnce(new Error('read offline'));
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      improvementsApi().improvementSettingsSet({ level: 'global' }, {}, 'v1'),
+    ).rejects.toBeInstanceOf(ImprovementSettingsRefreshError);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
   it('uses only global scope even when the panel has a selected project', async () => {
     const fetch = vi.fn(async () => response({ revision: 'v1' }));
     vi.stubGlobal('fetch', fetch);

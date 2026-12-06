@@ -36,6 +36,10 @@ it.each([
       comparisonRef: 'saved-comparison',
     };
     const receipt: DecisionReceipt = {
+      authorizedActions: {
+        rollback: originalAction === 'accept',
+        reset: originalAction === 'reject',
+      },
       id: 'original',
       action: originalAction,
       actor: 'human',

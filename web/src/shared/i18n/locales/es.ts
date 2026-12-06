@@ -61,6 +61,7 @@ export const es: Dictionary = {
     loadingStats: 'las estadísticas',
   },
   nav: {
+    improvements: 'Mejoras',
     swarm: 'Enjambre',
     runs: 'Ejecuciones',
     queue: 'Cola',

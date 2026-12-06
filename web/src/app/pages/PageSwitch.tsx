@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { RunsPage, linkTargets } from '../../features/runs/index.ts';
 import { itemLabel, otherQueues } from '../../features/queue/index.ts';
 import { notifyError } from '../../shared/lib/browser/notify.ts';
-import { QueueRoute, SettingsRoute, StatsRoute, SwarmRoute } from './pages.tsx';
+import { ImprovementsRoute, QueueRoute, SettingsRoute, StatsRoute, SwarmRoute } from './pages.tsx';
 import type { PanelData } from '../state/usePanelData.ts';
 import type { useRepositoryActions } from '../state/useRepositoryActions.ts';
 import type { LinkKind } from '../../features/runs/index.ts';
@@ -122,6 +122,14 @@ export function PageSwitch({ panel, actions }: { panel: PanelData; actions: Repo
   const common = commonProps(panel);
   const { queueDrafts, onQueueDraft } = chrome.drafts;
   switch (route.view) {
+    case 'improvements':
+      return (
+        <ImprovementsRoute
+          common={common}
+          repository={state.selected}
+          repositories={state.repositories}
+        />
+      );
     case 'queue':
       return (
         <QueueRoute

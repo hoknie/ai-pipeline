@@ -18,13 +18,19 @@ function exceedsCost(used: number, requested: number, limit: number): boolean {
 export class AgentBudgetService {
   private readonly database: Database;
   private readonly repository: AgentBudgetRepository;
-  constructor(database: Database, repository: AgentBudgetRepository) {
+  private readonly publish?: import('../ports/index.ts').ImprovementsPublishPort;
+  constructor(
+    database: Database,
+    repository: AgentBudgetRepository,
+    publish?: import('../ports/index.ts').ImprovementsPublishPort,
+  ) {
     this.database = database;
     this.repository = repository;
+    this.publish = publish;
   }
 
   reserve(request: AgentBudgetRequest): AgentBudgetReservation {
-    return this.database.transaction(() => {
+    const result = this.database.transaction(() => {
       const old = this.repository.get(request.id, request.stage, request.attempt);
       if (old) {
         if (
@@ -43,6 +49,8 @@ export class AgentBudgetService {
       this.repository.writeReserve(request);
       return this.repository.get(request.id, request.stage, request.attempt)!;
     });
+    this.publish?.changed();
+    return result;
   }
 
   finish(
@@ -53,7 +61,7 @@ export class AgentBudgetService {
     measured: number | null,
     measuredTokens: number | null = null,
   ): AgentBudgetReservation {
-    return this.database.transaction(() => {
+    const result = this.database.transaction(() => {
       const old = this.repository.get(id, stage, attempt);
       if (!old) throw notFound('improvements.budget_missing', 'agent budget reservation not found');
       if (
@@ -76,10 +84,19 @@ export class AgentBudgetService {
       this.repository.writeFinish(id, stage, attempt, now, measured, measuredTokens);
       return this.repository.get(id, stage, attempt)!;
     });
+    this.publish?.changed();
+    return result;
   }
 
   usage(stage: BudgetStage, now: number, repository: string | null = null) {
     return this.repository.usage(stage, now, repository);
+  }
+
+  quotaUsage(stage: BudgetStage, now: number, repository: string | null = null) {
+    return {
+      ...this.repository.usage(stage, now, repository),
+      ...this.repository.quotaUsage(stage, now, repository),
+    };
   }
 
   get(id: string, stage: BudgetStage, attempt: number): AgentBudgetReservation | null {

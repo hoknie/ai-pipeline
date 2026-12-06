@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
+import { lazy, Suspense } from 'react';
 
 import type { Api } from '../shared/api/api.ts';
-import { DecisionPanel } from '../features/improvements/index.ts';
 import { AppShell } from './shell/AppShell.tsx';
 import { DaemonBanner } from './shell/DaemonBanner.tsx';
 import { StatusBar } from './shell/status/StatusBar.tsx';
@@ -16,10 +16,15 @@ import { useAppHotkeys } from './state/useAppHotkeys.ts';
 import { usePanelNav } from './state/usePanelNav.ts';
 import { useRepositoryActions } from './state/useRepositoryActions.ts';
 import { useTaskMentions } from './state/useTaskMentions.ts';
+import { Loading } from './pages/Loading.tsx';
 import {
   TaskMentionsProvider,
   QueueMentionTargetContext,
 } from '../shared/ui/forms/mentions/TaskMentions.tsx';
+
+const DecisionPanel = lazy(() =>
+  import('../features/improvements/index.ts').then((module) => ({ default: module.DecisionPanel })),
+);
 
 /** The panel: the confirmation dialog wraps it, so a repository switch can ask first. */
 export function App(props: { api: Api; openStream?: SocketFactory }) {
@@ -75,9 +80,11 @@ function Panel({ api, openStream = browserSocket }: { api: Api; openStream?: Soc
           >
             <Overlays panel={panel} />
             <DaemonBanner daemon={state.daemon} />
-            {improvementConfirmation && (
-              <DecisionPanel api={api} confirmationId={improvementConfirmation} />
-            )}
+            {improvementConfirmation ? (
+              <Suspense fallback={<Loading what={t('nav.improvements')} />}>
+                <DecisionPanel api={api} confirmationId={improvementConfirmation} />
+              </Suspense>
+            ) : null}
             <h1 className="sr-only">{sectionLabel(route.view, t)}</h1>
             <PageSwitch panel={panel} actions={actions} />
           </AppShell>

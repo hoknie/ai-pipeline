@@ -148,6 +148,31 @@ export class ProbeAdmissionRepository {
     this.database.transaction(() => this.writeComplete(id));
   }
 
+  quotaUsage(now: number, repository: string | null) {
+    const row = this.database
+      .prepare(
+        `SELECT COALESCE(SUM(CASE WHEN admitted_at > ? AND admitted_at <= ? THEN runs ELSE 0 END),0) AS runs,
+      COALESCE(SUM(active),0) AS active,
+      MIN(CASE WHEN admitted_at > ? AND admitted_at <= ? THEN admitted_at + ? ELSE NULL END) AS next_at
+      FROM probe_admissions WHERE (? IS NULL OR repository = ? OR repository IS NULL)`,
+      )
+      .get(
+        now - this.limits.windowMs,
+        now,
+        now - this.limits.windowMs,
+        now,
+        this.limits.windowMs,
+        repository,
+        repository,
+      ) as Row;
+    return {
+      runs: Number(row.runs),
+      active: Number(row.active),
+      nextAt: row.next_at === null ? null : Number(row.next_at),
+      windowLimit: this.limits.windowRunsMax,
+    };
+  }
+
   private writeComplete(id: string): void {
     this.database.prepare('UPDATE probe_admissions SET active = 0 WHERE id = ?').run(id);
   }

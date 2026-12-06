@@ -59,6 +59,7 @@ export const en = {
     loadingStats: 'statistics',
   },
   nav: {
+    improvements: 'Improvements',
     swarm: 'Swarm',
     runs: 'Runs',
     queue: 'Queue',

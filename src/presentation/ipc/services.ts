@@ -45,6 +45,14 @@ import type { Actor } from '../../feature/identity/types/index.ts';
 
 /** The services of the features the transport of the daemon reads and calls. */
 export interface DaemonServices {
+  improvementQuotas?: (
+    repository?: string,
+    pipeline?: string,
+  ) => import('../../feature/swarm-config/types/index.ts').ImprovementQuota[];
+  improvementResearchComparison?: (
+    experimentId: string,
+    repository: string,
+  ) => Promise<import('../../feature/improvements/types/index.ts').ResearchComparison | null>;
   now: () => number;
   config: ConfigService;
   providers: ProvidersService;
@@ -97,12 +105,15 @@ export interface DaemonServices {
     ): DecisionContext;
   };
   improvements: Omit<ImprovementsServices, 'agentBudget' | 'state'> & {
-    state: Pick<ImprovementsServices['state'], 'list' | 'show' | 'metadata' | 'cancelCurrent'> & {
+    state: Pick<
+      ImprovementsServices['state'],
+      'list' | 'show' | 'metadata' | 'cancelCurrent' | 'pauseCurrent'
+    > & {
       record(command: ImprovementCommand): Promise<ImprovementState>;
     };
     agentBudget: Pick<
       ImprovementsServices['agentBudget'],
-      'get' | 'usage' | 'reservations' | 'finish'
+      'get' | 'usage' | 'quotaUsage' | 'reservations' | 'finish'
     >;
     admission: ImprovementAdmissionPort;
     reserveAgent(request: PolicyBudgetRequest): Promise<AgentBudgetReservation>;

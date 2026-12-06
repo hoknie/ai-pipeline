@@ -21,19 +21,37 @@ export const improvementStageSchema = z.enum([
   'stale',
   'failed',
 ]);
-export const improvementListSchema = z.strictObject({
-  repository: text,
-  pipeline: text.optional(),
-  stage: improvementStageSchema.optional(),
-  reason: text.optional(),
-  limit: integer.min(1).max(100).optional(),
-  offset: integer.optional(),
-});
+export const improvementListSchema = z
+  .strictObject({
+    repository: text,
+    pipeline: text.optional(),
+    stage: improvementStageSchema.optional(),
+    reason: text.optional(),
+    sourceRunId: text.optional(),
+    sourceTaskId: text.optional(),
+    updatedFrom: integer.optional(),
+    updatedTo: integer.optional(),
+    limit: integer.min(1).max(100).optional(),
+    offset: integer.optional(),
+  })
+  .refine(
+    (query) =>
+      query.updatedFrom === undefined ||
+      query.updatedTo === undefined ||
+      query.updatedFrom < query.updatedTo,
+    { message: 'Period end must follow its start', path: ['updatedTo'] },
+  );
 export const improvementShowSchema = z.strictObject({ repository: text, id: text });
+export const improvementPauseSchema = z.strictObject({
+  repository: text,
+  id: text,
+  expectedRevision: integer,
+});
 export const improvementCancelSchema = z.strictObject({
   repository: text,
   id: text,
   reason: text.optional(),
+  expectedRevision: integer.optional(),
 });
 
 export const improvementReasonSchema = z.strictObject({

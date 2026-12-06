@@ -8,3 +8,4 @@ export * from './analysis.ts';
 export type * from './generation.ts';
 export type * from './decisions.ts';
 export { canonical } from './canonical.ts';
+export type { ResearchComparison } from './research/comparison.ts';

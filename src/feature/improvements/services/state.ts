@@ -12,16 +12,33 @@ import type {
 } from '../types/index.ts';
 import { validateEntity } from './validate.ts';
 
+function resolvePolicy(
+  policy: ImprovementPolicyPort,
+  command: ImprovementCommand,
+  current: ImprovementState | undefined,
+  safeControl: boolean,
+): ReturnType<ImprovementPolicyPort['resolve']> {
+  try {
+    return policy.resolve(command);
+  } catch (error) {
+    // Broken configuration must not trap an existing operation in an active state.
+    if (!safeControl || !current) throw error;
+    return { mode: 'off' as const, revision: current.policyRevision };
+  }
+}
+
 export class ImprovementStateService {
   private readonly dependencies: {
     repository: ImprovementStateRepository;
     policy: ImprovementPolicyPort;
     now: () => number;
+    publish?: import('../ports/index.ts').ImprovementsPublishPort;
   };
   constructor(dependencies: {
     repository: ImprovementStateRepository;
     policy: ImprovementPolicyPort;
     now: () => number;
+    publish?: import('../ports/index.ts').ImprovementsPublishPort;
   }) {
     this.dependencies = dependencies;
   }
@@ -33,7 +50,13 @@ export class ImprovementStateService {
       (query.limit ?? 50) < 1 ||
       (query.limit ?? 50) > 100 ||
       !Number.isSafeInteger(query.offset ?? 0) ||
-      (query.offset ?? 0) < 0
+      (query.offset ?? 0) < 0 ||
+      [query.updatedFrom, query.updatedTo].some(
+        (at) => at !== undefined && (!Number.isSafeInteger(at) || at < 0),
+      ) ||
+      (query.updatedFrom !== undefined &&
+        query.updatedTo !== undefined &&
+        query.updatedFrom >= query.updatedTo)
     )
       throw invalid('improvements.page', 'Invalid improvement page');
     return this.dependencies.repository.list(query);
@@ -76,12 +99,14 @@ export class ImprovementStateService {
 
   /** The operator's cancel: terminal for this improvement only, from any non-terminal stage. */
   cancelCurrent(
-    query: { repository: string; id: string },
+    query: { repository: string; id: string; expectedRevision?: number },
     eventId: string,
     reason: import('../types/index.ts').ImprovementReason,
   ): ImprovementState {
     const current = this.show(query).state;
     if (current.stage === 'cancelled') return current;
+    if (query.expectedRevision !== undefined && query.expectedRevision !== current.rev)
+      throw conflict('improvements.revision', 'Improvement revision conflict');
     let policyRevision = current.policyRevision;
     try {
       policyRevision = this.dependencies.policy.resolve(current).revision || policyRevision;
@@ -96,6 +121,30 @@ export class ImprovementStateService {
       policyRevision,
       eventId,
       event: { type: 'cancel', reason },
+    });
+  }
+
+  /** An exact durable replay needs neither fresh discovery nor another policy decision. */
+  pauseCurrent(query: {
+    repository: string;
+    id: string;
+    expectedRevision: number;
+  }): ImprovementState {
+    const current = this.show(query).state;
+    if (query.expectedRevision !== current.rev)
+      throw conflict('improvements.revision', 'Improvement revision conflict');
+    let policyRevision = current.policyRevision;
+    try {
+      policyRevision = this.dependencies.policy.resolve(current).revision || policyRevision;
+    } catch {
+      /* Safe controls keep the durable policy revision when config is broken. */
+    }
+    return this.record({
+      ...current,
+      policyRevision,
+      expectedRevision: query.expectedRevision,
+      eventId: `operator-pause:${current.id}:${query.expectedRevision}`,
+      event: { type: 'pause', reason: { code: 'paused_by_operator' } },
     });
   }
 
@@ -116,7 +165,7 @@ export class ImprovementStateService {
   ): ImprovementState {
     const { repository, policy, now } = this.dependencies;
     const fingerprint = canonical(command);
-    return repository.transaction(() => {
+    const result = repository.transaction(() => {
       const effectReplay = replayEffect?.();
       if (effectReplay) return effectReplay;
       const previous = this.replay(command);
@@ -134,15 +183,7 @@ export class ImprovementStateService {
         command.event.type === 'decide' && command.event.entity.outcome === 'rejected';
       const safeControl =
         rejection || ['pause', 'wait', 'cancel', 'stale', 'fail'].includes(command.event.type);
-      let effective: ReturnType<ImprovementPolicyPort['resolve']>;
-      try {
-        effective = policy.resolve(command);
-      } catch (error) {
-        // Broken configuration must not trap an existing operation in an active state.
-        // Only its durable policy version can be verified when resolution itself fails.
-        if (!safeControl || !current) throw error;
-        effective = { mode: 'off', revision: current.policyRevision };
-      }
+      let effective = resolvePolicy(policy, command, current, safeControl);
       if (safeControl && current && effective.revision === '')
         effective = { ...effective, mode: 'off', revision: current.policyRevision };
       if (rejection && current) effective = { ...effective, revision: current.policyRevision };
@@ -190,6 +231,8 @@ export class ImprovementStateService {
       writeEffect?.();
       return result;
     });
+    this.dependencies.publish?.changed();
+    return result;
   }
 
   private validateCommand(command: ImprovementCommand): void {

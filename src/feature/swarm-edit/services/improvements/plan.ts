@@ -12,7 +12,7 @@ import {
 } from '../../../swarm-config/types/index.ts';
 import { readText, revisionOf, settingsFile } from '../../repositories/documents.ts';
 import type { EditPlan } from '../../types/editor.ts';
-import { editImprovementSetting } from './patch.ts';
+import { editImprovementSetting, resetImprovementSettings } from './patch.ts';
 
 /** Patch one level only. Both policy revision and YAML are checked before any write. */
 export function planImprovements(
@@ -52,7 +52,9 @@ export function planImprovements(
       message: 'improvement policy was changed after it was read',
     };
   const current = readText(file);
-  let text = current;
+  const reset = resetImprovementSettings(current, request.reset ?? [], parsed.data);
+  if (!reset.ok) return invalid(reset.message);
+  let text = reset.text;
   // A nested patch retains the other keys of its budget, never replaces a neighbouring section.
   for (const [key, value] of Object.entries(parsed.data)) {
     if (isMapping(value)) {

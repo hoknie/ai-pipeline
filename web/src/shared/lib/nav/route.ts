@@ -1,4 +1,5 @@
 import { queueRoute } from './queueRoute.ts';
+import { parseImprovementsRoute, formatImprovementsRoute } from './improvementsRoute.ts';
 import {
   agentTabOf,
   integrationTabOf,
@@ -9,7 +10,14 @@ import {
 } from './settingsGroups.ts';
 
 export type View =
-  'runs' | 'queue' | 'specialists' | 'pipelines' | 'providers' | 'stats' | 'settings';
+  | 'runs'
+  | 'queue'
+  | 'specialists'
+  | 'pipelines'
+  | 'providers'
+  | 'stats'
+  | 'improvements'
+  | 'settings';
 
 export interface Route {
   view: View;
@@ -41,6 +49,14 @@ export interface Route {
   /** Repository and original mention key of an addressed waiting task. */
   repository?: string | null;
   mention?: string | null;
+  /** Filters of the improvements list, retained when a detail is opened. */
+  pipeline?: string | null;
+  status?: string | null;
+  period?: string | null;
+  sourceRun?: string | null;
+  sourceTask?: string | null;
+  offset?: number;
+  limit?: number;
 }
 
 /** Groups of the shared tab whose third address part opens an entry (a slug, an id or `new`). */
@@ -155,6 +171,7 @@ function parseBase(hash: string): Route {
   const parts = path.replace(/^#\/?/, '').split('/');
   const [head, ...rest] = parts;
   if (head === 'queue') return queueRoute(rest, params);
+  if (head === 'improvements') return parseImprovementsRoute(rest, params);
   if (head === 'providers') {
     // `#providers/roles` is the tab «Roles»; `new` (with `?preset=`) or a slug is the form
     const first = decode(rest[0]);
@@ -272,6 +289,7 @@ function integrationSlug(route: Route): string | null {
 
 function formatBase(route: Route): string {
   const enc = encodeURIComponent;
+  if (route.view === 'improvements') return formatImprovementsRoute(route);
   if (route.view === 'queue') {
     if (route.run && route.run !== 'new' && route.repository) {
       const key = route.mention ? `&key=${enc(route.mention)}` : '';

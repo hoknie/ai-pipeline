@@ -169,12 +169,12 @@ function automationFixture() {
     pipeline: 'build',
     policyRevision: policy.revision,
   };
-  function seed() {
+  function seed(id = 'one') {
     const problem: Problem = {
       ...scope,
       kind: 'problem',
-      id: 'one:problem',
-      improvementId: 'one',
+      id: `${id}:problem`,
+      improvementId: id,
       rev: 1,
       patternKey: 'pattern',
       factRefs: ['event:a', 'event:b'],
@@ -188,8 +188,9 @@ function automationFixture() {
     ) =>
       services.state.record({
         ...scope,
+        id,
         expectedRevision,
-        eventId: `one:${expectedRevision + 1}`,
+        eventId: `${id}:${expectedRevision + 1}`,
         event,
         intent,
       });
@@ -197,7 +198,7 @@ function automationFixture() {
     record(1, { type: 'analyze' });
     const hypothesis: Hypothesis = {
       ...problem,
-      id: 'one:hypothesis',
+      id: `${id}:hypothesis`,
       kind: 'hypothesis',
       rev: 3,
       problemId: problem.id,
@@ -213,7 +214,7 @@ function automationFixture() {
       2,
       { type: 'hypothesize', entity: hypothesis },
       {
-        id: 'handoff:one:hypothesis',
+        id: `handoff:${id}:hypothesis`,
         kind: 'generation',
         payload: { hypothesisId: hypothesis.id },
       },
@@ -282,6 +283,64 @@ const outcome = (overrides: Partial<ProbeExperimentOutcome> = {}): ProbeExperime
 });
 
 describe('the automatic probe dispatcher', () => {
+  it('holds an addressed pause across restart while another research proceeds, without refunding cancellation', async () => {
+    const f = await published();
+    try {
+      f.generate.mockResolvedValueOnce({
+        response: {
+          schemaVersion: 1,
+          operation: { kind: 'additional_prompt', text: 'Check second assertions' },
+        },
+        cost: 0.1,
+        tokens: 10,
+      });
+      f.seed('two');
+      await f.dispatchGeneration();
+      const original = f.prepare.getMockImplementation()!;
+      f.prepare.mockImplementationOnce(async (input) => {
+        const plan = await original(input);
+        const current = f.services.state.show(f.scope).state;
+        f.services.state.pauseCurrent({
+          repository: f.scope.repository,
+          id: 'one',
+          expectedRevision: current.rev,
+        });
+        return plan;
+      });
+      await f.dispatchProbes();
+      expect(f.stage()).toBe('paused');
+      expect(f.reserves).toHaveLength(1);
+      expect(f.startedExperiments).toHaveLength(1);
+      expect(f.services.state.show({ ...f.scope, id: 'two' }).state.stage).toBe('probing');
+      const restarted = createImprovementsServices({
+        database: f.database,
+        now: () => 200,
+        policy: {
+          resolve: () => ({
+            mode: f.policy.mode,
+            revision: f.policy.revision,
+            changes: f.policy.changes,
+          }),
+        },
+        plan: f.planPort,
+        experiments: f.experiments,
+        admission: f.admission,
+      });
+      await restarted.probes!.dispatch(new AbortController().signal);
+      expect(f.reserves).toHaveLength(1);
+      expect(f.startedExperiments).toHaveLength(1);
+      const before = f.services.agentBudget.reservations(f.scope.repository, 'one');
+      await restarted.probes!.cancelCurrent(f.scope, 'cancel-one', {
+        code: 'cancelled_by_operator',
+      });
+      expect(f.services.agentBudget.reservations(f.scope.repository, 'one')).toEqual(before);
+      expect(restarted.state.show({ ...f.scope, id: 'two' }).state.stage).toBe('probing');
+      expect(f.reserves).toHaveLength(1);
+    } finally {
+      f.database.close();
+    }
+  });
+
   it('rechecks persisted launch dependencies before spending admission budget on a retry', async () => {
     const f = await published();
     f.admissionRefusals.push({ code: 'probe_budget' });

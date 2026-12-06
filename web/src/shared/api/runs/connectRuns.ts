@@ -1,5 +1,6 @@
 import type { Api } from '../api.ts';
 import { liveTopics } from '../live/topics.ts';
+import { improvementUpdates } from '../live/improvements.ts';
 import { connectLive, createFallback, type SocketFactory } from '../stream.ts';
 import type { GlobalQueueView, QueueView, RunView } from '../types.ts';
 import { applyEvent, type RunsSetters } from './streamEvents.ts';
@@ -95,13 +96,19 @@ export function connectRuns(
     () => {
       set.setConnection('polling');
       liveTopics.polling();
+      improvementUpdates.invalidate();
     },
     connection.closed,
   );
   const live = connectLive(openStream, fallback, {
     live: () => set.setConnection('live'),
-    opened: () => liveTopics.opened((message) => live.send(message)),
+    opened: () => {
+      liveTopics.opened((message) => live.send(message));
+      improvementUpdates.invalidate();
+    },
     event: (event) => {
+      if (event.event === 'improvements' || event.event === 'snapshot' || event.event === 'run')
+        improvementUpdates.invalidate();
       if (liveTopics.message(event)) return;
       applyEvent(event, set, (list) => refreshOpened(connection, list));
     },

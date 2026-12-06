@@ -1,5 +1,6 @@
 import type { Database } from '../../../platform/sqlite/index.ts';
 import { conflict } from '../../../platform/errors/index.ts';
+import { stateFilter } from './state/filter.ts';
 import type {
   ImprovementCommand,
   ImprovementDetail,
@@ -8,6 +9,7 @@ import type {
   ImprovementListQuery,
   ImprovementPage,
   ImprovementState,
+  ImprovementStage,
 } from '../types/index.ts';
 
 const tables = {
@@ -59,19 +61,7 @@ export class ImprovementStateRepository {
 
   list(query: ImprovementListQuery): ImprovementPage {
     const { limit = 50, offset = 0 } = query;
-    const where = ['repository = ?'];
-    const values: string[] = [query.repository];
-    for (const [column, value] of [
-      ['pipeline', query.pipeline],
-      ['stage', query.stage],
-      ['reason_code', query.reason],
-    ]) {
-      if (value !== undefined) {
-        where.push(`${column} = ?`);
-        values.push(value);
-      }
-    }
-    const clause = where.join(' AND ');
+    const { clause, values } = stateFilter(query);
     const total = (
       this.database
         .prepare(`SELECT COUNT(*) AS total FROM improvements WHERE ${clause}`)
@@ -89,37 +79,51 @@ export class ImprovementStateRepository {
   }
 
   /** Authorization projection: no candidate snapshots, diffs, events or reservations. */
-  metadata(
-    query: ImprovementListQuery,
-  ): { id: string; repository: string; sourceRootIds: string[] }[] {
-    const where = ['repository = ?'];
-    const values: string[] = [query.repository];
-    for (const [column, value] of [
-      ['pipeline', query.pipeline],
-      ['stage', query.stage],
-      ['reason_code', query.reason],
-    ]) {
-      if (value !== undefined) {
-        where.push(`${column} = ?`);
-        values.push(value);
-      }
-    }
+  metadata(query: ImprovementListQuery): {
+    id: string;
+    repository: string;
+    pipeline: string;
+    sourceRootIds: string[];
+    stage: ImprovementStage;
+    kinds: string[];
+    outcomes: string[];
+  }[] {
+    const { clause, values } = stateFilter(query);
     const rows = this.database
       .prepare(
         `
-      SELECT id, repository,
+      SELECT id, repository, pipeline, stage,
+        (SELECT json_group_array(DISTINCT json_extract(e.value, '$.kind'))
+         FROM json_each(improvements.state_json, '$.entities') e) AS kinds_json,
+        (SELECT json_group_array(DISTINCT json_extract(e.value, '$.outcome'))
+         FROM json_each(improvements.state_json, '$.entities') e
+         WHERE json_extract(e.value, '$.kind') = 'decision') AS outcomes_json,
         (SELECT json_group_array(DISTINCT roots.value)
          FROM json_each(improvements.state_json, '$.entities') entities,
               json_each(entities.value, '$.sourceRootIds') roots) AS roots_json
-      FROM improvements WHERE ${where.join(' AND ')} ORDER BY id
+       FROM improvements WHERE ${clause} ORDER BY id
     `,
       )
-      .all(...values) as { id: string; repository: string; roots_json: string }[];
-    return rows.map(({ id, repository, roots_json }) => ({
-      id,
-      repository,
-      sourceRootIds: JSON.parse(roots_json) as string[],
-    }));
+      .all(...values) as {
+      id: string;
+      repository: string;
+      pipeline: string;
+      roots_json: string;
+      stage: ImprovementStage;
+      kinds_json: string;
+      outcomes_json: string;
+    }[];
+    return rows.map(
+      ({ id, repository, pipeline, roots_json, stage, kinds_json, outcomes_json }) => ({
+        id,
+        repository,
+        pipeline,
+        sourceRootIds: JSON.parse(roots_json) as string[],
+        stage,
+        kinds: JSON.parse(kinds_json) as string[],
+        outcomes: JSON.parse(outcomes_json) as string[],
+      }),
+    );
   }
 
   /** Called only inside the service transaction: snapshot, immutable entity, event and intent. */
