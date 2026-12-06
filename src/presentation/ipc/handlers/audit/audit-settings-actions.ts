@@ -12,6 +12,10 @@ import {
 
 /** The settings, shared and of a project, and the statistics. */
 export const settingsActions: Partial<Record<Method, AuditRow>> = {
+  improvement_cancel: {
+    action: 'improvement.cancel',
+    info: (params) => ({ resource: resource('improvement', params.id) }),
+  },
   improvement_settings_set: {
     action: levelAction((params) => params.scope === 'global'),
     info: (params) => ({

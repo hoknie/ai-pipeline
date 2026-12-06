@@ -23,6 +23,8 @@ import { type Group, actionOf, actionPointOf, isRepairGroup } from './group.ts';
 import type { RunRepair } from './repairs/repair.ts';
 import type { Harness } from './probe/harness.ts';
 import type { DeliveryBranch } from './delivery/target.ts';
+import type { VerificationReceiptV1 } from './verification/receipt.ts';
+import type { FrozenVerificationPolicy } from './verification/policy.ts';
 
 /** The branch of a delivery sent to a remote repository. */
 export interface RemoteBranch {
@@ -69,6 +71,8 @@ export interface Run {
   createdAt: number;
   finishedAt: number | null;
   config: ResolvedConfig;
+  /** Frozen at creation. Missing/null is legacy; config refresh must never infer an opt-in. */
+  verificationPolicy?: FrozenVerificationPolicy | null;
   /** Target of automatic commit delivery; absent on older snapshots. */
   deliveryBranch?: DeliveryBranch | null;
   /** Actual HEAD and checked-out branch at creation, before any workspace snapshot. */
@@ -133,6 +137,8 @@ export interface PendingDelivery {
 }
 
 export interface RunState {
+  /** Absent in legacy snapshots; never synthesized from model reports. */
+  verificationReceipts?: VerificationReceiptV1[];
   run: Run;
   split: Group | null;
   groups: Group[];

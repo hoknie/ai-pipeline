@@ -8,7 +8,7 @@ import { createHistoryPort } from './history.ts';
 /** Reconcile mutable snapshots: a delivery can be recorded long after task completion. */
 export function improvementDiscovery(deps: {
   services: () => Pick<ImprovementsServices, 'analysis' | 'detection' | 'hypotheses' | 'handoff'> &
-    Partial<Pick<ImprovementsServices, 'generation'>>;
+    Partial<Pick<ImprovementsServices, 'generation' | 'probes'>>;
   config: ConfigService;
   registry: RegistryService;
   runs: RunsServices;
@@ -25,6 +25,9 @@ export function improvementDiscovery(deps: {
         if (signal.aborted) break;
         try {
           const loaded = deps.config.load(entry.path);
+          // Pending generation/probe plans need a fresh availability cache even when the
+          // evidence watermark says there is no new analysis to perform this pass.
+          const availability = await deps.availability(entry.path);
           for (const pipeline of loaded.pipelines) {
             // Evidence consent is independent of paid model/budget admission.
             const policy = deps.config.resolveImprovementDetectionPolicy(entry.path, pipeline.id);
@@ -46,7 +49,6 @@ export function improvementDiscovery(deps: {
               watermark: Math.max(last + 1, Math.floor(now)),
               facts,
             });
-            const availability = await deps.availability(entry.path);
             const effective = deps.config.resolveImprovementPolicy(
               entry.path,
               pipeline.id,
@@ -76,6 +78,17 @@ export function improvementDiscovery(deps: {
       }
       if (!signal.aborted) services.handoff.dispatch();
       if (!signal.aborted) await services.generation?.dispatch(signal);
+      // The automatic probes look at the pending intentions after the generation pass.
+      if (!signal.aborted) await services.probes?.dispatch(signal);
+      if (!signal.aborted && services.probes) {
+        // Refreshing availability must also wake already-created members held by the
+        // scheduler. Advancing the experiment alone cannot issue an existing queued pair.
+        await deps.runs.engine.serial(async () => {
+          if (signal.aborted) return;
+          await deps.runs.probes.advance();
+          if (!signal.aborted) await deps.runs.engine.schedule();
+        });
+      }
     },
   };
 }

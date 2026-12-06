@@ -67,9 +67,22 @@ export function probeRootOf(
   }
 }
 
-/** A short key of a value: FNV-1a over its JSON text. Not cryptography: it compares the saved runs of one experiment and protects nothing. */
+/** Object insertion order is not configuration meaning; array order still is. */
+function canonicalProbeValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalProbeValue);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+        .map(([key, entry]) => [key, canonicalProbeValue(entry)]),
+    );
+  }
+  return value;
+}
+
+/** FNV-1a over semantic JSON. Not cryptography: it compares saved runs and protects nothing. */
 export function probeKey(value: unknown): string {
-  const text = JSON.stringify(value);
+  const text = JSON.stringify(canonicalProbeValue(value));
   let hash = 0x811c9dc5;
   for (let index = 0; index < text.length; index += 1) {
     hash ^= text.charCodeAt(index);

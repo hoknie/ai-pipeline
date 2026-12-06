@@ -1,7 +1,28 @@
 import type { HandlerTable } from './types.ts';
+import type { Actor } from '../../../feature/identity/types/index.ts';
+
+function logSubject(actor: Actor, token?: string): string {
+  if (token !== undefined) return `worker:${token}`;
+  return actor.kind === 'user' ? `user:${actor.user.id}` : actor.kind;
+}
 
 /** The groups of a run: their logs, diffs, OpenSpec documents, artifacts and delivery. */
 export const groupHandlers = {
+  verification_log: (params, { services, actor }) =>
+    services.verificationLogs.metadata(
+      logSubject(actor, params.token),
+      params.scope,
+      params.logRef,
+    ),
+  verification_log_page: (params, { services, actor }) =>
+    services.verificationLogs.page(
+      logSubject(actor, params.token),
+      params.scope,
+      params.logRef,
+      params.stream,
+      params.offset,
+      params.limit,
+    ),
   group: async (params, { services, snapshots }) =>
     snapshots.group(services.runs.reads.group(params.runId, params.group, params.tailLines)),
   worker_run_show: async (params, { services, snapshots }) => {

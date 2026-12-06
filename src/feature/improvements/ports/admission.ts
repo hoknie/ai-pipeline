@@ -7,6 +7,9 @@ export interface ImprovementAdmissionPort {
       improvementId: string;
       operationId: string;
       policyRevision: string;
+      /** Fresh authorization is separate from the immutable admission identity. */
+      authorizationRevision?: string;
+      changeKind?: 'additional_prompt' | 'skill_reference';
       rootRunId: string;
       planFingerprint: string;
       runs: number;
@@ -14,4 +17,6 @@ export interface ImprovementAdmissionPort {
   ): Promise<
     { admitted: true; admissionId: string } | { admitted: false; reason: ImprovementReason }
   >;
+  /** Release concurrency only; the admitted plan still counts against window/root quotas. */
+  release?(operationId: string): Promise<void>;
 }

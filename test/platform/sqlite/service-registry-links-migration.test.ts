@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
 import { MIGRATIONS, SCHEMA_VERSION, migrate } from '../../../src/platform/sqlite/index.ts';
-import { dropImprovementTables } from '../../feature/storage.ts';
+import { dropImprovementTables, dropVerificationTables } from '../../feature/storage.ts';
 
 describe('migration that adds the links to the projects of a service registry', () => {
   it('adds an empty table to an older database, keeps its connections and is repeatable', () => {
@@ -21,6 +21,7 @@ describe('migration that adds the links to the projects of a service registry', 
     expect(old.prepare('SELECT id FROM integration_connections').all()).toEqual([{ id: 'c1' }]);
     expect(old.prepare('SELECT * FROM service_registry_links').all()).toEqual([]);
     dropImprovementTables(old);
+    dropVerificationTables(old);
     old.exec('DROP TABLE probe_admissions');
     old.exec('ALTER TABLE stats_attempts DROP COLUMN is_probe');
     old.exec('ALTER TABLE stats_runs DROP COLUMN is_probe');

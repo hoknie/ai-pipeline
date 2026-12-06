@@ -1,19 +1,18 @@
-import { createHash } from 'node:crypto';
 import { isAppError } from '../../../../platform/errors/index.ts';
 import type { GenerationPreparationPort } from '../../ports/generation-preparation.ts';
 import type { GenerationRepository } from '../../repositories/generation.ts';
-import type { Candidate, Hypothesis } from '../../types/entities.ts';
+import type { Hypothesis } from '../../types/entities.ts';
 import type { GenerationIntent } from '../../types/generation-intent.ts';
 import type { ImprovementState } from '../../types/state.ts';
 import { canonical } from '../../types/canonical.ts';
 import type { ImprovementStateService } from '../state.ts';
 import type { GenerationCallService } from './call.ts';
-import { buildCandidateSnapshots, validateCandidateProvenance } from './snapshots.ts';
+import { validateCandidateProvenance } from './snapshots.ts';
+import { buildGeneratedCandidate } from './candidate.ts';
 import { candidateSuppression, suppressionOperation } from './suppression.ts';
 import { publishCandidate } from './publication.ts';
 import { PublicationFailure } from './publication-failure.ts';
-
-const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+import type { ProbeIntentsRepository } from '../../repositories/probe-intents.ts';
 
 /** Consumes only durable prepare intents. Never starts probes or writes project files. */
 export class GenerationService {
@@ -22,6 +21,7 @@ export class GenerationService {
     state: ImprovementStateService;
     call: GenerationCallService;
     preparation?: GenerationPreparationPort;
+    probeIntents?: ProbeIntentsRepository;
   };
   constructor(deps: GenerationService['deps']) {
     this.deps = deps;
@@ -173,7 +173,14 @@ export class GenerationService {
       previousDecisions: candidateSuppression(repository, hypothesis, threshold, output.operation)
         .previousDecisions,
     };
-    const candidate = this.candidate(current, hypothesis, intent, snapshot, output.operation);
+    const candidate = buildGeneratedCandidate(
+      current,
+      hypothesis,
+      intent,
+      snapshot,
+      output.operation,
+      this.deps.call.model(intent.id) ?? 'unknown',
+    );
     validateCandidateProvenance(candidate, hypothesis);
     try {
       publishCandidate(
@@ -184,47 +191,11 @@ export class GenerationService {
         candidate,
         hypothesis,
         threshold,
+        this.deps.probeIntents,
       );
     } catch (error) {
       throw new PublicationFailure(error);
     }
-  }
-
-  private candidate(
-    state: ImprovementState,
-    hypothesis: Hypothesis,
-    intent: GenerationIntent,
-    result: string,
-    operation: NonNullable<Candidate['provenance']>['operation'],
-  ): Candidate {
-    return {
-      repository: hypothesis.repository,
-      pipeline: hypothesis.pipeline,
-      improvementId: hypothesis.improvementId,
-      sourceVersions: hypothesis.sourceVersions,
-      sourceRootIds: hypothesis.sourceRootIds,
-      kind: 'candidate',
-      id: `candidate:${digest(intent.id)}`,
-      hypothesisId: hypothesis.id,
-      rev: state.rev + 1,
-      policyRevision: intent.policyRevision,
-      ...buildCandidateSnapshots(intent.base.snapshot, result),
-      provenance: {
-        operation,
-        target: hypothesis.target!,
-        baselineVersions: { ...hypothesis.sourceVersions, harness: intent.base.version },
-        evidence: hypothesis.sourceIds!,
-        expectedSignal: hypothesis.expectedSignal,
-        generator: {
-          id: intent.id,
-          model: this.deps.call.model(intent.id) ?? 'unknown',
-          attempt: 1,
-          schemaVersion: 1,
-          policyRevision: intent.policyRevision,
-        },
-        previousDecisions: intent.previousDecisions ?? [],
-      },
-    };
   }
 
   private fresh(hypothesis: Hypothesis, intent: GenerationIntent): boolean {

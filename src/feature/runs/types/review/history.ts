@@ -115,6 +115,10 @@ export function reviewAssignment(
       : undefined;
   const policy = reviewer?.onReject?.review;
   if (!reviewer || !policy) return undefined;
+  const frozen = run.verificationPolicy;
+  if (frozen && frozen.v !== 1) throw new Error('unsupported frozen verification policy version');
+  const pipeline = groupPipeline(run.config, runPipeline(run));
+  const verification = frozen?.pipelines[pipeline.id]?.[reviewer.id];
   const recent = [...group.attempts].reverse();
   const previous = reviewHistory(group, reviewer.id).at(-1);
   const role = recoveryFor ? 'recovery' : current?.id === reviewer.id ? 'review' : 'implementation';
@@ -154,7 +158,8 @@ export function reviewAssignment(
     },
     reviewerStep: reviewer.id,
     findings: openFindings(group, reviewer.id),
-    requiredChecks: [...policy.requiredChecks],
+    requiredChecks: [...(verification?.requiredChecks ?? policy.requiredChecks)],
+    ...(verification ? { verification: structuredClone(verification.policy) } : {}),
     ...(implementation?.report?.implementation
       ? { implementation: implementation.report.implementation }
       : {}),

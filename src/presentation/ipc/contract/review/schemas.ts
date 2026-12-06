@@ -36,7 +36,17 @@ export const implementationReportSchema = z.object({
   files: z.array(text).max(REVIEW_ITEMS_LIMIT),
   resolutions: z.array(z.object({ id, change: text, tests: text })).max(REVIEW_ITEMS_LIMIT),
   checks: z
-    .array(z.object({ command: text, result: z.enum(['passed', 'failed']), evidence: text }))
+    .array(
+      z.union([
+        z.object({ receiptId: id }).strict(),
+        z.object({
+          command: text,
+          result: z.enum(['passed', 'failed']),
+          evidence: text,
+          receiptId: z.never().optional(),
+        }),
+      ]),
+    )
     .max(REVIEW_ITEMS_LIMIT),
 });
 export const strategyReportSchema = z.object({

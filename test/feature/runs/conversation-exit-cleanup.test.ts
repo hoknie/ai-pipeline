@@ -57,7 +57,7 @@ describe('physical-exit conversation cleanup barrier', () => {
       });
       const dependencies = { context: { apply } } as unknown as Parameters<typeof finishAttempt>[0];
       const parts = {
-        outside: { forget: vi.fn(), finish: vi.fn() },
+        outside: { forget: vi.fn(), finish: vi.fn().mockResolvedValue(null) },
         actions: { discardChanges: vi.fn() },
       } as unknown as Parameters<typeof finishAttempt>[1];
       const key = { run: state.run.id, group: g.slug, seq: retired.seq };
@@ -91,8 +91,8 @@ describe('physical-exit conversation cleanup barrier', () => {
       before.groups[0]!.attempts.find((item) => item.seq === retired.seq)!.usage = usage;
       expect(state).toEqual(before);
       expect(apply).toHaveBeenCalledOnce();
-      expect(parts.outside.forget).toHaveBeenCalledWith(key);
-      expect(parts.outside.finish).not.toHaveBeenCalled();
+      expect(parts.outside.forget).not.toHaveBeenCalled();
+      expect(parts.outside.finish).toHaveBeenCalledWith(state, key);
       expect(parts.actions.discardChanges).not.toHaveBeenCalled();
     },
   );
@@ -110,7 +110,7 @@ describe('physical-exit conversation cleanup barrier', () => {
     });
     const deps = { context: { apply } } as unknown as Parameters<typeof finishAttempt>[0];
     const parts = {
-      outside: { forget: vi.fn(), finish: vi.fn() },
+      outside: { forget: vi.fn(), finish: vi.fn().mockResolvedValue(null) },
       actions: { discardChanges: vi.fn() },
     } as unknown as Parameters<typeof finishAttempt>[1];
     const usage = { inputTokens: 42, outputTokens: 7 };
@@ -132,8 +132,9 @@ describe('physical-exit conversation cleanup barrier', () => {
     expect(attempt.awaitingExit).toBeUndefined();
     expect(attempt.status).toBe('failed');
     expect({ pending: g.pending, status: g.status }).toEqual(before);
-    expect(parts.outside.forget).toHaveBeenCalledOnce();
-    expect(parts.outside.finish).not.toHaveBeenCalled();
+    expect(parts.outside.forget).not.toHaveBeenCalled();
+    expect(parts.outside.finish).toHaveBeenCalledOnce();
+    expect(attempt.outsideChangesUnknown).toBe(true);
     expect(parts.actions.discardChanges).not.toHaveBeenCalled();
   });
   it.each(['cancelled', 'failed', 'finished'] as const)(
@@ -164,7 +165,7 @@ describe('physical-exit conversation cleanup barrier', () => {
     const dependencies = { context: { apply } } as unknown as Parameters<typeof finishAttempt>[0];
     const parts = {
       actions: { discardChanges: vi.fn() },
-      outside: { finish: vi.fn(), forget: vi.fn() },
+      outside: { finish: vi.fn().mockResolvedValue(null), forget: vi.fn() },
     } as unknown as Parameters<typeof finishAttempt>[1];
     const key = { run: state.run.id, group: g.slug, seq: attempt.seq };
     const exit = {
@@ -178,11 +179,17 @@ describe('physical-exit conversation cleanup barrier', () => {
       kind: 'attempt_exited',
       group: g.slug,
       seq: attempt.seq,
-      exit: { sessionId: 'old-id', usage: null, failure: null, outsideChanges: [] },
+      exit: {
+        sessionId: 'old-id',
+        usage: null,
+        failure: null,
+        outsideChanges: [],
+        outsideChangesUnknown: true,
+      },
     });
     expect(parts.actions.discardChanges).not.toHaveBeenCalled();
-    expect(parts.outside.finish).not.toHaveBeenCalled();
-    expect(parts.outside.forget).toHaveBeenCalledWith(key);
+    expect(parts.outside.finish).toHaveBeenCalledWith(state, key);
+    expect(parts.outside.forget).not.toHaveBeenCalled();
     expect(existsSync(folder)).toBe(false);
     await finishAttempt(dependencies, parts, state, g, key, exit, null);
     expect(apply).toHaveBeenCalledOnce();

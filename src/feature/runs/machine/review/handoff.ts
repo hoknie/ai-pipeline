@@ -21,7 +21,7 @@ export function stageHandoff(m: Ctx, group: Group, attempt: Attempt): boolean {
     report.handoff === 'accepted'
   )
     return false;
-  const problem = validateCycleReport(group, attempt, report);
+  const problem = validateCycleReport(group, attempt, report, m.verification);
   if (problem) {
     attempt.status = 'failed';
     attempt.reason = { kind: 'git', message: problem };
@@ -48,8 +48,9 @@ export function acceptHandoff(
     attempt.report?.handoff !== 'committing'
   )
     return;
-  const problem = validateCycleReport(group, attempt, attempt.report);
+  const problem = validateCycleReport(group, attempt, attempt.report, m.verification);
   if (problem) {
+    failHandoff(group, seq, problem);
     failGroup(m, group, { kind: 'git', message: problem });
     return;
   }
@@ -89,6 +90,7 @@ export function failHandoff(group: Group, seq: number, message: string): boolean
     return false;
   attempt.status = 'failed';
   attempt.reason = { kind: 'git', message };
+  delete attempt.report.handoff;
   return true;
 }
 
@@ -128,5 +130,13 @@ export function lateUsage(group: Group, seq: number, exit: AttemptExit): void {
   const stopped = group.attempts.find((item) => item.seq === seq);
   if (!stopped || stopped.finishedAt === null) return;
   if (exit.usage !== null) stopped.usage = exit.usage;
+  recordExitEvidence(stopped, exit);
   if (group.attempts.at(-1) === stopped) stopped.sessionId ??= exit.sessionId;
+}
+
+/** Telemetry stays honest even when a process exits after logical cancellation. */
+export function recordExitEvidence(attempt: Attempt, exit: AttemptExit): void {
+  attempt.denials = exit.denials ?? [];
+  attempt.outsideChanges = [...exit.outsideChanges];
+  attempt.outsideChangesUnknown = exit.outsideChangesUnknown ?? false;
 }

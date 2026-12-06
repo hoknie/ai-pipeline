@@ -10,4 +10,15 @@ export interface QueueAdvancePort {
   resume(mode: 'wake'): Promise<void>;
   /** What a usage limit does to the groups of the repository's runs: the queue's setting. */
   onLimitOf(repository: string): OnLimit;
+  /**
+   * Why an automatic probe of the repository must not start now (a stopped task queue, a
+   * disabled area); null when it may. Manual probes never ask.
+   */
+  automaticProbeHold?(
+    repository: string,
+    experimentId?: string,
+    provider?: string | null,
+    runId?: string,
+    issuing?: readonly string[],
+  ): string | null;
 }

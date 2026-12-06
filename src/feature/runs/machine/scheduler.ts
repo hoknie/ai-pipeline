@@ -17,18 +17,19 @@ import {
 import { keepsConversation } from '../../swarm-config/types/index.ts';
 import { OFF_NETWORK, type NetworkSnapshot } from '../../network/types/index.ts';
 import type { Ctx, Effect } from './events.ts';
-import { isCommandAction, planDispatch } from './plan.ts';
+import { isCommandAction, planDispatch } from './issuance/plan.ts';
 
 export function dispatch(
   states: RunState[],
   now: number,
   network: NetworkSnapshot = OFF_NETWORK,
   limit: DispatchLimit = REPOSITORY_LIMIT,
+  blockedRuns: ReadonlySet<string> = new Set(),
 ): Effect[] {
   for (const state of states) {
     for (const group of allGroups(state)) repairReviewTarget(state, group);
   }
-  const plan = planDispatch(states, now, network, limit);
+  const plan = planDispatch(states, now, network, limit, blockedRuns);
   const started = plan.start.map(({ state, group, selected }) => {
     const attempt = isCommandAction(state, group)
       ? startCommand(state, group, now)
@@ -72,6 +73,7 @@ function startCommand(state: RunState, group: Group, now: number): Attempt {
   const stepId = step?.id ?? action.id;
   const previous = group.attempts.filter((attempt) => attempt.stepId === stepId);
   const attempt: Attempt = {
+    unspawnedPending: { ...pending },
     seq: (group.attempts.at(-1)?.seq ?? 0) + 1,
     stepId,
     stepIndex: 0,
@@ -102,6 +104,7 @@ function startCommand(state: RunState, group: Group, now: number): Attempt {
     proposal: null,
     denials: [],
     outsideChanges: [],
+    outsideChangesUnknown: true,
   };
   group.attempts.push(attempt);
   group.status = 'running';
@@ -140,6 +143,7 @@ function startAttempt(
     resumeSession ? previousOfStep.at(-1) : undefined,
   );
   const attempt: Attempt = {
+    unspawnedPending: { ...pending },
     seq,
     stepId: step.id,
     stepIndex: pending.stepIndex,
@@ -159,6 +163,7 @@ function startAttempt(
     status: 'running',
     input,
     ...(input.review ? { awaitingExit: true } : {}),
+    outsideChangesUnknown: true,
     resumeSession,
     sessionId: null,
     report: null,

@@ -23,6 +23,21 @@ import {
 } from '../types/index.ts';
 
 import type { RunStates } from './states.ts';
+import type { VerificationReportContext } from '../types/verification/reports.ts';
+
+/** Computes per-use facts, never a persisted permission to reuse old evidence. */
+export interface VerificationPreflight {
+  prepare(
+    state: RunState,
+    event: Event,
+  ): Promise<
+    | {
+        context: VerificationReportContext;
+        release(): void | Promise<void>;
+      }
+    | undefined
+  >;
+}
 
 /** The longest delay `setTimeout` keeps. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -30,6 +45,8 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 /** The contrast probes: a change of a run is their chance to create the next repetition. */
 export interface ProbeProgress {
   request(): void;
+  /** Live permissions at issuance, not only when the pair was created. */
+  issuanceHold?(state: RunState, issuing?: readonly string[]): string | null;
 }
 
 /** What carries out the effects the machine returns: the agents, git and the delivery. */
@@ -42,6 +59,7 @@ export interface EffectRunner {
 }
 
 export interface RunEngineDependencies {
+  verification?: VerificationPreflight;
   states: RunStates;
   now: () => number;
   /** A timer fires this long after a usage limit resets. */
@@ -100,16 +118,35 @@ export class RunEngine {
   }
 
   async apply(state: RunState, event: Event): Promise<void> {
-    const effects = transition(state, event, this.dependencies.now());
-    this.save(state);
+    const prepared = this.dependencies.verification
+      ? await this.dependencies.verification.prepare(state, event)
+      : undefined;
+    const previousReceipts = state.verificationReceipts;
+    let effects: Effect[];
+    try {
+      effects = transition(state, event, this.dependencies.now(), prepared?.context);
+      this.dependencies.states.write(state);
+    } catch (error) {
+      if (event.kind === 'verification_started' || event.kind === 'verification_finished')
+        state.verificationReceipts = previousReceipts;
+      throw error;
+    } finally {
+      if (prepared) await prepared.release();
+    }
+    // Durable state must never be rolled back in memory by a failed subscriber.
+    this.publishSaved(state);
     await this.runner().perform(state, effects);
     await this.schedule();
   }
 
   /** Writes the run and tells the clients, the queue and the observers. */
   save(state: RunState): void {
-    const { states, publish, queue, observe, notify } = this.dependencies;
-    states.write(state);
+    this.dependencies.states.write(state);
+    this.publishSaved(state);
+  }
+
+  private publishSaved(state: RunState): void {
+    const { publish, queue, observe, notify } = this.dependencies;
     publish.runSaved(state);
     queue.runChanged(state);
     // Takes a copy of what it needs and returns; no waiting for a network here.
@@ -136,6 +173,7 @@ export class RunEngine {
         now(),
         this.dependencies.network(),
         this.dependencies.limit?.(),
+        this.probeHolds(all),
       );
       this.armWake();
       if (effects.length === 0) return;
@@ -240,6 +278,7 @@ export class RunEngine {
       this.dependencies.now(),
       this.dependencies.network(),
       this.dependencies.limit?.(),
+      this.probeHolds(states),
     ).waits;
     const changed: RunState[] = [];
     const repositories = new Set<string>();
@@ -267,5 +306,35 @@ export class RunEngine {
   private runner(): EffectRunner {
     if (this.effects === null) throw new Error('the runner of effects is not attached');
     return this.effects;
+  }
+
+  private probeHolds(states: RunState[]): Set<string> {
+    const blocked = new Set<string>();
+    // Only selected, dispatchable work takes virtual queue slots. Removing a held
+    // candidate can expose another candidate previously hidden by runtime capacity.
+    while (true) {
+      const issuing: string[] = [];
+      const plan = planDispatch(
+        states,
+        this.dependencies.now(),
+        this.dependencies.network(),
+        this.dependencies.limit?.(),
+        blocked,
+      );
+      let retry = false;
+      for (const { state } of plan.start) {
+        if (state.run.probeOf === null || issuing.includes(state.run.id)) continue;
+        const hold = this.probes?.issuanceHold
+          ? this.probes.issuanceHold(state, issuing)
+          : 'probe policy unavailable';
+        if (hold !== null) {
+          blocked.add(state.run.id);
+          retry = true;
+          break;
+        }
+        issuing.push(state.run.id);
+      }
+      if (!retry) return blocked;
+    }
   }
 }

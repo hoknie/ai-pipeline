@@ -9,6 +9,7 @@ import {
 import type { HumanDecision } from '../../agents/types/index.ts';
 import type { Database, Row } from '../../../platform/sqlite/index.ts';
 import { nullable, parse, text } from '../../../platform/sqlite/index.ts';
+import { readVerificationReceipts } from './verification/receipts.ts';
 import {
   type Attempt,
   type AttemptStatus,
@@ -37,6 +38,7 @@ export function hydrateRun(database: Database, row: Row): RunState {
     .prepare('SELECT * FROM groups WHERE run_id = ? ORDER BY position')
     .all(runId) as Row[];
   const groups = groupRows.map((group) => hydrateGroup(group, attemptRows));
+  const verificationReceipts = readVerificationReceipts(database, runId);
   return {
     run: {
       id: runId,
@@ -55,6 +57,7 @@ export function hydrateRun(database: Database, row: Row): RunState {
       createdAt: Number(row.created_at),
       finishedAt: row.finished_at === null ? null : Number(row.finished_at),
       config: withConfigDefaults(parse<ResolvedConfig>(row.config_json ?? null)),
+      verificationPolicy: nullable(row.verification_policy_json ?? null),
       deliveryBranch: nullable(row.delivery_branch_json ?? null),
       sourceCommit: text(row.source_commit ?? null),
       sourceBranch: text(row.source_branch ?? null),
@@ -89,6 +92,7 @@ export function hydrateRun(database: Database, row: Row): RunState {
     resolve: groups.find((group) => group.slug === RESOLVE_GROUP) ?? null,
     repair: groups.find((group) => group.slug === REPAIR_GROUP) ?? null,
     actions: groups.filter(isActionGroup),
+    ...(verificationReceipts.length ? { verificationReceipts } : {}),
   };
 }
 
@@ -146,6 +150,14 @@ function hydrateGroup(group: Row, attemptRows: Row[]): Group {
 }
 
 function hydrateAttempt(row: Row): Attempt {
+  const storedInput = parse<Attempt['input'] | Pick<Attempt, 'input' | 'unspawnedPending'>>(
+    row.input_json ?? null,
+  );
+  const envelope: Pick<Attempt, 'input' | 'unspawnedPending'> =
+    'input' in storedInput ? storedInput : { input: storedInput };
+  const outside = row.outside_changes_json
+    ? parse<string[] | { paths: string[]; unknown: boolean } | null>(row.outside_changes_json)
+    : null;
   return {
     seq: Number(row.seq),
     stepId: String(row.step_id),
@@ -168,7 +180,8 @@ function hydrateAttempt(row: Row): Attempt {
       ? { requestedProvider: row.requested_provider }
       : {}),
     status: String(row.status) as AttemptStatus,
-    input: parse(row.input_json ?? null),
+    input: envelope.input,
+    ...(envelope.unspawnedPending ? { unspawnedPending: envelope.unspawnedPending } : {}),
     resumeSession: text(row.resume_session ?? null),
     sessionId: text(row.session_id ?? null),
     report: nullable(row.report_json ?? null),
@@ -178,6 +191,8 @@ function hydrateAttempt(row: Row): Attempt {
     usage: nullable(row.usage_json ?? null),
     proposal: nullable(row.proposal_json ?? null),
     denials: row.denials_json ? parse(row.denials_json) : [],
-    outsideChanges: row.outside_changes_json ? parse(row.outside_changes_json) : [],
+    outsideChanges: Array.isArray(outside) ? outside : (outside?.paths ?? []),
+    outsideChangesUnknown:
+      outside === null || (!Array.isArray(outside) && outside.unknown === true),
   };
 }

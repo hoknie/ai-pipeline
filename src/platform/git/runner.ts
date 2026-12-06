@@ -81,7 +81,7 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
 export function runGitBuffer(
   cwd: string,
   args: string[],
-  options: { timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
+  options: { timeoutMs?: number; env?: NodeJS.ProcessEnv; maxBuffer?: number } = {},
 ): Promise<Buffer> {
   observer?.({ cwd, args });
   return new Promise((resolve, reject) => {
@@ -92,7 +92,7 @@ export function runGitBuffer(
         cwd,
         encoding: 'buffer',
         timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-        maxBuffer: 64 * 1024 * 1024,
+        maxBuffer: options.maxBuffer ?? 64 * 1024 * 1024,
         env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
       },
       (error, stdout, stderr) => {

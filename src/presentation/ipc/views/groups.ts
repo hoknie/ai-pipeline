@@ -12,6 +12,7 @@ import {
   groupUsage,
   isServiceGroup,
   isSplitGroup,
+  historicalVerificationChecks,
 } from '../../../feature/runs/types/index.ts';
 import type { AttemptDecision, AttemptView, GroupView } from '../contract/responses/groups.ts';
 import type { DiffStat, WaitLookup } from '../contract/responses/runs.ts';
@@ -70,7 +71,14 @@ export function attemptView(
   now: number,
   allowCommands: readonly string[] = [],
 ): AttemptView {
+  const resolvedChecks = historicalVerificationChecks(
+    state.run.id,
+    group.slug,
+    attempt,
+    state.verificationReceipts ?? [],
+  );
   return {
+    ...(resolvedChecks ? { resolvedChecks } : {}),
     seq: attempt.seq,
     stepId: attempt.stepId,
     stepName: attemptStepLabel(state, group, attempt),

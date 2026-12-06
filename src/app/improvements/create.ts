@@ -12,7 +12,10 @@ import type { ConfigService } from '../../feature/swarm-config/services/index.ts
 import type { ImprovementAvailability } from '../../feature/swarm-config/types/index.ts';
 import type {
   AnalyzerPort,
+  ImprovementAdmissionPort,
   ImprovementDiscoveryPort,
+  ImprovementProbeExperimentsPort,
+  ImprovementProbePlanPort,
 } from '../../feature/improvements/ports/index.ts';
 import { statePolicy } from './state-policy.ts';
 import { responseValidation } from './response-validation.ts';
@@ -59,6 +62,9 @@ export function createImprovements(
     preparation?: GenerationPreparationPort;
     sourceVersions?: (scope: { repository: string; pipeline: string }) => Record<string, string>;
     discovery?: ImprovementDiscoveryPort;
+    plan?: ImprovementProbePlanPort;
+    experiments?: ImprovementProbeExperimentsPort;
+    admission?: ImprovementAdmissionPort;
     log?: (message: string) => void;
   },
 ) {
@@ -97,6 +103,7 @@ export function createImprovements(
     detection: services.detection,
     analysis: services.analysis,
     generation: services.generation,
+    probes: services.probes,
     hypotheses: services.hypotheses,
     handoff: services.handoff,
     discovery: services.discovery,
@@ -104,6 +111,7 @@ export function createImprovements(
       list: services.state.list.bind(services.state),
       show: services.state.show.bind(services.state),
       metadata: services.state.metadata.bind(services.state),
+      cancelCurrent: services.state.cancelCurrent.bind(services.state),
       record: async (command: ImprovementCommand) => {
         const replay = services.state.replay(command);
         if (replay) return replay;

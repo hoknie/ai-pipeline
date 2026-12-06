@@ -1,3 +1,5 @@
+import type { VerificationPolicyV1 } from '../../../swarm-config/types/index.ts';
+
 export const REVIEW_ITEMS_LIMIT = 50;
 export const REVIEW_TEXT_LIMIT = 2000;
 export const REVIEW_ID_LIMIT = 80;
@@ -25,10 +27,14 @@ export interface ReviewReport {
   resolved: ReviewClosure[];
 }
 
+export type ImplementationCheck =
+  | { command: string; result: 'passed' | 'failed'; evidence: string; receiptId?: never }
+  | { receiptId: string; command?: never; result?: never; evidence?: never };
+
 export interface ImplementationReport {
   files: string[];
   resolutions: { id: string; change: string; tests: string }[];
-  checks: { command: string; result: 'passed' | 'failed'; evidence: string }[];
+  checks: ImplementationCheck[];
 }
 
 export interface StrategyReport {
@@ -54,6 +60,7 @@ export interface ReviewAssignment {
   reviewerStep: string;
   findings: ReviewFinding[];
   requiredChecks: string[];
+  verification?: VerificationPolicyV1;
   implementation?: ImplementationReport;
   strategy?: StrategyReport;
 }

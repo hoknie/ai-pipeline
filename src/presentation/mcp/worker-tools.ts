@@ -63,7 +63,7 @@ export function registerReport(kit: WorkerKit): void {
         implementation: implementationReportSchema
           .optional()
           .describe(
-            'Managed implementer: changed files, each blocking finding ID mapped to change/tests, required checks run after the last edit',
+            'Managed implementer: changed files, each blocking finding ID mapped to change/tests, required checks run after the last edit. With explicit verification policy v1, checks contain only {receiptId} references to daemon receipts, never claimed command/result/evidence.',
           ),
         strategy: strategyReportSchema
           .optional()

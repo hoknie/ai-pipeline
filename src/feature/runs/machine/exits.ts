@@ -46,6 +46,7 @@ import {
 import { reviewQuestion } from './texts.ts';
 import { finishRecovery } from './review/cycle.ts';
 import { acceptHandoff, askFromReport, lateUsage, stageHandoff } from './review/handoff.ts';
+import { recordExitEvidence } from './review/handoff.ts';
 
 /** The failure of an exited attempt; a report sent before the limit ran out counts as usual. */
 function exitFailure(attempt: Attempt, exit: AttemptExit): FailReason | null {
@@ -149,8 +150,7 @@ export function attemptExited(m: Ctx, slug: string, seq: number, exit: AttemptEx
     };
   }
   attempt.usage = exit.usage ?? attempt.usage;
-  attempt.denials = exit.denials ?? [];
-  attempt.outsideChanges = [...exit.outsideChanges];
+  recordExitEvidence(attempt, exit);
   if (attempt.reason?.kind === 'message') {
     continueAfterMessage(m, group, attempt, attempt.reason);
     return;

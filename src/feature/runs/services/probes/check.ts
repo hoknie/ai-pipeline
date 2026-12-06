@@ -1,6 +1,7 @@
 import { conflictsOnBase } from '../../../../platform/git/index.ts';
 import type { ProbeCheck, RunState } from '../../types/index.ts';
 import { groupChanges } from '../effects/git.ts';
+import { allGroups } from '../../types/index.ts';
 
 /** The merged groups of a probe run, in the order a delivery would apply them. */
 function mergedSlugs(state: RunState): string[] {
@@ -16,6 +17,14 @@ function mergedSlugs(state: RunState): string[] {
  * nothing, and the caller excludes it from the comparison.
  */
 export const probeCheck: ProbeCheck = async (state: RunState) => {
+  if (
+    allGroups(state).some((group) =>
+      group.attempts.some(
+        (attempt) => attempt.reason?.kind === 'spawn' && attempt.reason.probeInput,
+      ),
+    )
+  )
+    throw new Error('The admitted probe input could not be reproduced');
   const slugs = mergedSlugs(state);
   if (slugs.length === 0) return { applied: false, conflicts: [] };
   const conflicts = await conflictsOnBase(

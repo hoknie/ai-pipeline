@@ -87,6 +87,36 @@ structured handoff; a question
 cannot replace or erase the open finding ledger. The checks are agent-reported evidence, which
 the reviewer must assess; the daemon does not independently execute these commands.
 
+### Opt-in verification receipts
+
+New run snapshots may explicitly set `on_reject.review.verification` to a versioned
+catalog: `{ v: 1, revision, checks }`. Each catalog check specifies `id`, `command`,
+`scope: final`, `source`, definition `revision`, exact `argv` array and canonical
+`cwd`. Every `required_checks` string must match exactly one final catalog entry;
+duplicate IDs, ambiguous commands and unsupported policy versions are errors.
+Without this policy the existing text checks keep their original meaning.
+
+With the policy, an implementer supplies `checks: [{ receiptId }]`, not its own
+result or evidence. The daemon resolves a complete set in the same run, group,
+step, unit, attempt, generation and revision. Only fresh final receipts with intact,
+complete protected logs count. Reader projections expose `command`, `result` and
+`evidence` from verified records without replacing the original references.
+Files and finding resolutions retain their existing format.
+The attempt history view exposes these historical fields in `resolvedChecks`,
+separately from `implementation.checks` references. Its `freshness: unknown`
+explicitly means a history read has not rechecked current inputs or log integrity.
+
+An historical `passed` records what happened then, not whether it applies now.
+Changes after a check can make that receipt stale; missing input or log facts make
+its applicability unknown. Both prevent acceptance, without rewriting history.
+The daemon rechecks facts at each use, including after the handoff commit; it does
+not transfer target evidence onto a new HEAD. Config refresh never enables this
+policy in an existing snapshot. The catalog and its required command list are
+copied into creation-only run metadata; config refresh and variant changes cannot
+add, remove or replace that opt-in. Missing metadata remains legacy after reopen.
+This protocol supplies no command runner: keep it
+disabled in working runs until a trusted producer and the complete protocol exist.
+
 ## Changing strategy and stopping
 
 The first rejection establishes the baseline. Two unsuccessful revisions then

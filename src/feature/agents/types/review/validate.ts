@@ -61,16 +61,26 @@ export function validateReviewData(report: {
       !list(implementation.files) ||
       implementation.files.some((file) => !text(file)) ||
       !rows(implementation.resolutions, ['id', 'change', 'tests'], true) ||
-      !rows(implementation.checks, ['command', 'evidence'])
+      !list(implementation.checks)
     )
       return 'implementation needs bounded files, resolutions and checks with non-empty evidence';
-    if (implementation.checks.some((check) => !['passed', 'failed'].includes(check.result)))
-      return 'invalid check result';
-    if (
-      new Set(implementation.checks.map((check) => check.command)).size !==
-      implementation.checks.length
-    )
-      return 'duplicate check command';
+    const seen = new Set<string>();
+    for (const check of implementation.checks) {
+      if (!object(check)) return 'invalid check';
+      const reference = 'receiptId' in check;
+      if (
+        reference
+          ? !text(check.receiptId, REVIEW_ID_LIMIT) ||
+            Object.keys(check).some((key) => key !== 'receiptId')
+          : !text(check.command) ||
+            !text(check.evidence) ||
+            !['passed', 'failed'].includes(check.result as string)
+      )
+        return 'invalid check result or receipt reference';
+      const key = reference ? `receipt:${check.receiptId}` : `command:${check.command}`;
+      if (seen.has(key)) return 'duplicate check command or receipt ID';
+      seen.add(key);
+    }
   }
   if (
     strategy !== undefined &&

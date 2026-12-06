@@ -19,6 +19,7 @@ import type {
 } from '../../ports/index.ts';
 import type { Attempt, Group, RunState } from '../../types/index.ts';
 import type { RunLessons } from '../lessons/index.ts';
+import type { ProbeMaterializedInput } from '../probes/admitted/materialized.ts';
 
 /** What the effects take from the engine: the queue, `apply` and `save`. */
 export interface EffectContext {
@@ -69,6 +70,8 @@ export interface EffectDependencies {
   agentExit: AgentExitPort;
   queue: QueueAdvancePort;
   attachments: RunAttachmentsPort;
+  /** Checks exact automatic probe ownership and pinned dependencies at physical issuance. */
+  verifyProbeInput?: (state: RunState, materialized?: ProbeMaterializedInput) => Promise<void>;
   checkpoints?: RunCheckpointsPort;
   /** The connections the MCP servers of a specialist go through. */
   remoteMcp: RemoteMcpPort;

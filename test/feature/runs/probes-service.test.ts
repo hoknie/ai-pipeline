@@ -21,7 +21,7 @@ import type { RunStatsPort } from '../../../src/feature/runs/ports/stats/index.t
 import { formatProbe } from '../../../src/presentation/format/probe/probe.ts';
 import { reserveProbes } from '../../../src/feature/runs/services/probes/admission.ts';
 
-import { CONFIG_TEXT, config as parse, group, run } from './helpers.ts';
+import { CONFIG_TEXT, config as parse, finish, group, run, step } from './helpers.ts';
 
 const CONFIGURED_TEXT = `${CONFIG_TEXT.replace(
   'swarm:\n',
@@ -161,7 +161,9 @@ function setup(launcherOptions: LauncherOptions = {}, check?: ProbeCheck, stats?
     database
       .prepare('SELECT id, root_run_id AS root, runs FROM probe_admissions ORDER BY id')
       .all() as { id: string; root: string; runs: number }[];
-  const probeRuns = vi.fn((): { id: string; probeOf: string; createdAt: number }[] => []);
+  const probeRuns = vi.fn(
+    (): { id: string; probeOf: string; createdAt: number; title: string | null }[] => [],
+  );
   const build = () =>
     new RunProbes({
       states,
@@ -169,7 +171,7 @@ function setup(launcherOptions: LauncherOptions = {}, check?: ProbeCheck, stats?
       store,
       config: configService,
       check: probeCheck,
-      engine,
+      queue: engine,
       now: () => 1000,
       stats: stats ?? fakeStats(),
       admissions,
@@ -178,6 +180,28 @@ function setup(launcherOptions: LauncherOptions = {}, check?: ProbeCheck, stats?
   const probes = build();
   return { store, states, launcher, probes, engine, admissions, rows, build, probeRuns };
 }
+
+it('serializes the first manual batch with run-change advancement', async () => {
+  const { probes, launcher, engine, rows } = setup();
+  const create = launcher.createProbe.bind(launcher);
+  vi.spyOn(launcher, 'createProbe').mockImplementation(async (request) => {
+    // A newly saved run notifies the probe executor before createProbe returns its id.
+    probes.request();
+    await Promise.resolve();
+    return create(request);
+  });
+  const started = await probes.start({
+    runId: 'source',
+    candidates: ['default', 'strong'],
+    repetitions: 1,
+    maxRuns: 2,
+  });
+  await engine.serial(async () => undefined);
+  expect(started.experiment.runs).toHaveLength(2);
+  expect(launcher.requests).toHaveLength(2);
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]?.runs).toBe(2);
+});
 
 it('releases an admission when the initial save fails, retaining its spend across restart', async () => {
   const { probes, admissions, store, launcher, rows, build } = setup();
@@ -222,7 +246,9 @@ it('reconciles history once, then checks only unsettled experiments and new stan
       createdAt: -PROBE_LIMITS.windowMs,
     });
   }
-  probeRuns.mockReturnValue([{ id: 'historical-lone', probeOf: 'source', createdAt: 1000 }]);
+  probeRuns.mockReturnValue([
+    { id: 'historical-lone', probeOf: 'source', createdAt: 1000, title: null },
+  ]);
   const historical = run(1, { id: 'historical-lone' });
   historical.run.probeOf = 'source';
   group(historical).status = 'merged';
@@ -940,7 +966,11 @@ describe('the probes of a run', () => {
     expect(store.load(started.experiment.id)?.runs).toHaveLength(4);
     release();
     const view = await stale;
-    expect(view.experiment.runs).toHaveLength(4);
+    expect(view.experiment.runs).toHaveLength(2);
+    expect(view.comparison.observations).toHaveLength(2);
+    expect(view.comparison.observations.map((member) => member.runId)).toEqual(
+      view.experiment.runs.map((member) => member.runId),
+    );
     expect(store.load(started.experiment.id)?.runs).toHaveLength(4);
     expect(store.proposalWrites).toBe(0);
     finishProbes(states, launcher);
@@ -1020,6 +1050,41 @@ describe('the probes of a run', () => {
     expect(view.comparison.winner).toBeNull();
     expect(view.comparison.reason).toContain('stopped creating probes after 2 of 6');
     expect(store.experiments.get(view.experiment.id)?.stopped).toBe('tokens');
+  });
+
+  it('treats an unknown spend of a settled batch as a stop, not as zero, also after a restart', async () => {
+    const { probes, launcher, store, states, build } = setup({ tokens: 10 });
+    const started = await probes.start({
+      runId: 'source',
+      candidates: ['default', 'strong'],
+      repetitions: 2,
+      maxRuns: 4,
+      maxTokens: 10,
+    });
+    // The settled first repetition, but one finished attempt never reported its usage.
+    for (const id of launcher.created) {
+      const state = run(1, { id });
+      step(state);
+      finish(state, 'done');
+      const work = group(state);
+      work.status = 'merged';
+      work.mergeCommit = 'merge';
+      states.states.set(id, state);
+    }
+    const unmeasured = group(states.states.get(launcher.created[1]!)!);
+    unmeasured.attempts[0]!.usage = null;
+    await probes.advance();
+    // Unknown is not zero: the next repetition is not created and the reason says why.
+    expect(launcher.requests).toHaveLength(2);
+    const view = await probes.show(started.experiment.id);
+    expect(view.experiment).toMatchObject({ stopped: 'tokens' });
+    expect(view.experiment.stopReason).toContain('unknown');
+    expect(view.status).toBe('budget_exhausted');
+    // A restart reads the same stored stop: no batch appears and the reason stays.
+    const restarted = build();
+    await restarted.advance();
+    expect(launcher.requests).toHaveLength(2);
+    expect(store.experiments.get(started.experiment.id)?.stopReason).toContain('unknown');
   });
 
   it('keeps a half-created experiment visible instead of throwing', async () => {
@@ -1173,8 +1238,11 @@ describe('the reservations of an older daemon', () => {
     return { database, rows, states, store, members };
   }
 
-  it('restores the reserves and the origin once and continues the old experiment', async () => {
+  it('restores the reserves and the origin once and continues an identity-safe stored experiment', async () => {
     const { database, rows, states, store, members } = olderWorld();
+    const stored = store.load('old')!;
+    stored.pendingRuns = [];
+    store.save(stored);
     const launcher = new FakeLauncher(states);
     const marked: string[][] = [];
     const stats = fakeStats({ markProbes: (ids) => marked.push([...ids]) });
@@ -1182,7 +1250,7 @@ describe('the reservations of an older daemon', () => {
       repository: new ProbeAdmissionRepository(database, PROBE_LIMITS),
       states,
     };
-    const probeRuns = [{ id: 'lone-probe', probeOf: 'source', createdAt: 700 }];
+    const probeRuns = [{ id: 'lone-probe', probeOf: 'source', createdAt: 700, title: null }];
     const build = () =>
       new RunProbes({
         states,
@@ -1190,7 +1258,7 @@ describe('the reservations of an older daemon', () => {
         store,
         config: { load: () => parse(CONFIGURED_TEXT) } as unknown as ConfigService,
         check: async () => ({ applied: true, conflicts: [] }),
-        engine: new FakeQueue(),
+        queue: new FakeQueue(),
         now: () => 1000,
         stats,
         admissions,
@@ -1233,4 +1301,40 @@ describe('the reservations of an older daemon', () => {
     expect(launcher.requests).toHaveLength(2);
     database.close();
   });
+
+  it.each([false, true])(
+    'fails closed on incomplete legacy membership but reads a complete legacy plan (complete=%s)',
+    async (complete) => {
+      const { database, states, store, members } = olderWorld();
+      const stored = store.load('old')!;
+      if (complete) {
+        stored.planned = 2;
+        stored.repetitions = 1;
+      } else stored.runs = stored.runs.slice(0, 1);
+      store.save(stored);
+      const launcher = new FakeLauncher(states);
+      const probes = new RunProbes({
+        states,
+        launcher,
+        store,
+        config: { load: () => parse(CONFIGURED_TEXT) } as unknown as ConfigService,
+        check: async () => ({ applied: true, conflicts: [] }),
+        queue: new FakeQueue(),
+        now: () => 1000,
+        stats: fakeStats(),
+        admissions: { repository: new ProbeAdmissionRepository(database, PROBE_LIMITS), states },
+        probeRuns: () => [
+          { id: members[1]!, probeOf: 'source', createdAt: 500, title: 'probe strong 1' },
+        ],
+      });
+      await probes.advance();
+      expect(launcher.requests).toHaveLength(0);
+      const recovered = probes.find('old')!;
+      expect(recovered.runs).toHaveLength(complete ? 2 : 1);
+      expect(recovered.stopped).toBe(complete ? null : 'creation_failed');
+      if (!complete)
+        expect(recovered.stopReason).toContain('legacy probe member identity is unavailable');
+      database.close();
+    },
+  );
 });

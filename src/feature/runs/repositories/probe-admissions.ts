@@ -56,6 +56,13 @@ export class ProbeAdmissionRepository {
             `conflicting probe admission ${reservation.id}`,
           );
         }
+        if (previous.active === 0) {
+          for (const id of reservation.completed?.() ?? []) this.writeComplete(id);
+          this.checkConcurrency(reservation);
+          this.database
+            .prepare('UPDATE probe_admissions SET active = 1 WHERE id = ?')
+            .run(reservation.id);
+        }
         return;
       }
       // A historical run is not the effect of a new reservation, including contrast members
@@ -202,14 +209,15 @@ export class ProbeAdmissionRepository {
   }
 
   /** Every run that is a probe in the table of runs: the restore of the places its admission took. */
-  probes(): { id: string; probeOf: string; createdAt: number }[] {
+  probes(): { id: string; probeOf: string; createdAt: number; title: string | null }[] {
     const rows = this.database
-      .prepare('SELECT id, probe_of, created_at FROM runs WHERE probe_of IS NOT NULL')
+      .prepare('SELECT id, probe_of, created_at, title FROM runs WHERE probe_of IS NOT NULL')
       .all() as Row[];
     return rows.map((row) => ({
       id: String(row.id),
       probeOf: String(row.probe_of),
       createdAt: Number(row.created_at),
+      title: row.title === null || row.title === undefined ? null : String(row.title),
     }));
   }
 

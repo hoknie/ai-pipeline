@@ -8,6 +8,7 @@ import type {
 import type { ImprovementSettingsView } from '../../src/presentation/ipc/contract/index.ts';
 import { finish, group, run, step } from '../feature/runs/helpers.ts';
 import { terminalFacts } from '../../src/app/improvements/history.ts';
+import { GenerationService } from '../../src/feature/improvements/services/generation/service.ts';
 import { harness, PIPELINE_CONFIG, until, type Harness } from './harness.ts';
 
 let current: Harness | null = null;
@@ -151,6 +152,9 @@ describe('daemon recurring-problem discovery', () => {
   });
 
   it('delivers an automatic hypothesis once with durable identity across restart and rescans', async () => {
+    // This test owns the handoff boundary, not the generation runtime. Without a bounded
+    // generator the next dispatcher correctly fails immediately instead of staying generating.
+    vi.spyOn(GenerationService.prototype, 'dispatch').mockResolvedValue(undefined);
     const fake = analyzer();
     const h = (current = await harness(PIPELINE_CONFIG, {}, { improvementAnalyzer: fake }));
     await policy(h, 'automatic_probes');

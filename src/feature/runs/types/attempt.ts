@@ -1,5 +1,6 @@
 import type { Denial, StepInput, Usage, Verdict } from '../../agents/types/index.ts';
 import type { ReasoningEffort } from '../../swarm-config/types/index.ts';
+import type { Pending } from './group.ts';
 import type {
   ReviewReport,
   ImplementationReport,
@@ -55,7 +56,7 @@ export type FailReason =
   | { kind: 'runtime_disabled'; runtime: string }
   /** The step's chain has no enabled item of the provider of the run; the step does not start. */
   | { kind: 'provider_missing'; provider: string; chain: string }
-  | { kind: 'spawn'; message: string }
+  | { kind: 'spawn'; message: string; probeInput?: boolean }
   | { kind: 'git'; message: string }
   /** The step was skipped while its attempt ran. */
   | { kind: 'skipped' }
@@ -206,6 +207,8 @@ export interface ProposedGroup {
 }
 
 export interface Attempt {
+  /** Scheduler reservation restored if policy changes before a child is spawned. */
+  unspawnedPending?: Pending;
   seq: number;
   stepId: string;
   stepIndex: number;
@@ -238,6 +241,8 @@ export interface Attempt {
   denials: Denial[];
   /** Files the attempt changed outside its worktree. */
   outsideChanges: string[];
+  /** No trustworthy before/after measurement was available. */
+  outsideChangesUnknown?: boolean;
 }
 
 export function attemptVerdict(attempt: Attempt): Verdict | null {

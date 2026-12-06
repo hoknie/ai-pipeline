@@ -12,6 +12,7 @@ import {
   type Storage,
   renameBack,
   dropImprovementTables,
+  dropVerificationTables,
 } from '../../feature/storage.ts';
 import { finish, run, step } from '../../feature/runs/helpers.ts';
 import { addItem, editItem, emptyQueue } from '../../../src/feature/queue/types/index.ts';
@@ -36,6 +37,7 @@ describe('queues', () => {
     old.database.exec('ALTER TABLE stats_attempts DROP COLUMN is_probe');
     old.database.exec('ALTER TABLE stats_runs DROP COLUMN is_probe');
     dropImprovementTables(old.database.connection);
+    dropVerificationTables(old.database.connection);
     old.database.exec('PRAGMA user_version = 55');
     old.database.close();
     const store = openStorage(databasePath(directory));

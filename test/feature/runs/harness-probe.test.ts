@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { harnessProbe } from '../../../src/feature/runs/services/probes/harness-probe.ts';
-import type { Attempt } from '../../../src/feature/runs/types/index.ts';
+import { COMMAND_RUNTIME, type Attempt } from '../../../src/feature/runs/types/index.ts';
 import { group, run } from './helpers.ts';
 
 describe('probe evidence', () => {
@@ -87,6 +87,32 @@ describe('probe evidence', () => {
       inputTokens: 0,
       outputTokens: 0,
     });
+    work.attempts[1]!.runtime = COMMAND_RUNTIME;
+    work.attempts[1]!.usage = null;
+    expect(harnessProbe(state, null, null, stats).inputTokens).toBe(0);
+    work.attempts[0]!.status = 'failed';
+    work.attempts[0]!.usage = null;
+    expect(harnessProbe(state, null, null, stats).inputTokens).toBeNull();
+  });
+
+  it('keeps an unavailable outside-change measurement unknown', () => {
+    const state = run(1);
+    const work = group(state);
+    work.status = 'merged';
+    work.attempts.push({
+      seq: 1,
+      status: 'finished',
+      outsideChanges: [],
+      outsideChangesUnknown: true,
+    } as unknown as Attempt);
+    const stats = { attempts: [], wallMs: null };
+    expect(
+      harnessProbe(state, { applied: true, conflicts: [] }, null, stats).outsideChanges,
+    ).toBeNull();
+    work.attempts[0]!.outsideChangesUnknown = false;
+    expect(harnessProbe(state, { applied: true, conflicts: [] }, null, stats).outsideChanges).toBe(
+      0,
+    );
   });
 
   it('records a failed group even when the merged group passes the check', () => {

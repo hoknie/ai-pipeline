@@ -12,6 +12,8 @@ export const readingMethods: readonly Method[] = [
   'group_file_diff',
   'group_artifacts',
   'artifact',
+  'verification_log',
+  'verification_log_page',
   'attachment',
   'queues',
   'queue',

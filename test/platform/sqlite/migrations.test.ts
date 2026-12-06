@@ -9,6 +9,7 @@ import { SCHEMA_VERSION, migrate } from '../../../src/platform/sqlite/index.ts';
 import {
   dropProjectAttributes,
   dropImprovementTables,
+  dropVerificationTables,
   dropQueueFilter,
   openStorage,
   renameBack,
@@ -116,7 +117,7 @@ describe('migration to hidden refs', () => {
     expect(loaded.run).toMatchObject({ title: null, name: null, namingUsage: null });
     expect(loaded.run.fromQueue).toBe(false);
     expect(loaded.run.config.claude.settings).toBe('isolated');
-    expect(SCHEMA_VERSION).toBe(67);
+    expect(SCHEMA_VERSION).toBe(69);
     expect(loaded.groups[0]!.questions).toBeNull();
   });
 });
@@ -401,6 +402,7 @@ describe('migration that removes the cost', () => {
       'ALTER TABLE attempts DROP COLUMN variant; ALTER TABLE attempts DROP COLUMN reasoning_effort',
     );
     dropImprovementTables(old.database.connection);
+    dropVerificationTables(old.database.connection);
     old.database.exec('PRAGMA user_version = 35');
     old.database.close();
     const store = openStorage(databasePath(directory));

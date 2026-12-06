@@ -1,4 +1,6 @@
 import {
+  COMMAND_RUNTIME,
+  allGroups,
   isRunFinished,
   probeTokens,
   type ProbeExperiment,
@@ -11,6 +13,32 @@ export function spentTokens(states: ProbeStates, experiment: ProbeExperiment): n
     const state = states.lookup(run.runId);
     return total + (state === undefined ? 0 : probeTokens(state));
   }, 0);
+}
+
+/**
+ * The measured spend with its honesty: `unknown` when a settled agent attempt never reported
+ * its usage. Unknown is not zero and not a saving; a finite ceiling stops the experiment when
+ * the spend of a settled batch cannot be proven.
+ */
+export function spentTokensDetailed(
+  states: ProbeStates,
+  experiment: ProbeExperiment,
+): { tokens: number; unknown: boolean } {
+  let tokens = 0;
+  let unknown = false;
+  for (const run of experiment.runs) {
+    const state = states.lookup(run.runId);
+    if (state === undefined) continue;
+    tokens += probeTokens(state);
+    if (!isRunFinished(state)) continue;
+    for (const group of allGroups(state)) {
+      for (const attempt of group.attempts) {
+        if (attempt.runtime === COMMAND_RUNTIME) continue;
+        if (attempt.status !== 'running' && attempt.usage === null) unknown = true;
+      }
+    }
+  }
+  return { tokens, unknown };
 }
 
 /** Every run of the repetition has settled: the experiment may spend its budget and go on. */

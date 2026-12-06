@@ -647,6 +647,10 @@ export const es: Dictionary = {
   },
   runs: {
     reviewCycle: {
+      receipt: 'Comprobante de verificación',
+      historicalOutcome: 'Resultado histórico',
+      freshnessUnknown:
+        'Vigencia desconocida: no se han comprobado las entradas actuales ni la integridad del registro.',
       title: 'Ciclo de revisión',
       blocker: 'Bloqueante',
       major: 'Importante',

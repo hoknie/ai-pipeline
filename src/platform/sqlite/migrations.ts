@@ -9,10 +9,11 @@ import { IMPROVEMENT_ENTITIES_MIGRATION } from './migrations/improvement-entitie
 import { IMPROVEMENT_DETECTION_MIGRATION } from './migrations/improvement-detection.ts';
 import { IMPROVEMENT_ANALYSIS_MIGRATION } from './improvements/analysis-migration.ts';
 import { GENERATION_MIGRATIONS } from './improvements/generation-migrations.ts';
+import { VERIFICATION_RECEIPTS_MIGRATION } from './migrations/verification-receipts.ts';
+import { INITIAL_MIGRATION } from './migrations/initial.ts';
 
 export const MIGRATIONS: string[] = [
-  `
-  CREATE TABLE runs (
+  `CREATE TABLE runs (
     id TEXT PRIMARY KEY,
     repository TEXT NOT NULL,
     workflow TEXT NOT NULL,
@@ -23,51 +24,7 @@ export const MIGRATIONS: string[] = [
     config_json TEXT NOT NULL,
     dirty_warning INTEGER NOT NULL,
     next_merge_seq INTEGER NOT NULL
-  );
-  CREATE INDEX runs_by_created ON runs (created_at);
-  CREATE TABLE groups (
-    run_id TEXT NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
-    slug TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    title TEXT NOT NULL,
-    task TEXT NOT NULL,
-    status TEXT NOT NULL,
-    pending_json TEXT,
-    rejections_json TEXT NOT NULL,
-    question TEXT,
-    reason TEXT,
-    warnings_json TEXT NOT NULL,
-    decisions_json TEXT NOT NULL,
-    conflict_files_json TEXT NOT NULL,
-    merge_seq INTEGER,
-    merge_in_flight INTEGER NOT NULL,
-    update_on_conflict INTEGER NOT NULL,
-    PRIMARY KEY (run_id, slug)
-  );
-  CREATE TABLE attempts (
-    run_id TEXT NOT NULL,
-    group_slug TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    step_id TEXT NOT NULL,
-    step_index INTEGER NOT NULL,
-    round INTEGER NOT NULL,
-    specialist TEXT NOT NULL,
-    runtime TEXT NOT NULL,
-    model TEXT,
-    status TEXT NOT NULL,
-    input_json TEXT NOT NULL,
-    resume_session TEXT,
-    session_id TEXT,
-    report_json TEXT,
-    reason_json TEXT,
-    started_at INTEGER NOT NULL,
-    finished_at INTEGER,
-    usage_json TEXT,
-    proposal_json TEXT,
-    PRIMARY KEY (run_id, group_slug, seq),
-    FOREIGN KEY (run_id, group_slug) REFERENCES groups (run_id, slug) ON DELETE CASCADE
-  );
-  `,
+  );` + INITIAL_MIGRATION,
   `
   ALTER TABLE runs ADD COLUMN ref_style TEXT NOT NULL DEFAULT 'branches';
   ALTER TABLE groups ADD COLUMN merge_commit TEXT;
@@ -298,6 +255,7 @@ export const MIGRATIONS: string[] = [
   IMPROVEMENT_ANALYSIS_MIGRATION,
   `ALTER TABLE runs ADD COLUMN origin TEXT`,
   ...GENERATION_MIGRATIONS,
+  VERIFICATION_RECEIPTS_MIGRATION,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

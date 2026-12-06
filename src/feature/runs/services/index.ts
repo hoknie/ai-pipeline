@@ -26,3 +26,5 @@ export { RunRequests } from './requests.ts';
 export { RunProbes, type RunProbesDependencies } from './probes/service.ts';
 export { RunCleanup, cleanPlanOf } from './cleanup/index.ts';
 export { RunLessons, type LessonsDependencies } from './lessons/index.ts';
+export { RunVerificationService, type VerificationRequest } from './verification/service.ts';
+export type { VerificationInputsProvider, VerificationInputLease } from './verification/context.ts';

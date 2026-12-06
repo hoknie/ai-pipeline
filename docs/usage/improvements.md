@@ -56,8 +56,27 @@ against current configuration when the response returns.
 An accepted response names concrete instruction changes, an existing pipeline step, an
 observable predicted signal and links to enough independent supplied sources. In `proposals`
 the process stops at the saved hypothesis. In `automatic_probes` it delivers a durable,
-hypothesis-keyed intention to candidate preparation without a human approval. Delivery
-rechecks the current mode; lowering the mode before handoff prevents it. `off` never invokes
+hypothesis-keyed intention to candidate preparation without a human approval, and the
+published candidate is checked by one automatic probe experiment: the source task of the
+candidate's own evidence, two variants (the verified baseline snapshot and the candidate
+snapshot) with six repetitions each, all twelve places reserved in the shared probe budget
+before any run starts. The probes repeat one pinned input from the first pair: editing
+`swarm.yaml` or moving attachments between repetitions does not change a running experiment,
+and a lost or tampered snapshot blocks the plan with a reason instead of substituting input.
+
+Automatic probes yield to ordinary work: they are created behind queued tasks, never start a
+stopped queue and never bypass a disabled project or provider. Every new spend — analysis,
+generation, the reservation and each next round — rechecks the effective policy, the model
+availability and the consent; a lost consent holds the plan with a visible reason. Pause or
+`off` forbids new effects while started work finishes and counts. A cancel is terminal for
+that improvement only: it withdraws the pending plan, asks the active probe runs to stop,
+and keeps the history, the measurements and the accepted budget places. The comparison of a
+finished experiment is the only judge: only its safe recommendation (six pair wins the
+harness comparison itself calls safe) may propose to a person; insufficient and unsafe
+outcomes conclude without a proposal. Automatic probes never deliver: `autoDeliver` stays
+off, the user's worktree is untouched, and probe runs are excluded from ordinary aggregates,
+improvement sources and lessons. Terminal probe events do not start the next analysis.
+Delivery rechecks the current mode; lowering the mode before handoff prevents it. `off` never invokes
 an analyzer. Reading state is not an execution operation.
 
 ## CLI
@@ -97,8 +116,9 @@ All linked source tasks must be readable before the detector item or its evidenc
 
 ## IPC and panel HTTP
 
-The four methods are `improvement_settings_get`, `improvement_settings_set`,
-`improvement_list` and `improvement_show`. There is no public state setter or execution method.
+The five methods are `improvement_settings_get`, `improvement_settings_set`,
+`improvement_list`, `improvement_show` and `improvement_cancel`. State is changed only by
+the saved events of the process itself and by the narrow cancel method.
 Parameters and results are validated. Unknown fields, mixed scopes, invalid counters and
 unsupported changes are rejected rather than silently ignored.
 Invalid patch errors identify the field path without echoing its submitted value.
@@ -108,6 +128,10 @@ Invalid patch errors identify the field path without echoing its submitted value
   `{scope:"project", repository, patch, expectedRevision}`. A global scope forbids `repository`.
 - List: `{repository, pipeline?, stage?, reason?, limit?, offset?}`.
 - Show: `{repository, id}`.
+- Cancel: `{repository, id, reason?}`. The cancel is journaled, terminal for that improvement
+  only and idempotent across retries, including a lost response; it answers
+  `{cancelled:true, stoppedRuns}` with the probe runs it asked to stop. History, measurements
+  and accepted budget places stay; other improvements continue.
 
 The panel exposes `GET /api/improvements/settings` with the get fields as query parameters,
 and `PUT /api/improvements/settings` with the exact set object as JSON body.
@@ -117,7 +141,8 @@ Set returns `{ok:true,file,revision}`, `{ok:false,reason:"conflict",message}`, o
 request as a successful write.
 
 In server mode, settings require `config.read`; writes require `config.write` on the project
-or `config.global.write` globally. Saved-state reads require `project.read` and `run.read`
+or `config.global.write` globally. Cancel requires `improvement.cancel` on the project.
+Saved-state reads require `project.read` and `run.read`
 on the linked source tasks, using their actual pipeline, author and tags rather than an
 unscoped synthetic run. The server authenticates the caller; neither a body field
 nor forwarding through a local socket grants operator rights.
@@ -143,11 +168,25 @@ keeps the full reservation; a restart does not refund places or infer a cheaper 
 tokens. Analysis and generation have separate budgets. Probe admission is shared with manual
 probes, whose availability does not depend on automatic improvement consent.
 
-Each list item and the detail include `resources: {reservations, usage}`. Reservations expose
+Each list item and the detail include `resources: {reservations, usage, probes}`. Reservations expose
 the exact stage, attempt, reserved cost and tokens, completion time and nullable measurements.
 Usage separates `analysis` and `generation`, with `reserved`, nullable `reservedTokens`, nullable
 `measured` and `measuredTokens`, and counts `unknown` and `unknownTokens`. If any measurement
 is missing, that stage's corresponding measured total is `null`, never a fabricated zero.
 These are the improvement's own reservations, not another project's aggregate consumption.
+
+`probes` lists durable automatic plans separately from the analysis/generation reservations.
+It includes the experiment id, status and waiting reason, a structured `admissionReason`
+(`code`, `scope`, `limit`, `used`, `requested`) when admission was refused, and the latest
+observed `spent` run/token counters with `unknownTokens`. An unmeasured token amount is not
+free work: with a finite token ceiling it prevents another pair. The ceiling is soft because
+an already started pair may exceed it before measurement completes. Comparison references
+remain available after completion or cancellation; executable configuration snapshots are
+never returned by these reads.
+
+On upgrade, previously published candidates without a probe intention are reconciled once.
+Eligible candidates still require current consent, available models and validated immutable
+inputs before any reservation or execution. Ineligible historical stages retain an explicit
+`recovery_skipped` reason rather than being silently restarted.
 
 See [policy inheritance and limits](../configuration/improvements.md) for configuration fields.

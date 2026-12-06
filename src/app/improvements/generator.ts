@@ -11,7 +11,11 @@ import type { DaemonServices } from '../../presentation/ipc/services.ts';
 import type { createImprovementAvailability } from './availability.ts';
 import { improvementAnalyzer } from './analyzer.ts';
 import { improvementDiscovery } from './discovery.ts';
+import { improvementProbeExperiments } from './automation/probe-experiments.ts';
+import { improvementProbePlan } from './automation/probe-plan.ts';
+import { readGenerationSource } from './generation-source.ts';
 import { findExecutable } from '../../platform/process/index.ts';
+import type { ImprovementAdmissionPort } from '../../feature/improvements/ports/index.ts';
 
 export function improvementExecution(
   context: ApplicationContext,
@@ -19,6 +23,7 @@ export function improvementExecution(
   runs: RunsServices,
   availability: ReturnType<typeof createImprovementAvailability>,
   services: () => DaemonServices['improvements'],
+  admission: ImprovementAdmissionPort,
 ) {
   const log = context.options.log ?? ((message: string) => console.error(`[aip] ${message}`));
   return {
@@ -31,6 +36,17 @@ export function improvementExecution(
       runs,
       context.options.improvementGenerator,
     ),
+    plan: improvementProbePlan(
+      runs,
+      (repository) => readGenerationSource(lower, repository),
+      (run, id) => {
+        const read = context.ports.attachments.port.read;
+        if (!read) throw new Error('attachment bytes cannot be verified');
+        return read(run, id);
+      },
+    ),
+    experiments: improvementProbeExperiments(runs),
+    admission,
     discovery: improvementDiscovery({
       services,
       config: lower.config,

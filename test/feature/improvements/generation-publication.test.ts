@@ -67,6 +67,9 @@ it('checks operation suppression again inside publication after a rejection duri
   const f = setup();
   const first = f.seed();
   await f.services.generation.dispatch();
+  const candidate = first.current().entities.find((entity) => entity.kind === 'candidate') as {
+    id: string;
+  };
   f.setBase({ version: 'base-2', snapshot: generationSnapshot('different') });
   const next = f.seed('next', ['a', 'b'], 'other-pattern');
   const materialize = f.preparation.materialize;
@@ -85,6 +88,52 @@ it('checks operation suppression again inside publication after a rejection duri
     previousDecisions: ['decision'],
   });
   expect(f.database.prepare('SELECT * FROM improvement_candidate_sources').all()).toHaveLength(1);
+  // The suppressed publication wrote no probe intention of its own: the rejected
+  // improvement's plan stays the only one.
+  const intentIds = f.database
+    .prepare('SELECT id FROM improvement_probe_intents')
+    .all()
+    .map((row) => row.id as string);
+  expect(intentIds).toHaveLength(1);
+  expect(intentIds[0]).toBe(`probe:${candidate.id}`);
+});
+
+it('writes one probe intention in the publication transaction; duplicates and suppressions write none', async () => {
+  const f = setup();
+  const first = f.seed();
+  await f.services.generation.dispatch();
+  const intents = f.database.prepare('SELECT id FROM improvement_probe_intents').all();
+  const candidate = first.current().entities.find((entity) => entity.kind === 'candidate') as {
+    id: string;
+  };
+  expect(intents).toHaveLength(1);
+  expect(intents[0]).toEqual({
+    id: `probe:${candidate.id}`,
+  });
+  // The experiment id is bound once: deterministic from the intention, no second draw.
+  const stored = JSON.parse(
+    (
+      f.database.prepare('SELECT record_json FROM improvement_probe_intents').get() as {
+        record_json: string;
+      }
+    ).record_json,
+  ) as { experimentId: string; status: string };
+  expect(stored.experimentId).toMatch(/^pr[0-9a-f]{12}$/);
+  expect(stored.status).toBe('planned');
+  // A duplicate publication (the same snapshots are already published) waits and writes no
+  // intention of its own: only a fresh publication links a candidate to a plan.
+  const next = f.seed('next', ['a', 'b'], 'other-pattern');
+  await f.services.generation.dispatch();
+  expect(next.current()).toMatchObject({
+    stage: 'waiting',
+    reason: { code: 'improvements.candidate_duplicate' },
+  });
+  expect(
+    f.database
+      .prepare('SELECT id FROM improvement_probe_intents')
+      .all()
+      .map((row) => row.id),
+  ).toEqual([`probe:${candidate.id}`]);
 });
 
 it('does not treat a prepared intent UPDATE failure as a rejected operation', async () => {

@@ -1,12 +1,13 @@
 import type { Database } from '../../../platform/sqlite/index.ts';
 import { json } from '../../../platform/sqlite/index.ts';
 import { type Attempt, type Group, type RunState, allGroups } from '../types/index.ts';
+import { writeVerificationReceipts } from './verification/receipts.ts';
 
 function writeRunRow(database: Database, { run }: RunState): void {
   database
     .prepare(
-      `INSERT INTO runs (id, repository, pipeline, base_commit, branch, ref_style, created_at, finished_at, config_json, dirty_warning, next_merge_seq, pending_delivery_json, title, name, naming_usage_json, from_queue, tags_json, queue_item, skipped_steps_json, number, hold, repair_json, variant, attachments_json, provider, author_id, created_by_system, remote_branch_json, pinned_skills_json, cleaned_at, harness, probe_of, delivery_branch_json, source_commit, source_branch, origin)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, repository, pipeline, base_commit, branch, ref_style, created_at, finished_at, config_json, dirty_warning, next_merge_seq, pending_delivery_json, title, name, naming_usage_json, from_queue, tags_json, queue_item, skipped_steps_json, number, hold, repair_json, variant, attachments_json, provider, author_id, created_by_system, remote_branch_json, pinned_skills_json, cleaned_at, harness, probe_of, delivery_branch_json, source_commit, source_branch, origin, verification_policy_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET cleaned_at = excluded.cleaned_at, finished_at = excluded.finished_at, next_merge_seq = excluded.next_merge_seq, pending_delivery_json = excluded.pending_delivery_json, remote_branch_json = excluded.remote_branch_json, pinned_skills_json = excluded.pinned_skills_json, title = excluded.title, name = excluded.name, naming_usage_json = excluded.naming_usage_json, tags_json = excluded.tags_json, skipped_steps_json = excluded.skipped_steps_json, hold = excluded.hold, repair_json = excluded.repair_json, variant = excluded.variant, provider = excluded.provider, config_json = excluded.config_json`,
     )
     .run(
@@ -46,6 +47,7 @@ function writeRunRow(database: Database, { run }: RunState): void {
       run.sourceCommit ?? null,
       run.sourceBranch ?? null,
       run.origin ?? null,
+      json(run.verificationPolicy ?? null),
     );
 }
 
@@ -101,7 +103,7 @@ function writeAttempt(
       attempt.runtime,
       attempt.model,
       attempt.status,
-      JSON.stringify(attempt.input),
+      JSON.stringify({ input: attempt.input, unspawnedPending: attempt.unspawnedPending }),
       attempt.resumeSession,
       attempt.sessionId,
       json(attempt.report),
@@ -111,7 +113,10 @@ function writeAttempt(
       json(attempt.usage),
       json(attempt.proposal),
       JSON.stringify(attempt.denials),
-      JSON.stringify(attempt.outsideChanges),
+      JSON.stringify({
+        paths: attempt.outsideChanges,
+        unknown: attempt.outsideChangesUnknown ?? false,
+      }),
       attempt.chainIndex ?? null,
       attempt.provider ?? null,
       attempt.requestedProvider ?? null,
@@ -128,4 +133,5 @@ export function writeRunRows(database: Database, state: RunState): void {
     writeGroup(database, state.run.id, group);
     for (const attempt of group.attempts) writeAttempt(database, state.run.id, group.slug, attempt);
   }
+  writeVerificationReceipts(database, state.verificationReceipts ?? []);
 }

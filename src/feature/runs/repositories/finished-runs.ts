@@ -24,6 +24,25 @@ export class FinishedRunRepository {
     return rows.map((row) => hydrateRun(this.database, row));
   }
 
+  /** Every run, including historical rows that have never been loaded into memory. */
+  persistedIds(): string[] {
+    return (this.database.prepare('SELECT id FROM runs ORDER BY id').all() as { id: string }[]).map(
+      (row) => row.id,
+    );
+  }
+
+  /** Root log refs include running intents, not only terminal completions. */
+  persistedLogRefs(): string[] {
+    return (
+      this.database
+        .prepare(
+          `SELECT json_extract(receipt_json, '$.logRef') AS logRef
+      FROM verification_receipts WHERE json_type(receipt_json, '$.logRef') = 'text'`,
+        )
+        .all() as { logRef: string }[]
+    ).map((row) => row.logRef);
+  }
+
   recentRuns(limit = RECENT_FINISHED): RunState[] {
     const finished = this.database
       .prepare(

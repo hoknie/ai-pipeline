@@ -87,7 +87,21 @@ it. `max-tokens` is checked before each next repetition: the repetitions of one 
 and only after every probe of that round settled does the next round start. Once the tokens of the
 created probes reach the limit, no further probe is created. The probes that exist keep running and
 are not cancelled, so the experiment may finish above the limit; in that case it reports
-`budget_exhausted` and names no winner.
+`budget_exhausted` and names no winner. The ceiling is soft: it bounds what the experiment plans,
+not what an already started round costs.
+
+Before every next round the runner distinguishes three token measurements of the finished round: a
+round still being captured is a wait, not a stop; a measured total below the limit continues; a
+measured total at the limit stops with `budget_exhausted`. When the spend of a finished round cannot
+be measured at all and a finite `max-tokens` is set, the unknown is never treated as zero: no
+further round is created and the experiment explains the unknown spend in its stop reason. The
+experiment shows `waiting` while an automatic plan holds for a reason that is not a stop — a
+stopped task queue, a disabled project, a paused improvement; it continues when the reason clears.
+
+Every stop is visible with its reason: `tokens` (the soft ceiling was reached), `creation_failed`
+(a probe could not be created; the error is named), or the cancel of the improvement that owns an
+automatic plan (the runs already out finish and count; no further round is created). A stopped
+experiment keeps its budget places.
 
 The repetitions of a variant repeat the resolved configuration of its first run: editing
 `swarm.yaml` while an experiment runs does not change it.

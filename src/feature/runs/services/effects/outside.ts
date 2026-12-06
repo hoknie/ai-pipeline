@@ -60,15 +60,15 @@ export class OutsideChanges {
   }
 
   /** The paths changed outside since the attempt started; forgets the attempt. */
-  async finish(state: RunState, key: AttemptKey): Promise<string[]> {
+  async finish(state: RunState, key: AttemptKey): Promise<string[] | null> {
     const baseline = this.baselines.get(keyOf(key));
     this.baselines.delete(keyOf(key));
     const after = baseline ? await snapshot(state, baseline.exclude) : null;
-    if (!baseline || !after) return [];
+    if (!baseline || !after) return null;
     try {
       return await changedPaths(baseline.repository, baseline.snapshot, after, baseline.overrides);
     } catch {
-      return [];
+      return null;
     }
   }
 

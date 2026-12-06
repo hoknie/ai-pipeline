@@ -30,6 +30,11 @@ export const improvementListSchema = z.strictObject({
   offset: integer.optional(),
 });
 export const improvementShowSchema = z.strictObject({ repository: text, id: text });
+export const improvementCancelSchema = z.strictObject({
+  repository: text,
+  id: text,
+  reason: text.optional(),
+});
 
 export const improvementReasonSchema = z.strictObject({
   code: text,
@@ -230,3 +235,8 @@ export const improvementPageSchema = z.strictObject({
 });
 export type ImprovementListParams = z.infer<typeof improvementListSchema>;
 export type ImprovementShowParams = z.infer<typeof improvementShowSchema>;
+export type ImprovementCancelParams = z.infer<typeof improvementCancelSchema>;
+export const improvementCancelResultSchema = z.strictObject({
+  cancelled: z.literal(true),
+  stoppedRuns: z.array(text),
+});

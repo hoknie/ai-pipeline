@@ -24,6 +24,7 @@ import type {
   RunStatsPort,
   RunNotifyPort,
   RunsPublishPort,
+  VerificationLogsPort,
 } from '../feature/runs/ports/index.ts';
 import type { ConfigChangedPort } from '../feature/swarm-edit/ports/index.ts';
 import type { TagsPublishPort } from '../feature/tags/ports/index.ts';
@@ -87,6 +88,7 @@ export function declarePorts() {
     diff: wiring.port<DiffPort>('runs.diff'),
     attachments: wiring.port<RunAttachmentsPort>('runs.attachments'),
     checkpoints: wiring.port<RunCheckpointsPort>('runs.checkpoints'),
+    verificationLogs: wiring.port<VerificationLogsPort>('runs.verification-logs'),
     remoteMcp: wiring.port<RemoteMcpPort>('runs.remote-mcp'),
     registrySkills: wiring.port<RegistrySkillsPort>('runs.registry-skills'),
     registryProject: wiring.port<RegistryProjectPort>('runs.registry-project'),
@@ -112,5 +114,9 @@ export type Ports = ReturnType<typeof declarePorts>['ports'];
 
 /** Files a run receives from features above it in the dependency graph. */
 export function runFiles(ports: Ports) {
-  return { attachments: ports.attachments.port, checkpoints: ports.checkpoints.port };
+  return {
+    attachments: ports.attachments.port,
+    checkpoints: ports.checkpoints.port,
+    verificationLogs: ports.verificationLogs.port,
+  };
 }

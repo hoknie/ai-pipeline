@@ -1,4 +1,5 @@
 import { invalid, rejected } from '../../../platform/errors/index.ts';
+import { captureVerificationPolicy } from './verification/policy.ts';
 import { RUN_NAME_LIMIT } from '../../agents/types/index.ts';
 import {
   type DeliveryMode,
@@ -213,6 +214,7 @@ export function createRun(input: NewRun): RunState {
       createdAt: input.now,
       finishedAt: null,
       config,
+      verificationPolicy: captureVerificationPolicy(config),
       deliveryBranch: input.deliveryBranch ? { ...input.deliveryBranch } : null,
       sourceCommit: input.sourceCommit ?? null,
       sourceBranch: input.sourceBranch ?? null,

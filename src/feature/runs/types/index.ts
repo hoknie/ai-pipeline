@@ -1,4 +1,5 @@
 export * from './attempt.ts';
+export * from './verification/logs.ts';
 export * from './constants.ts';
 export * from './create.ts';
 export * from './delivery/target.ts';
@@ -23,3 +24,8 @@ export { RUN_TITLE_LIMIT, RUN_NAME_LIMIT, RUN_NAME_PATTERN } from '../../agents/
 export * from './answers/answers-text.ts';
 export * from './review/history.ts';
 export * from './review/reports.ts';
+export * from './verification/receipt.ts';
+export {
+  historicalVerificationChecks,
+  type VerificationCheckProjection,
+} from './verification/projection.ts';
