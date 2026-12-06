@@ -51,6 +51,7 @@ export function recordProbeResult(
   state: ImprovementState,
   outcome: ProbeExperimentOutcome | null,
   revision: string,
+  suppressed?: (state: ImprovementState) => boolean,
 ): void {
   let evaluated = state;
   const scope = { id: state.id, repository: state.repository, pipeline: state.pipeline };
@@ -81,6 +82,12 @@ export function recordProbeResult(
   const candidate = evaluated.entities.find(
     (entity) => entity.kind === 'candidate' && entity.id === record.candidateId,
   )!;
+  if (suppressed?.(evaluated)) {
+    service.failCurrent(scope, `suppressed:${record.experimentId}`, {
+      code: 'improvements.suppressed',
+    });
+    return;
+  }
   const experiment = evaluated.entities.find(
     (entity) => entity.kind === 'experiment' && entity.id === `experiment:${record.experimentId}`,
   )!;

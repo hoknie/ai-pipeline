@@ -1,6 +1,7 @@
 import type { Dictionary } from '../types.ts';
 import { providersZh } from './providers.zh.ts';
 import { swarmZh } from './swarm.zh.ts';
+import { improvementsZh } from './improvements.ts';
 
 /*
  * 术语表：run — 运行，group — 分组，step — 步骤，attempt — 尝试，
@@ -8,6 +9,7 @@ import { swarmZh } from './swarm.zh.ts';
  * Pipeline 和 worktree 保留英文。
  */
 export const zh: Dictionary = {
+  improvements: improvementsZh,
   providers: providersZh,
   swarm: swarmZh,
   links: {

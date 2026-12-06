@@ -172,6 +172,8 @@ export async function ipcRoute(
 ): Promise<void> {
   const body = (await readJson(incoming)) as { method?: unknown; params?: unknown } | null;
   const method = typeof body?.method === 'string' ? body.method : '';
+  if (method === 'improvement_decision_confirm')
+    throw panel('forbidden', 'Confirm decisions through the protected panel form');
   if (remoteDenied.includes(method))
     throw panel('forbidden', `${method} is not available remotely`);
   const parsed = requestSchema.safeParse({ method, params: body?.params ?? {} });

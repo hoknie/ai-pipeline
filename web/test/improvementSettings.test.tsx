@@ -49,7 +49,15 @@ function view(): ImprovementSettingsView {
   };
 }
 function api(): ImprovementsApi {
+  const unusedDecision = vi.fn(async () => {
+    throw new Error('Unexpected decision in settings test');
+  });
   return {
+    improvementDecisionPreview: unusedDecision,
+    improvementDecisionHistory: unusedDecision,
+    improvementDecisionRequest: unusedDecision,
+    improvementDecisionPending: unusedDecision,
+    improvementDecisionConfirm: unusedDecision,
     improvementSettingsGet: vi.fn(async () => view()),
     improvementSettingsSet: vi.fn(async (_scope, patch) => ({
       ...view(),

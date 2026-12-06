@@ -42,16 +42,16 @@ function readSuppression(
       old.evidenceRootIds ?? old.sourceRootIds,
     );
   }
-  const decisions = repository.suppressions(
-    canonical([hypothesis.repository, hypothesis.pipeline]),
-    hypothesis.patternId!,
-    operation && suppressionOperation(hypothesis, operation),
-  );
+  const scope = canonical([hypothesis.repository, hypothesis.pipeline]);
+  const operationKey = operation && suppressionOperation(hypothesis, operation);
+  const decisions = repository.suppressions(scope, hypothesis.patternId!, operationKey);
+  const history = repository.suppressionHistory(scope, hypothesis.patternId!, operationKey);
   const used = new Set(decisions.flatMap((decision) => decision.roots));
   return {
-    previousDecisions: decisions.map((decision) => decision.decision_id),
+    previousDecisions: history.map((decision) => decision.decision_id),
     blocked:
       decisions.length > 0 &&
-      (hypothesis.evidenceRootIds ?? []).filter((root) => !used.has(root)).length < threshold,
+      new Set((hypothesis.evidenceRootIds ?? []).filter((root) => !used.has(root))).size <
+        threshold,
   };
 }

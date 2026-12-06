@@ -11,6 +11,11 @@ import { IMPROVEMENT_ANALYSIS_MIGRATION } from './improvements/analysis-migratio
 import { GENERATION_MIGRATIONS } from './improvements/generation-migrations.ts';
 import { VERIFICATION_RECEIPTS_MIGRATION } from './migrations/verification-receipts.ts';
 import { INITIAL_MIGRATION } from './migrations/initial.ts';
+import {
+  IMPROVEMENT_DECISIONS_MIGRATION,
+  IMPROVEMENT_DECISION_PREVIEWS_MIGRATION,
+  IMPROVEMENT_CONFIRMATIONS_MIGRATION,
+} from './migrations/improvement-decisions.ts';
 
 export const MIGRATIONS: string[] = [
   `CREATE TABLE runs (
@@ -256,6 +261,9 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE runs ADD COLUMN origin TEXT`,
   ...GENERATION_MIGRATIONS,
   VERIFICATION_RECEIPTS_MIGRATION,
+  IMPROVEMENT_DECISIONS_MIGRATION,
+  IMPROVEMENT_DECISION_PREVIEWS_MIGRATION,
+  IMPROVEMENT_CONFIRMATIONS_MIGRATION,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

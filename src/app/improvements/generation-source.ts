@@ -3,7 +3,6 @@ import type { AgentsService } from '../../feature/agents/services/index.ts';
 import {
   candidateDigest,
   candidateSnapshot,
-  loadImprovementBaseline,
   type ConfigService,
 } from '../../feature/swarm-config/services/index.ts';
 import {
@@ -22,7 +21,16 @@ interface Dependencies {
 
 /** The same synchronous capture is used at discovery, before generation and before publication. */
 export function readGenerationSource({ config, agents }: Dependencies, repository: string) {
-  const baseline = loadImprovementBaseline(config.pathsOf(repository));
+  const skills = readGenerationSkills({ config, agents }, repository);
+  const baseline = config.improvementBaseline(repository, skills);
+  const sourceVersions = {
+    ...baseline.sourceVersions,
+    'skills:manifest': candidateDigest(candidateSnapshot(skills)),
+  };
+  return { ...baseline, sourceVersions, skills };
+}
+
+export function readGenerationSkills({ config, agents }: Dependencies, repository: string) {
   const catalog = agents.catalog(repository, config.home());
   const skills: ImprovementCandidateSkill[] = [];
   for (const runtime of RUNTIMES) {
@@ -44,11 +52,7 @@ export function readGenerationSource({ config, agents }: Dependencies, repositor
       });
     }
   }
-  const sourceVersions = {
-    ...baseline.sourceVersions,
-    'skills:manifest': candidateDigest(candidateSnapshot(skills)),
-  };
-  return { ...baseline, sourceVersions, skills };
+  return skills;
 }
 
 /** Fresh availability of execution models, not the separate model of the generator. */

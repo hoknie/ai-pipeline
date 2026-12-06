@@ -83,6 +83,12 @@ export const settingsMethods = {
   improvement_list: onProject('project.read'),
   improvement_show: onProject('project.read'),
   improvement_cancel: onProject('improvement.cancel'),
+  improvement_decision_preview: onProject('config.read'),
+  improvement_decision_history: onProject('config.read'),
+  improvement_decision_request: onProject('config.write'),
+  // These resolve the live browser session and actual pending scope inside the handler.
+  improvement_decision_confirm: open,
+  improvement_decision_pending: open,
   config_catalog: reads,
   config_models: reads,
   config_preview: reads,

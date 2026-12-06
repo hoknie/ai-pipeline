@@ -1,4 +1,13 @@
 import type { Database } from '../../../platform/sqlite/index.ts';
+import { ImprovementDecisionsService } from './decisions/service.ts';
+import { candidateSuppression } from './generation/suppression.ts';
+import { ImprovementDecisionsRepository } from '../repositories/decisions.ts';
+import { DecisionPreviewsRepository } from '../repositories/decision-previews.ts';
+import type {
+  ImprovementDecisionAuthorizationPort,
+  ImprovementDecisionComparisonPort,
+  ImprovementDecisionEditorPort,
+} from '../ports/decisions.ts';
 import type { ImprovementPolicyPort } from '../ports/index.ts';
 import { ImprovementStateRepository } from '../repositories/index.ts';
 import { AgentBudgetRepository } from '../repositories/agent-budget.ts';
@@ -52,7 +61,23 @@ const unboundedAnalyzer: AnalyzerPort = {
   },
 };
 
+/** Pending bindings are durable data, not authority to publish a decision. */
+export function createDecisionConfirmations(
+  database: Database,
+): Pick<
+  DecisionPreviewsRepository,
+  | 'confirmation'
+  | 'saveConfirmation'
+  | 'pruneConfirmations'
+  | 'confirmationCount'
+  | 'requestFingerprint'
+  | 'bindRequest'
+> {
+  return new DecisionPreviewsRepository(database);
+}
+
 export interface ImprovementsServices {
+  decisions?: ImprovementDecisionsService;
   repositoryMove: ImprovementRepositoryMoveService;
   state: ImprovementStateService;
   agentBudget: AgentBudgetService;
@@ -66,6 +91,9 @@ export interface ImprovementsServices {
   probes?: ProbeAutomationService;
 }
 interface ImprovementsDependencies {
+  decisionEditor?: ImprovementDecisionEditorPort;
+  decisionComparison?: ImprovementDecisionComparisonPort;
+  decisionAuthorization?: ImprovementDecisionAuthorizationPort;
   database: Database;
   policy: ImprovementPolicyPort;
   now: () => number;
@@ -129,6 +157,67 @@ function createAnalysis(dependencies: ImprovementsDependencies, agentBudget: Age
   );
 }
 
+function createDecisions(
+  dependencies: ImprovementsDependencies,
+  state: ImprovementStateService,
+  probes: ProbeIntentsRepository,
+) {
+  if (
+    !dependencies.decisionEditor ||
+    !dependencies.decisionComparison ||
+    !dependencies.decisionAuthorization
+  )
+    return {};
+  return {
+    decisions: new ImprovementDecisionsService({
+      previews: new DecisionPreviewsRepository(dependencies.database),
+      database: dependencies.database,
+      repository: new ImprovementDecisionsRepository(dependencies.database),
+      generation: new GenerationRepository(dependencies.database),
+      probes,
+      state,
+      now: dependencies.now,
+      editor: dependencies.decisionEditor,
+      comparison: dependencies.decisionComparison,
+      authorization: dependencies.decisionAuthorization,
+      suppressionThreshold: (hypothesis) =>
+        dependencies.preparation?.policy(hypothesis).minRoots ?? Number.MAX_SAFE_INTEGER,
+    }),
+  };
+}
+
+function createProbes(
+  dependencies: ImprovementsDependencies,
+  state: ImprovementStateService,
+  repository: ProbeIntentsRepository,
+) {
+  if (!dependencies.plan || !dependencies.experiments || !dependencies.admission) return undefined;
+  return new ProbeAutomationService({
+    repository,
+    state,
+    policy: dependencies.policy,
+    plan: dependencies.plan,
+    experiments: dependencies.experiments,
+    admission: dependencies.admission,
+    now: dependencies.now,
+    log: dependencies.log,
+    suppressed: (current) => {
+      const hypothesis = current.entities.find((e) => e.kind === 'hypothesis');
+      const candidate = current.entities.find((e) => e.kind === 'candidate');
+      return (
+        !!hypothesis &&
+        !!candidate &&
+        candidateSuppression(
+          new GenerationRepository(dependencies.database),
+          hypothesis,
+          dependencies.preparation?.policy(hypothesis).minRoots ?? Number.MAX_SAFE_INTEGER,
+          candidate.provenance?.operation,
+        ).blocked
+      );
+    },
+  });
+}
+
 export function createImprovementsServices(
   dependencies: ImprovementsDependencies,
 ): ImprovementsServices {
@@ -153,20 +242,9 @@ export function createImprovementsServices(
     new ProbeBackfillRepository(dependencies.database),
     probeIntents,
   ).recover();
-  const probes =
-    dependencies.plan && dependencies.experiments && dependencies.admission
-      ? new ProbeAutomationService({
-          repository: probeIntents,
-          state,
-          policy: dependencies.policy,
-          plan: dependencies.plan,
-          experiments: dependencies.experiments,
-          admission: dependencies.admission,
-          now: dependencies.now,
-          log: dependencies.log,
-        })
-      : undefined;
+  const probes = createProbes(dependencies, state, probeIntents);
   return {
+    ...createDecisions(dependencies, state, probeIntents),
     repositoryMove: new ImprovementRepositoryMoveService(
       new ImprovementRepositoryMoveRepository(dependencies.database),
     ),

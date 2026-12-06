@@ -24,8 +24,7 @@ import { configPaths } from './discover.ts';
 import { serverModeProblem } from './validate-settings.ts';
 import {
   loadAttachmentSettings,
-  loadConfig,
-  loadConfigSources,
+  captureConfigSources,
   loadGlobalConfigSources,
   loadNetworkSettings,
   loadRuntimeSettings,
@@ -65,12 +64,15 @@ export class ConfigService extends ImprovementConfigService {
 
   /** The merged configuration of the repository; throws `ConfigLoadError`. */
   load(repository: string): ResolvedConfig {
-    return loadConfig(this.pathsOf(repository));
+    return this.loadSources(repository).config;
   }
 
   /** The merged configuration with the files it was read from; throws `ConfigLoadError`. */
   loadSources(repository: string, registryOnly = false): LoadedConfig {
-    return loadConfigSources(this.pathsOf(repository), registryOnly);
+    const { loaded, baseline } = captureConfigSources(this.pathsOf(repository), registryOnly);
+    return this.approvedConfiguration && !registryOnly
+      ? { ...loaded, config: this.approvedConfiguration(repository, baseline).config }
+      : loaded;
   }
 
   /** The shared level alone, without the files of the repository; throws `ConfigLoadError`. */

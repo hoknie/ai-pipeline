@@ -27,6 +27,8 @@ export interface ImprovementCandidateInput {
 }
 
 export interface MaterializedImprovementCandidate {
+  /** Validated editable tree; never supplied by model output. */
+  tree: unknown;
   baseSnapshot: string;
   resultSnapshot: string;
   baseDigest: string;

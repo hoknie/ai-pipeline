@@ -62,6 +62,22 @@ const SAMPLES: Record<Method, unknown> = {
   improvement_list: repository,
   improvement_show: { ...repository, id: 'i1' },
   improvement_cancel: { ...repository, id: 'i1' },
+  improvement_decision_preview: { ...repository, proposalId: 'p1' },
+  improvement_decision_history: { ...repository, proposalId: 'p1' },
+  improvement_decision_request: {
+    ...repository,
+    proposalId: 'p1',
+    action: 'accept',
+    expectedRevision: 1,
+    previewDigest: 'digest',
+    requestId: 'request',
+  },
+  improvement_decision_pending: { confirmationId: 'confirmation' },
+  improvement_decision_confirm: {
+    confirmationId: 'confirmation',
+    session: 'session',
+    localProof: { sessionId: 'browser', expiresAt: 1000, signature: 'a'.repeat(64) },
+  },
   config_catalog: repository,
   config_models: { ...repository, refresh: true },
   config_providers: repository,
@@ -272,9 +288,9 @@ describe('provider requests of the shared level', () => {
 });
 
 describe('IPC requests', () => {
-  it('has 170 methods, each in the request schema once', () => {
+  it('has 175 methods, each in the request schema once', () => {
     const declared = requestSchema.options.map((option) => option.shape.method.value);
-    expect(methods).toHaveLength(170);
+    expect(methods).toHaveLength(175);
     expect(new Set(declared).size).toBe(declared.length);
     expect([...declared].sort()).toEqual([...methods].sort());
   });

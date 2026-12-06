@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { BuildInfo } from '../../../platform/build/index.ts';
+import type { ImprovementDecisionPanelAuthority } from './improvements/decisions.ts';
 
 /** The state of the network the daemon holds; `proxy` has no login and password. */
 export const networkStatusSchema = z.object({
@@ -89,6 +90,7 @@ export type WebStopResult = z.infer<typeof webStopResultSchema>;
 
 /** The web panel the daemon serves; implemented outside the daemon layer and passed in. */
 export interface PanelControl {
+  installDecisionAuthority?(authority: ImprovementDecisionPanelAuthority): void;
   status(): WebStatusResult;
   start(options: { token?: string; restart?: boolean }): Promise<WebStartResult>;
   stop(): Promise<WebStopResult>;

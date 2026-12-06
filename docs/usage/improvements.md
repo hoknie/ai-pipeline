@@ -90,6 +90,12 @@ aip improvements settings get --project /work/app
 aip improvements settings set --project /work/app --expected-revision REVISION '{"mode":"off"}'
 aip improvements list --project /work/app --pipeline feature --stage waiting --limit 20 --offset 0
 aip improvements show IMPROVEMENT_ID --project /work/app
+aip improvements preview PROPOSAL_ID --project /work/app
+aip improvements history PROPOSAL_ID --project /work/app
+aip improvements accept PROPOSAL_ID --project /work/app --expected-revision 7 --preview-digest DIGEST --request-id REQUEST_ID
+aip improvements reject PROPOSAL_ID --project /work/app --expected-revision 7 --preview-digest DIGEST --request-id REQUEST_ID --reason "Not suitable for this project"
+aip improvements rollback DECISION_ID --project /work/app --expected-revision 7 --preview-digest DIGEST --request-id ROLLBACK_REQUEST_ID
+aip improvements reset DECISION_ID --project /work/app --expected-revision 7 --preview-digest DIGEST --request-id RESET_REQUEST_ID
 ```
 
 Omitting `--project` selects the current directory. Use `--global` explicitly for the shared
@@ -116,9 +122,9 @@ All linked source tasks must be readable before the detector item or its evidenc
 
 ## IPC and panel HTTP
 
-The five methods are `improvement_settings_get`, `improvement_settings_set`,
-`improvement_list`, `improvement_show` and `improvement_cancel`. State is changed only by
-the saved events of the process itself and by the narrow cancel method.
+Policy and saved-state methods are `improvement_settings_get`, `improvement_settings_set`,
+`improvement_list`, `improvement_show` and `improvement_cancel`. Decisions use separate,
+narrow methods, never a universal state-transition command.
 Parameters and results are validated. Unknown fields, mixed scopes, invalid counters and
 unsupported changes are rejected rather than silently ignored.
 Invalid patch errors identify the field path without echoing its submitted value.
@@ -147,6 +153,98 @@ on the linked source tasks, using their actual pipeline, author and tags rather 
 unscoped synthetic run. The server authenticates the caller; neither a body field
 nor forwarding through a local socket grants operator rights.
 
+## Accept, reject and undo from the panel
+
+Open **Improvement decisions** in the panel, enter the project and proposal ID from the saved
+improvement, and load its preview. Inspect the project, pipeline, step, configuration source,
+exact diff, old/new values, comparison reference and evidence before requesting a decision.
+Acceptance uses a **managed project configuration source**, not a wholesale replacement of
+`swarm.yaml`: unrelated YAML bytes and comments, the git index and HEAD remain unchanged.
+Only future tasks in the displayed scope see the approved version. Already-running tasks
+keep their saved configuration snapshot. No manual YAML transfer or git command is needed.
+
+**Accept** or **Reject** first creates a confirmation request. Review the operation again and
+press **Confirm this operation** in the authenticated browser session, then approve the separate
+native confirmation dialog on the machine hosting the daemon. The dialog shows the operation,
+project, pipeline, revision and exact preview digest; compare them with the panel before approving.
+Rejection may include
+an optional reason. The UI shows progress and records acceptance only after receiving the
+daemon's saved receipt; a completed network request is not itself proof of application.
+
+CLI and host MCP commands return `status: "confirmation_required"`, a `confirmationPath`
+and an expiry time, not an approval token. Open that path on the panel's origin and sign in.
+Requests expire after five minutes and are bound to the action, subject (when initiated by a
+signed-in user), project, proposal/decision, revision, digest and request ID. A personal token,
+worker/repair credential, system auto-answer, asserted actor or `human: true` cannot confirm.
+The non-authoritative pending binding survives daemon restarts until that expiry. After commit,
+retrying the same panel confirmation returns its saved receipt before stale-preview or native
+confirmation checks, including when the earlier HTTP response was lost. It neither reapplies the
+change nor asks for presence again. Completed pending responses include a scoped `receipt` DTO;
+current read, source-run and write permissions still apply.
+Even a valid programmatically obtained login session, page cookie, Origin or browser-like headers
+are **not human consent**. The private signing capability issues a short-lived, operation-bound
+attestation only after independent native user presence. Authentication and current project,
+configuration and source-run permissions are still checked separately.
+
+Native user presence uses macOS `osascript` or Linux `zenity`, with Cancel as the default. Cancel,
+timeout, a missing command or desktop, and unsupported platforms fail closed: the pending request
+does not publish anything. In particular a headless server cannot auto-approve; use a supported
+interactive desktop on the daemon host. CLI, MCP and scripted HTTP/IPC clients can request panel
+confirmation but cannot supply an approval flag or substitute their session for the native dialog.
+In local mode, opening the daemon's panel page establishes a separate, short-lived HttpOnly
+browser session. Its same-origin confirmation additionally requires the native dialog before it
+is signed by a private daemon–panel capability;
+the local socket, shared panel token and token headers are not substitutes for that session.
+Reopen the panel page after restarting the panel or if its browser session expires.
+Local confirmation is served by the **daemon-hosted panel**, which receives the private
+signing capability in process. A standalone `aip web` instance on a separate port may preview
+and request decisions but explicitly refuses to confirm them; open the daemon panel using
+`aip web start` and reopen the returned confirmation path there. No signing key is distributed
+through IPC, command output or the standalone panel's bearer token.
+
+The **Decision history** section preserves the actor, time, reason, evidence and actual diff.
+Use **Reload preview / receipts** after a lost response; the same request returns the existing
+receipt without reapplying the change. A double click does not optimistically mark a proposal
+accepted. **Roll back** is a separate confirmed operation on an acceptance receipt. Drift in
+the base configuration or a newer managed version causes a stale conflict, preserving your
+later edits; it does not force an inverse patch over them.
+If no verified publication projection is available, the card explains that it is
+rejection-only: **Accept** is disabled, but **Reject** remains available without applying the
+configuration. A previously displayed durable preview can still be used to decline a stale
+proposal; acceptance always rebuilds and checks its publication projection.
+A pending confirmation always displays its original preview, never silently replaces it with a
+new revision, and reports an explicit stale reason if it can no longer be verified. Stale acceptance
+is blocked. Preview, pending and history responses expose scoped diffs and version hashes, not
+the private full configuration/publication trees or snapshots of unrelated pipelines.
+
+Reject suppresses the same pattern and operation in the same project/pipeline across restarts,
+even if the text or candidate ID changes. Previously seen or duplicate roots do not count as
+new evidence. A full threshold of new independent ordinary roots, or a confirmed **Reset
+suppression** on that rejection receipt, permits a *new evaluation*, not acceptance of the old
+proposal. The old refusal and reason remain in history. A new candidate must pass its own
+experiment and obtain new human consent.
+
+Decision IPC methods:
+
+- `improvement_decision_preview` and `improvement_decision_history`: `{repository, proposalId}`.
+- `improvement_decision_request`: `{action, repository, proposalId, expectedRevision,
+  previewDigest, requestId, reason?}` for accept/reject; `reason` is allowed only for reject.
+  Rollback/reset use `decisionId` instead of `proposalId` and the original receipt's binding.
+  An exact repeat after commit or daemon restart returns the durable receipt before terminal-state
+  preview checks. Current read/write permissions are required, but no second native confirmation
+  or publication occurs. Changed binding fields under the same request ID conflict.
+- `improvement_decision_pending`: `{confirmationId}`; evidence is still access-controlled.
+- `improvement_decision_confirm`: reserved for the protected panel adapter. Generic
+  `/api/ipc`, CLI and MCP cannot supply browser approval.
+
+Panel HTTP uses `POST /api/improvements/decisions/{preview,history,request}`,
+`GET /api/improvements/decisions/pending?confirmationId=...`, and a dedicated same-origin,
+cookie-authenticated `POST /api/improvements/decisions/confirm`. Rights and live session are
+rechecked after preview, including on receipt replay. Expired/foreign confirmations, stale
+revision/digest, invalid configuration (with field path), unsafe/incomplete comparison and
+revoked rights fail without a partial change or false acceptance. Refresh the preview rather
+than copying YAML or retrying against a different digest under the same request ID.
+
 ## Host MCP
 
 Only the operator host registers `swarm_improvement_settings_get`,
@@ -154,6 +252,11 @@ Only the operator host registers `swarm_improvement_settings_get`,
 Each accepts `{params: ...}` containing the corresponding IPC parameters above and prints the
 daemon result as JSON. Errors remain errors, not successful-looking text. Workers and repair
 observers receive no new tools.
+
+The host also registers `swarm_improvement_decision_preview`,
+`swarm_improvement_decision_history` and `swarm_improvement_decision_request`, each with
+`{params: ...}` matching IPC. There is deliberately **no confirmation tool**. The requesting
+agent can show the independent panel confirmation path but cannot answer it for the person.
 
 ## Reasons and resource measurements
 

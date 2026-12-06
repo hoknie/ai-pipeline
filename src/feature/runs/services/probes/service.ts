@@ -14,6 +14,7 @@ import {
   probeView,
   reasonOf,
   specsOf,
+  decisionSnapshot,
 } from './details/helpers.ts';
 import {
   adoptMembers,
@@ -206,6 +207,9 @@ export class RunProbes {
     this.request();
     return probeView(this.dependencies, experiment);
   }
+
+  /** Private admission evidence: one owner snapshot, invalidated by executor changes during checks. */
+  decisionSnapshot = (id: string) => decisionSnapshot(this.dependencies, id);
 
   /** A run changed: the probes look at their experiments once, however many changes arrive. */
   request(): void {

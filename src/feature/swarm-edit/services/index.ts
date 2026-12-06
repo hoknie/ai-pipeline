@@ -30,3 +30,4 @@ export {
 export { ConfigEditService } from './config-edits.ts';
 export { createSwarmEditServices, type SwarmEditServices } from './create.ts';
 export { SharedConfigService } from './shared-config.ts';
+export { projectImprovementApproval } from './improvements/approval.ts';

@@ -6,6 +6,7 @@ import { improvementValidationPaths } from '../../../ipc/contract/envelope.ts';
 import { type Style } from '../../../format/index.ts';
 import { bind, call } from '../../context.ts';
 import { usage, type CliIo } from '../../io.ts';
+import { registerImprovementDecisions } from './decisions.ts';
 
 interface Options {
   global?: boolean;
@@ -49,6 +50,7 @@ export function registerImprovements(program: Command, io: CliIo, style: Style):
     print(JSON.stringify(await call(context(), parsed.data.method, parsed.data.params), null, 2));
   };
   const root = program.command('improvements').description('Improvement policy and saved state');
+  registerImprovementDecisions(root, io.cwd, send, examples);
   const settings = root.command('settings').description('Read or update one policy source');
   settings
     .command('get')
@@ -95,10 +97,7 @@ export function registerImprovements(program: Command, io: CliIo, style: Style):
     .option('--reason <code>', 'filter by reason code')
     .option('--limit <n>', 'page size, at most 100')
     .option('--offset <n>', 'page offset')
-    .addHelpText(
-      'after',
-      examples(['aip improvements list --project . --stage waiting --limit 20']),
-    )
+    .addHelpText('after', examples(['aip improvements list --project .']))
     .action(async (options: Options) =>
       send('improvement_list', {
         repository: repositoryArgument(options.project ?? io.cwd, io.cwd),

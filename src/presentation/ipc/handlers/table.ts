@@ -8,6 +8,7 @@ import { accessHandlers, guard } from './access/index.ts';
 import { requireImprovementUser } from './access/guard.ts';
 import { identityHandlers } from './identity/index.ts';
 import { improvementHandlers } from './improvements/handlers.ts';
+import { improvementDecisionHandlers } from './improvements/decisions.ts';
 import {
   integrationHandlers,
   notificationHandlers,
@@ -49,6 +50,7 @@ export const handlers: HandlerTable = {
   ...statsHandlers,
   ...identityHandlers,
   ...improvementHandlers,
+  ...improvementDecisionHandlers,
   ...auditHandlers,
   ...accessHandlers,
 };

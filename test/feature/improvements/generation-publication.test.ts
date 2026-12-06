@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { generationFixture, generationSnapshot } from './generation-fixture.ts';
+import { GenerationRepository } from '../../../src/feature/improvements/repositories/generation.ts';
 
 const fixtures: ReturnType<typeof generationFixture>[] = [];
 function setup() {
@@ -8,6 +9,66 @@ function setup() {
   return f;
 }
 afterEach(() => fixtures.splice(0).forEach((f) => f.database.close()));
+
+it.each(['pattern', 'other-pattern'])(
+  'publishes the same base/diff after reset with historical linkage (%s)',
+  async (pattern) => {
+    const f = setup();
+    const first = f.seed();
+    await f.services.generation.dispatch();
+    reject(first);
+    const rejected = first.current();
+    const oldCandidate = rejected.entities.find((entity) => entity.kind === 'candidate')!;
+    // Exercise the durable reset boundary without coupling generation to decision controls.
+    f.database
+      .prepare('INSERT INTO improvement_decision_receipts VALUES (?, ?, ?, ?, ?)')
+      .run('reset', 'proposal', 'reset', 'reset-fingerprint', '{}');
+    f.database
+      .prepare('INSERT INTO improvement_suppression_resets VALUES (?, ?)')
+      .run('decision', 'reset');
+    const next = f.seed('next', ['a', 'b'], pattern);
+    await f.services.generation.dispatch();
+    expect(next.current().stage).toBe('candidate');
+    const candidate = next.current().entities.find((entity) => entity.kind === 'candidate')!;
+    expect(candidate.id).not.toBe(oldCandidate.id);
+    expect(candidate.baseDigest).toBe(oldCandidate.baseDigest);
+    expect(candidate.diff).toBe(oldCandidate.diff);
+    expect(candidate.provenance?.previousDecisions).toEqual(['decision']);
+    expect(f.services.generation.get(next.hypothesis.id)).toMatchObject({
+      status: 'published',
+      candidateId: candidate.id,
+      previousDecisions: ['decision'],
+    });
+    expect(first.current()).toEqual(rejected);
+    const repository = new GenerationRepository(f.database);
+    expect(repository.suppressions('["/project","build"]', 'pattern')).toEqual([]);
+    expect(repository.suppressionHistory('["/project","build"]', 'pattern')).toEqual([
+      { decision_id: 'decision', roots: ['a', 'b'] },
+    ]);
+    expect(
+      f.database.prepare('SELECT candidate_id FROM improvement_candidate_fingerprints').all(),
+    ).toEqual([{ candidate_id: candidate.id }]);
+    const intents = f.database
+      .prepare('SELECT record_json FROM improvement_probe_intents')
+      .all()
+      .map(
+        (row) =>
+          JSON.parse(row.record_json as string) as { candidateId: string; experimentId: string },
+      );
+    expect(intents.map((intent) => intent.candidateId)).toEqual([oldCandidate.id, candidate.id]);
+    expect(new Set(intents.map((intent) => intent.experimentId)).size).toBe(2);
+    // Reset is not a permanent deduplication bypass: the fresh publication is now active.
+    const duplicate = f.seed('duplicate', ['a', 'b'], pattern);
+    await f.services.generation.dispatch();
+    await f.services.generation.dispatch();
+    expect(duplicate.current()).toMatchObject({
+      stage: 'waiting',
+      reason: { code: 'improvements.candidate_duplicate', scope: candidate.id },
+    });
+    expect(f.database.prepare('SELECT id FROM improvement_probe_intents').all()).toHaveLength(2);
+    expect(first.current()).toEqual(rejected);
+  },
+);
 
 function reject(first: ReturnType<ReturnType<typeof generationFixture>['seed']>) {
   const state = first.current();

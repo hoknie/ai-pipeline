@@ -4,11 +4,76 @@ import { createImprovementsServices } from '../../../src/feature/improvements/se
 import { canonical } from '../../../src/feature/improvements/types/canonical.ts';
 import type { TerminalFact } from '../../../src/feature/improvements/types/index.ts';
 import { command, events } from './fixtures.ts';
+import { decisionsFixture } from './decisions-fixture.ts';
 
 const databases: Database[] = [];
 afterEach(() => {
   for (const database of databases.splice(0)) database.close();
 });
+
+it.each(['accepted', 'rejected'] as const)(
+  'refuses a move before any write with an active %s decision',
+  async (outcome) => {
+    const database = new Database(':memory:');
+    databases.push(database);
+    const f = decisionsFixture(database);
+    const input = await f.input();
+    await f.decisions.decide({ ...input, outcome }, f.context);
+    const snapshot = () =>
+      database
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .all()
+        .map((row) => ({
+          table: row.name,
+          rows: database.prepare(`SELECT * FROM ${row.name}`).all(),
+        }));
+    const before = snapshot();
+    // No wrapping transaction: the refusal itself must precede every write.
+    expect(() => f.services.repositoryMove.writeMove('/project', '/moved')).toThrow(
+      'active improvement decisions',
+    );
+    expect(snapshot()).toEqual(before);
+    expect(f.services.state.list({ repository: '/moved' }).total).toBe(0);
+  },
+);
+
+it.each(['accepted', 'rejected'] as const)(
+  'keeps historical %s receipts readable and control replayable at the moved scope',
+  async (outcome) => {
+    const database = new Database(':memory:');
+    databases.push(database);
+    const f = decisionsFixture(database);
+    const input = await f.input();
+    const original = await f.decisions.decide({ ...input, outcome }, f.context);
+    const control = { ...input, decisionId: original.id, requestId: 'control' };
+    const run =
+      outcome === 'accepted'
+        ? f.decisions.rollback.bind(f.decisions)
+        : f.decisions.reset.bind(f.decisions);
+    const receipt = await run(control, f.context);
+    database.transaction(() => f.services.repositoryMove.writeMove('/project', '/moved'));
+    expect(
+      await f.decisions.show({ repository: '/moved', decisionId: original.id }, f.context),
+    ).toEqual(original);
+    expect(
+      await f.decisions.show({ repository: '/moved', decisionId: receipt.id }, f.context),
+    ).toEqual(receipt);
+    expect(await run({ ...control, repository: '/moved' }, f.context)).toEqual(receipt);
+    expect(
+      await run({ ...control, repository: '/moved', requestId: 'new-control' }, f.context),
+    ).toEqual(receipt);
+    expect(original.preview.repository).toBe('/project');
+    expect(receipt.preview.repository).toBe('/project');
+    await expect(
+      f.decisions.show({ repository: '/project', decisionId: original.id }, f.context),
+    ).rejects.toThrow();
+    f.authorize.mockRejectedValueOnce(new Error('Rights revoked'));
+    await expect(run({ ...control, repository: '/moved' }, f.context)).rejects.toThrow(
+      'Rights revoked',
+    );
+    expect(f.decisions.active('/moved')).toEqual([]);
+  },
+);
 
 it('moves suppression, claims, state, entities, intents, replay journals and budget scope together', () => {
   const database = new Database(':memory:');

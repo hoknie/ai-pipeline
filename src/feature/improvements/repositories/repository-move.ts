@@ -13,6 +13,7 @@ const areas = [
   ['improvement_detection_claims', 'id', ['pattern_key', 'claim_json']],
   ['improvement_detection_resets', 'id', ['pattern_key']],
   ['improvement_detection_watermarks', 'stream', ['stream']],
+  ['improvement_candidate_suppressions', 'decision_id', ['scope', 'pattern_key']],
   ['improvement_analysis_dispatches', 'id', ['fingerprint', 'result_json']],
   ['improvement_agent_budgets', 'rowid', ['repository', 'fingerprint']],
 ] as const;
@@ -38,6 +39,23 @@ export class ImprovementRepositoryMoveRepository {
       )
       .all() as { fingerprint: string }[];
     return rows.map((row) => row.fingerprint);
+  }
+
+  hasActiveDecisions(repository: string): boolean {
+    return (
+      this.database
+        .prepare(
+          `SELECT 1 FROM improvement_decision_receipts d
+         WHERE json_extract(d.receipt_json, '$.preview.repository') = ?
+           AND d.action IN ('accept', 'reject')
+           AND NOT EXISTS (
+             SELECT 1 FROM improvement_decision_receipts control
+             WHERE json_extract(control.receipt_json, '$.decisionId') = d.id
+               AND control.action IN ('rollback', 'reset')
+           ) LIMIT 1`,
+        )
+        .get(repository) !== undefined
+    );
   }
 
   records(): MoveRecord[] {

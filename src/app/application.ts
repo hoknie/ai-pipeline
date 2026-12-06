@@ -30,11 +30,9 @@ import { syntaxVerification } from './verification/syntax-backend.ts';
 import type { VerificationExecutionPort } from '../feature/runs/ports/index.ts';
 import { wire } from './wire.ts';
 import { createLower } from './services/lower.ts';
-import { createImprovements } from './improvements/create.ts';
-import { improvementAdmission } from './improvements/admission.ts';
+import { createApplicationImprovements } from './improvements/decisions/application.ts';
 import { probeAdmissionPolicy } from './improvements/probe-policy.ts';
 import { createImprovementAvailability } from './improvements/availability.ts';
-import { improvementExecution } from './improvements/generator.ts';
 import type { GeneratorPort } from '../feature/improvements/ports/index.ts';
 import type { AnalyzerPort } from '../feature/improvements/ports/index.ts';
 import { createNotifications } from './notifications/index.ts';
@@ -270,34 +268,16 @@ export function createApplication(options: ApplicationOptions): Application {
     identity,
     audit,
     access,
-    improvements: (() => {
-      const admission = improvementAdmission({
-        config: lower.config,
-        runs,
-        availability: availability.read,
-        now: context.now,
-        reserve: reserveProbe,
-        release: (id) => runs.probes.releaseUnstarted(id),
-      });
-      return {
-        ...createImprovements(
-          database,
-          lower.config,
-          context.now,
-          availability.cached,
-          availability.read,
-          improvementExecution(
-            context,
-            lower,
-            runs,
-            availability,
-            () => services.improvements,
-            admission,
-          ),
-        ),
-        admission,
-      };
-    })(),
+    ...createApplicationImprovements(
+      context,
+      lower,
+      runs,
+      availability,
+      identity,
+      access,
+      reserveProbe,
+      () => services.improvements,
+    ),
     improvementAvailability: availability.read,
   };
   const snapshots = new Snapshots(services);

@@ -6,3 +6,5 @@ export type { PolicyBudgetRequest } from './policy-budget.ts';
 export * from './detection.ts';
 export * from './analysis.ts';
 export type * from './generation.ts';
+export type * from './decisions.ts';
+export { canonical } from './canonical.ts';

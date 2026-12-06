@@ -1,11 +1,13 @@
 import { providersEn } from './providers.en.ts';
 import { swarmEn } from './swarm.en.ts';
+import { improvementsEn } from './improvements.ts';
 
 /**
  * The reference dictionary: every other language has exactly these keys (checked by `tsc`).
  * Plural keys end with `_one` / `_other`; other languages add the CLDR forms they need.
  */
 export const en = {
+  improvements: improvementsEn,
   providers: providersEn,
   swarm: swarmEn,
   links: {

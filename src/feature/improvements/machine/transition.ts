@@ -54,7 +54,8 @@ export function transition(
       suspended: { from: state.stage as ActiveStage, reason: event.reason, nextAt: event.nextAt },
     };
   }
-  if (mode === 'off') throw invalid('Improvement policy is off');
+  const rejection = event.type === 'decide' && event.entity.outcome === 'rejected';
+  if (mode === 'off' && !rejection) throw invalid('Improvement policy is off');
   if (event.type === 'resume') {
     if (!suspended || !state.suspended) throw invalid('Improvement is not suspended');
     if (
@@ -66,7 +67,7 @@ export function transition(
   }
   const edge = edges[event.type];
   if (!edge || edge[0] !== state.stage) throw invalid('Invalid improvement transition');
-  if (mode === 'proposals' && !['analyze', 'hypothesize'].includes(event.type))
+  if (mode === 'proposals' && !rejection && !['analyze', 'hypothesize'].includes(event.type))
     throw invalid('Policy permits hypotheses only');
   if (
     event.type === 'propose' &&

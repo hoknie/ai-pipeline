@@ -5,8 +5,11 @@ import { join } from 'node:path';
 import { packageRoot } from '../../platform/build/index.ts';
 import type { ServerModeOptions } from './auth/proxy.ts';
 import type { DaemonCheck } from '../ipc/contract/index.ts';
+import type { ImprovementDecisionPanelAuthority } from '../ipc/contract/index.ts';
 
 export interface WebOptions {
+  /** Private in-process signing capability from the daemon; never returned over HTTP or IPC. */
+  decisionAuthority?: ImprovementDecisionPanelAuthority;
   socket: string;
   host?: string;
   port?: number;

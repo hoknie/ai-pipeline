@@ -72,7 +72,7 @@ export function send(
   status: number,
   body: string,
   type: string,
-  headers: Record<string, string> = {},
+  headers: Record<string, string | string[]> = {},
 ): void {
   response.writeHead(status, {
     'content-type': `${type}; charset=utf-8`,

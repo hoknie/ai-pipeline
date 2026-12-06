@@ -6,9 +6,12 @@ import {
 } from '../../ipc/contract/index.ts';
 import { type HostKit } from '../host-kit.ts';
 import { attempt } from '../tools.ts';
+import { registerImprovementDecisions } from './decisions.ts';
 
 /** Only the host registers these tools. Worker and repair surfaces stay unchanged. */
-export function registerImprovements({ server, options }: HostKit): void {
+export function registerImprovements(kit: HostKit): void {
+  const { server, options } = kit;
+  registerImprovementDecisions(kit);
   server.registerTool(
     'swarm_improvement_settings_get',
     {

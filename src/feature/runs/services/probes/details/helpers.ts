@@ -1,7 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { rejected } from '../../../../../platform/errors/index.ts';
+import { conflict, rejected } from '../../../../../platform/errors/index.ts';
 import {
   MIN_DECIDING_PAIRS,
   compareExperiment,
@@ -135,6 +135,23 @@ export function manualFingerprint(prepared: ReturnType<typeof manualPlan>): stri
 }
 
 type ViewDependencies = Pick<RunProbesDependencies, 'states' | 'check' | 'stats' | 'store'>;
+
+/** Private admission evidence, invalidated by executor changes during asynchronous checks. */
+export async function decisionSnapshot(dependencies: ViewDependencies, id: string) {
+  const experiment = dependencies.store.load(id);
+  if (!experiment) throw rejected(`unknown probe experiment \`${id}\``);
+  const snapshot = structuredClone(experiment);
+  const view = await probeView(dependencies, snapshot);
+  const current = dependencies.store.load(id);
+  // Saving a proposal path is only presentation; cancellation, waiting and membership are not.
+  if (
+    !current ||
+    JSON.stringify({ ...current, proposalPath: null }) !==
+      JSON.stringify({ ...snapshot, proposalPath: null })
+  )
+    throw conflict('improvements.comparison_stale', 'Experiment changed during verification');
+  return { ...view, experiment: { ...snapshot, proposalPath: view.proposalPath } };
+}
 
 async function observe(
   dependencies: ViewDependencies,

@@ -99,12 +99,30 @@ export class GenerationRepository {
     pattern: string,
     operation?: string,
   ): { decision_id: string; roots: string[] }[] {
+    return this.readSuppressions(scope, pattern, operation, true);
+  }
+
+  /** Reset removes blocking, not the historical link to an immutable refusal. */
+  suppressionHistory(scope: string, pattern: string, operation?: string) {
+    return this.readSuppressions(scope, pattern, operation, false);
+  }
+
+  private readSuppressions(
+    scope: string,
+    pattern: string,
+    operation: string | undefined,
+    activeOnly: boolean,
+  ): { decision_id: string; roots: string[] }[] {
     return (
       this.database
         .prepare(
-          'SELECT decision_id, roots_json FROM improvement_candidate_suppressions WHERE scope = ? AND (pattern_key = ? OR operation_json = ?)',
+          `SELECT decision_id, roots_json FROM improvement_candidate_suppressions s WHERE scope = ? AND (pattern_key = ? OR operation_json = ?)
+          AND (? = 0 OR NOT EXISTS (SELECT 1 FROM improvement_suppression_resets r WHERE r.decision_id = s.decision_id))`,
         )
-        .all(scope, pattern, operation ?? '') as { decision_id: string; roots_json: string }[]
+        .all(scope, pattern, operation ?? '', Number(activeOnly)) as {
+        decision_id: string;
+        roots_json: string;
+      }[]
     ).map((row) => ({
       decision_id: row.decision_id,
       roots: JSON.parse(row.roots_json) as string[],
