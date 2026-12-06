@@ -6,5 +6,5 @@ export interface RunCheckpointsPort {
     step: string;
     specialist: string;
     beforeSeq: number;
-  }): Promise<{ seq: number; text: string } | null>;
+  }): Promise<{ seq: number; text: string; at?: number } | null>;
 }

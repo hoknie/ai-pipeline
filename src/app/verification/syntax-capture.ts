@@ -38,7 +38,9 @@ export async function syntaxKey(directory: string) {
   }
   const bytes = await readFile(path);
   if (bytes.length !== 32) throw rejected('managed syntax key is unavailable');
-  return { version: 'module-syntax-v1', bytes };
+  // Algorithm identity alone cannot distinguish a replacement key after state loss.
+  const identity = createHash('sha256').update(bytes).digest('hex');
+  return { version: `module-syntax-v1:${identity}`, bytes };
 }
 
 async function sourceBytes(path: string, control: SyntaxPreparationControl): Promise<Buffer> {
@@ -68,7 +70,9 @@ async function sourceBytes(path: string, control: SyntaxPreparationControl): Pro
   }
 }
 
-export function syntaxDefinition(definition: VerificationPolicyV1['checks'][number]): boolean {
+export function syntaxDefinition(
+  definition: Pick<VerificationPolicyV1['checks'][number], 'argv' | 'cwd' | 'command'>,
+): boolean {
   const [executable, flag, path] = definition.argv;
   return (
     definition.argv.length === 3 &&
@@ -82,6 +86,39 @@ export function syntaxDefinition(definition: VerificationPolicyV1['checks'][numb
     definition.cwd === '.' &&
     definition.command === definition.argv.join(' ')
   );
+}
+
+/** The same authenticated invocation fields are used for admission and durable comparison. */
+export function syntaxInputOptions(
+  worktree: string,
+  argv: string[],
+  checkCatalogRevision: string,
+  planRevision: string,
+  key: Awaited<ReturnType<typeof syntaxKey>>,
+  snapshotWitness: GitVerificationSnapshot,
+): VerificationInputOptions {
+  return {
+    worktree,
+    argv: [...argv],
+    cwd: '.',
+    invocationApproved: true,
+    environment: {},
+    configuration: { backend: 'module-syntax-v1', parser: 'vm.SourceTextModule' },
+    checkCatalogRevision,
+    planRevision,
+    toolchain: {
+      schemaVersion: 1,
+      resolvedExecutable: process.execPath,
+      version: process.version,
+      digest: `node-${process.version}`,
+    },
+    dependenciesComplete: true,
+    externalInputs: {},
+    provenIgnoredOutputs: [],
+    isolation: 'snapshot',
+    key,
+    snapshotWitness,
+  };
 }
 
 function trackedSyntaxWitness(captured: GitVerificationSnapshot, name: string, digest: string) {
@@ -150,28 +187,14 @@ export async function captureSyntaxInputs(
     const snapshotWitness = trackedSyntaxWitness(captured, name, digest);
     return {
       source,
-      options: {
+      options: syntaxInputOptions(
         worktree,
-        argv: [...definition.argv],
-        cwd: '.',
-        invocationApproved: true,
-        environment: {},
-        configuration: { backend: 'module-syntax-v1', parser: 'vm.SourceTextModule' },
-        checkCatalogRevision: attempt.input.review!.verification!.revision,
-        planRevision: JSON.stringify(attempt.input.review!.revision),
-        toolchain: {
-          schemaVersion: 1,
-          resolvedExecutable: process.execPath,
-          version: process.version,
-          digest: `node-${process.version}`,
-        },
-        dependenciesComplete: true,
-        externalInputs: {},
-        provenIgnoredOutputs: [],
-        isolation: 'snapshot',
-        key: authenticationKey,
+        definition.argv,
+        attempt.input.review!.verification!.revision,
+        JSON.stringify(attempt.input.review!.revision),
+        authenticationKey,
         snapshotWitness,
-      },
+      ),
     };
   } catch {
     source?.fill(0);

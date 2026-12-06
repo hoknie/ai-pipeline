@@ -31,9 +31,14 @@ export function workerCheckReceipt(
   const receipt = context.state.verificationReceipts?.find((r) => r.id === id);
   if (
     !receipt ||
+    receipt.runId !== context.state.run.id ||
     receipt.groupId !== context.group.slug ||
-    receipt.attemptSeq !== context.attempt.seq ||
-    receipt.generation !== context.attempt.generation
+    !(
+      (receipt.attemptSeq === context.attempt.seq &&
+        receipt.generation === context.attempt.generation) ||
+      (context.state.run.continuationEnvelope?.version === 1 &&
+        receipt.attemptSeq < context.attempt.seq)
+    )
   )
     throw rejected('unknown or foreign check receipt');
   return { ...context, receipt };

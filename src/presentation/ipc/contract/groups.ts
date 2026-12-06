@@ -7,6 +7,9 @@ import {
   QUESTION_TEXT_LIMIT,
   RECOMMENDATION_LIMIT,
   SUMMARY_LIMIT,
+  WORKER_PAGE_MIN_BYTES,
+  WORKER_PAGE_MAX_BYTES,
+  WORKER_CURSOR_MAX_LENGTH,
 } from '../../../feature/runs/types/index.ts';
 import { proposedGroupSchema, target } from './runs.ts';
 import { z } from 'zod';
@@ -67,6 +70,15 @@ export const groupsRequests = [
       run: z.string().trim().min(1),
       group: z.string().min(1).optional(),
       tailLines: z.number().int().min(1).max(500).optional(),
+      pageBytes: z.number().int().min(WORKER_PAGE_MIN_BYTES).max(WORKER_PAGE_MAX_BYTES).optional(),
+      cursor: z.string().min(1).max(WORKER_CURSOR_MAX_LENGTH).optional(),
+      source: z
+        .object({
+          afterSeq: z.number().int().nonnegative(),
+          revision: z.string().min(1).max(200),
+          index: z.number().int().nonnegative(),
+        })
+        .optional(),
     }),
   }),
   z.object({

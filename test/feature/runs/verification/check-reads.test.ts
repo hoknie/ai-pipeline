@@ -7,10 +7,13 @@ import { VerificationLogStorage } from '../../../../src/feature/artifacts/reposi
 import { checkSummary } from '../../../../src/feature/runs/services/verification/check-summary.ts';
 import {
   readCheckStatus,
+  readCheckOutput,
   type CheckReadDependencies,
 } from '../../../../src/feature/runs/services/verification/check-reads.ts';
 import { RunEngine } from '../../../../src/feature/runs/services/engine.ts';
 import { observation } from './helpers.ts';
+import { verificationLogScope } from '../../../../src/feature/runs/services/verification/context.ts';
+import { verificationLogDigest } from '../../../../src/feature/runs/services/verification/integrity.ts';
 
 function fixture() {
   const { state, attempt, start, completion } = observation();
@@ -28,13 +31,51 @@ function fixture() {
           : undefined,
     } as CheckReadDependencies['effects'],
   };
-  return { attempt, engine, request, deps };
+  return { state, attempt, engine, request, deps };
 }
 const unavailableInputs = () => {
   throw new Error('fingerprint not available');
 };
 
 describe('managed status diagnostics', () => {
+  it('binds both status and output pages to the completion log digest', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'aip-check-binding-'));
+    try {
+      const { state, request, deps } = fixture();
+      const receipt = state.verificationReceipts![0]!;
+      const logs = new VerificationLogsService({
+        storage: new VerificationLogStorage(directory),
+        authorize: () => true,
+      });
+      deps.logs = logs;
+      receipt.logRef = await logs.begin(verificationLogScope(receipt), {
+        secrets: [],
+        redactionSafe: true,
+      });
+      await logs.append(receipt.logRef, 'stdout', Buffer.from('verified output'));
+      const descriptor = await logs.seal(receipt.logRef);
+      receipt.completion!.logRef = receipt.logRef;
+      receipt.completion!.logDigest = verificationLogDigest(descriptor);
+      const outputRequest = { ...request, stream: 'stdout' as const, offset: 0, limit: 100 };
+      expect((await readCheckStatus(deps, request)).outputAvailable).toBe(true);
+      expect(
+        Buffer.from((await readCheckOutput(deps, outputRequest)).base64, 'base64').toString(),
+      ).toBe('verified output');
+
+      receipt.completion!.logDigest = 'different-recorded-digest';
+      const page = vi.spyOn(logs, 'page');
+      const status = await readCheckStatus(deps, request);
+      expect(status.outputAvailable).toBe(false);
+      expect(status.losses).toContain('integrity-unavailable');
+      await expect(readCheckOutput(deps, outputRequest)).rejects.toThrow(
+        'integrity is unavailable',
+      );
+      expect(page).not.toHaveBeenCalled();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('summarizes late redacted errors from both streams without rerunning or reading whole logs', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'aip-check-summary-'));
     try {

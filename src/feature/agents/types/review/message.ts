@@ -5,6 +5,7 @@ import type { StepInput } from '../step-input.ts';
 export function reviewMessage(
   review: ReviewAssignment,
   continuation?: StepInput['continuation'],
+  envelope = false,
 ): string {
   const common = [
     '## Managed review cycle',
@@ -53,6 +54,6 @@ export function reviewMessage(
     common.push(
       `Exact continuation of generation ${continuation.generation}, after attempt ${continuation.afterSeq}.`,
     );
-  common.push(`Current handoff data:\n${JSON.stringify(handoff, null, 2)}`);
+  if (!envelope) common.push(`Current handoff data:\n${JSON.stringify(handoff, null, 2)}`);
   return common.join('\n\n');
 }

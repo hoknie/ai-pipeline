@@ -273,6 +273,57 @@ describe('worker MCP server', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('swarm_run_show exposes bounded pagination and forwards opaque cursors without formatting', async () => {
+    const calls: unknown[] = [];
+    const page = { version: 1, text: 'exact\n"😀', nextCursor: 'next', complete: false };
+    const client = await connect(false, async (method, params) => {
+      calls.push({ method, params });
+      return page;
+    });
+    try {
+      const tool = (await client.listTools()).tools.find((tool) => tool.name === 'swarm_run_show')!;
+      expect(tool.inputSchema.properties).toHaveProperty('page_bytes');
+      expect(tool.inputSchema.properties).toHaveProperty('cursor');
+      const result = await client.callTool({
+        name: 'swarm_run_show',
+        arguments: { run: '#333', group: 'fix', page_bytes: 2048, cursor: 'opaque' },
+      });
+      expect(JSON.parse(textOf(result))).toEqual(page);
+      expect(calls).toEqual([
+        {
+          method: 'worker_run_show',
+          params: {
+            token: 'token-1',
+            run: '#333',
+            group: 'fix',
+            pageBytes: 2048,
+            cursor: 'opaque',
+          },
+        },
+      ]);
+      for (const arguments_ of [{ page_bytes: 2047 }, { page_bytes: 32769 }, { cursor: '' }]) {
+        const rejected = await client.callTool({
+          name: 'swarm_run_show',
+          arguments: { run: '#333', ...arguments_ },
+        });
+        expect(rejected.isError).toBe(true);
+      }
+      expect(calls).toHaveLength(1);
+      const source = { afterSeq: 19, revision: 'content-v1:123:abc', index: 7 };
+      const direct = await client.callTool({
+        name: 'swarm_run_show',
+        arguments: { run: '#333', group: 'fix', source },
+      });
+      expect(JSON.parse(textOf(direct))).toEqual(page);
+      expect(calls[1]).toEqual({
+        method: 'worker_run_show',
+        params: { token: 'token-1', run: '#333', group: 'fix', source },
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
   it('swarm_artifact sends content or a path and answers with the id', async () => {
     const calls: unknown[] = [];
     const client = await connect(false, async (method, params) => {

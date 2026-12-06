@@ -7,6 +7,7 @@ import {
 import { describePermissions } from './runtime.ts';
 import type { StepInput } from './step-input.ts';
 import { reviewMessage } from './review/message.ts';
+import { continuationMessage } from './review/continuation-message.ts';
 
 /** A skill of a registry is named by its name alone, as the agent sees it. */
 function skillLabel(skill: string): string {
@@ -32,7 +33,9 @@ export function systemPrompt(
       ? '- verdict "rejected" when the work you received must be redone; put defects only in the structured review, and keep feedback a short pointer to it;'
       : '- verdict "rejected" when the work you received must be redone; put concrete remarks into feedback;',
     '- verdict "needs_human" when you cannot continue without a decision from a person; put the question into feedback. When you have several independent questions, ask them all in one report through `questions` (each with a `recommendation`, and `options` when the answer is a clear choice) instead of feedback. Add `human_only: true` when only a person may answer, for example when you ask them to look personally at what you wrote.',
-    'Save intermediate findings and remaining work early with `swarm_artifact` as `checkpoint.md` (content, at most 12000 characters); update after each completed investigation area or confirmed finding. This saves progress without ending the step. Keep it concise: files and evidence, decisions, checked areas, open questions and next actions. Do not wait until the final report.',
+    input.continuationEnvelope
+      ? 'Optional model notes may be saved through swarm_artifact as checkpoint.md. They are advisory, not verification evidence or accepted progress. Continuation does not depend on writing a note before exit. Never create a required checkpoint file in the worktree.'
+      : 'Save intermediate findings and remaining work early with `swarm_artifact` as `checkpoint.md` (content, at most 12000 characters); update after each completed investigation area or confirmed finding. This saves progress without ending the step. Keep it concise: files and evidence, decisions, checked areas, open questions and next actions. Do not wait until the final report.',
     'Always pass a short summary of what you did. Without swarm_report the step counts as failed.',
   ];
   if (specialist.skills.length > 0) {
@@ -68,6 +71,14 @@ export function userMessage(
   input: StepInput,
   attachmentsDirectory: string | null | undefined = null,
 ): string {
+  if (input.continuationEnvelope) {
+    const protocol = input.review ? reviewMessage(input.review, input.continuation, true) : '';
+    const attachments =
+      input.attachments?.length && attachmentsDirectory
+        ? `## Attachments\n${input.attachments.map((f) => `${attachmentsDirectory}/${f.fileName} (${attachmentSize(f.size)}, ${f.mediaType})`).join('\n')}`
+        : '';
+    return [protocol, continuationMessage(input), attachments].filter(Boolean).join('\n\n');
+  }
   const sections = input.continuation ? [] : [input.prompt];
   if (input.review) sections.push(reviewMessage(input.review, input.continuation));
   if (input.checkpoint)

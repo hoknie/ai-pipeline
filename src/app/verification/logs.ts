@@ -43,11 +43,13 @@ export function authorizeVerificationLogs(services: AuthorizationServices) {
         return false;
       if (subject.startsWith('worker:')) {
         const key = runs.effects.attemptFor(subject.slice('worker:'.length));
+        const reader = group.attempts.find((one) => one.seq === key?.seq);
         return (
-          attempt.status === 'running' &&
+          reader?.status === 'running' &&
           key?.run === scope.runId &&
           key.group === group.slug &&
-          key.seq === attempt.seq
+          (key.seq === attempt.seq ||
+            (state.run.continuationEnvelope?.version === 1 && key.seq > attempt.seq))
         );
       }
       if (subject === 'local') {

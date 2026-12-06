@@ -102,6 +102,8 @@ export interface NewRun {
    * again, so a later variant switch of one run leaves the other as it is.
    */
   configIsResolved?: boolean | undefined;
+  /** Frozen input policy of a source run; null deliberately preserves its legacy format. */
+  continuationEnvelope?: RunState['run']['continuationEnvelope'];
   /** Number of the task the run is created for. */
   number: number;
   /** Harness of the run; absent: the full one. */
@@ -215,6 +217,7 @@ export function createRun(input: NewRun): RunState {
       finishedAt: null,
       config,
       verificationPolicy: captureVerificationPolicy(config),
+      continuationEnvelope: frozenContinuation(input, pipeline.continuationEnvelope),
       deliveryBranch: input.deliveryBranch ? { ...input.deliveryBranch } : null,
       sourceCommit: input.sourceCommit ?? null,
       sourceBranch: input.sourceBranch ?? null,
@@ -248,6 +251,15 @@ export function createRun(input: NewRun): RunState {
   // The actions before the split exist from the start; the split waits for them.
   if (state.split) enterPoint(state, 'before_split');
   return state;
+}
+
+function frozenContinuation(
+  input: NewRun,
+  configured: RunState['run']['continuationEnvelope'],
+): RunState['run']['continuationEnvelope'] {
+  return structuredClone(
+    input.continuationEnvelope !== undefined ? input.continuationEnvelope : (configured ?? null),
+  );
 }
 
 /** One group of a task: its title is the title of the run, else the first line of the task. */

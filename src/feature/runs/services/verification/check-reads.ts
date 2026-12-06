@@ -1,6 +1,5 @@
 import type { VerificationLogsPort } from '../../ports/verification/logs.ts';
 import type { WorkerCheckStatus } from '../../types/verification/worker.ts';
-import { verificationReceiptFreshness } from '../../types/verification/freshness.ts';
 import type { VerificationFingerprint } from '../../types/verification/fingerprint.ts';
 import type { VerificationLogStream } from '../../types/verification/logs.ts';
 import type { RunEffects } from '../effects/effects.ts';
@@ -9,9 +8,9 @@ import type { RunEngine } from '../engine.ts';
 import { collectVerificationInputs } from '../effects/verification-inputs/index.ts';
 import { rejected } from '../../../../platform/errors/index.ts';
 import { verificationLogScope, type VerificationInputsProvider } from './context.ts';
-import { intactVerificationLog } from './integrity.ts';
 import { workerCheckReceipt } from './worker-context.ts';
-import { checkSummary } from './check-summary.ts';
+import { readContinuationReceipt } from './continuation/receipt.ts';
+import { intactVerificationLog, verificationLogDigest } from './integrity.ts';
 
 export interface CheckReadDependencies {
   states: RunStates;
@@ -25,7 +24,7 @@ export async function readCheckStatus(
   deps: CheckReadDependencies,
   request: { token: string; receiptId: string },
 ): Promise<WorkerCheckStatus> {
-  const { state, group, attempt, receipt } = workerCheckReceipt(
+  const { state, group, receipt } = workerCheckReceipt(
     deps.states,
     deps.effects,
     request.token,
@@ -34,7 +33,10 @@ export async function readCheckStatus(
   let current: VerificationFingerprint | undefined;
   let lease;
   try {
-    if (receipt.completion) lease = await deps.inputs?.acquire(state, group, attempt);
+    const owner = group.attempts.find(
+      (one) => one.seq === receipt.attemptSeq && one.generation === receipt.generation,
+    );
+    if (receipt.completion && owner) lease = await deps.inputs?.acquire(state, group, owner);
     if (lease)
       current = await collectVerificationInputs({
         ...lease.options(receipt),
@@ -48,36 +50,22 @@ export async function readCheckStatus(
   } finally {
     await lease?.release();
   }
+  const facts = await readContinuationReceipt(
+    receipt,
+    current,
+    deps.logs,
+    `worker:${request.token}`,
+  );
   const result: WorkerCheckStatus = {
     receiptId: receipt.id,
-    status: receipt.status,
-    freshness: verificationReceiptFreshness(receipt, current, []),
-    exitCode: receipt.completion?.exitCode ?? null,
-    signal: receipt.completion?.signal ?? null,
-    losses: [],
-    summary: '',
-    outputAvailable: false,
+    status: facts.outcome,
+    freshness: facts.freshness,
+    exitCode: facts.exitCode,
+    signal: facts.signal,
+    losses: facts.losses,
+    summary: facts.summary,
+    outputAvailable: facts.outputAvailable,
   };
-  if (deps.logs && receipt.completion) {
-    try {
-      const subject = `worker:${request.token}`;
-      const scope = verificationLogScope(receipt);
-      const descriptor = await deps.logs.metadata(subject, scope, receipt.logRef);
-      const intact = await intactVerificationLog(deps.logs, receipt);
-      result.freshness = verificationReceiptFreshness(
-        receipt,
-        current,
-        intact ? [receipt.logRef] : [],
-      );
-      result.losses = descriptor.losses;
-      result.outputAvailable = true;
-      result.summary = await checkSummary(deps.logs, subject, descriptor);
-    } catch {
-      result.outputAvailable = false;
-      result.losses = ['integrity-unavailable'];
-      result.freshness = verificationReceiptFreshness(receipt, current, []);
-    }
-  }
   workerCheckReceipt(deps.states, deps.effects, request.token, request.receiptId);
   return result;
 }
@@ -101,6 +89,16 @@ export async function readCheckOutput(
   if (!deps.logs) throw rejected('managed check output storage is unavailable');
   if (!receipt.completion)
     throw rejected('check output is not published yet; use status, not a rerun');
+  const descriptor = await deps.logs.metadata(
+    `worker:${request.token}`,
+    verificationLogScope(receipt),
+    receipt.logRef,
+  );
+  if (
+    verificationLogDigest(descriptor) !== receipt.completion.logDigest ||
+    !(await intactVerificationLog(deps.logs, receipt))
+  )
+    throw rejected('managed check output integrity is unavailable');
   const page = await deps.logs.page(
     `worker:${request.token}`,
     verificationLogScope(receipt),

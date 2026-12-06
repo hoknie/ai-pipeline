@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -10,8 +10,10 @@ import type { VerificationPolicyV1 } from '../../src/feature/swarm-config/types/
 import {
   captureSyntaxInputs,
   syntaxDefinition,
+  syntaxKey,
 } from '../../src/app/verification/syntax-capture.ts';
 import { syntaxVerification } from '../../src/app/verification/syntax-backend.ts';
+import { compareVerificationFingerprints } from '../../src/feature/runs/types/verification/fingerprint.ts';
 
 const mocks = vi.hoisted(() => ({ tree: '', snapshot: vi.fn() }));
 vi.mock('../../src/feature/runs/services/index.ts', () => ({
@@ -43,6 +45,36 @@ afterEach(async () => {
 });
 
 describe('truthful bounded module parser admission', () => {
+  it('keeps persisted keys comparable but treats a missing key on restart as unknown', async () => {
+    mocks.tree = await mkdtemp(join(tmpdir(), 'aip-syntax-key-'));
+    const fingerprint = (key: Awaited<ReturnType<typeof syntaxKey>>, input = 'same inputs') => ({
+      schemaVersion: 1 as const,
+      keyVersion: key.version,
+      digest: createHmac('sha256', key.bytes).update(input).digest('hex'),
+      complete: true,
+      isolation: 'snapshot' as const,
+      reasons: [],
+    });
+    const original = await syntaxKey(mocks.tree);
+    const recorded = fingerprint(original);
+    const restarted = await syntaxKey(mocks.tree);
+    expect(compareVerificationFingerprints(recorded, fingerprint(restarted))).toEqual({
+      status: 'fresh',
+      reasons: [],
+    });
+    expect(
+      compareVerificationFingerprints(recorded, fingerprint(restarted, 'changed inputs')),
+    ).toEqual({ status: 'stale', reasons: ['inputs-changed'] });
+
+    await rm(join(mocks.tree, 'syntax-key'));
+    const replacement = await syntaxKey(mocks.tree);
+    expect(replacement.bytes).not.toEqual(original.bytes);
+    expect(compareVerificationFingerprints(recorded, fingerprint(replacement))).toEqual({
+      status: 'unknown',
+      reasons: ['key-mismatch'],
+    });
+  });
+
   it('rejects Node CLI catalog entries rather than substituting the VM parser', async () => {
     const cli = {
       ...definition,

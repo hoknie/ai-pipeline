@@ -73,6 +73,8 @@ export interface Run {
   config: ResolvedConfig;
   /** Frozen at creation. Missing/null is legacy; config refresh must never infer an opt-in. */
   verificationPolicy?: FrozenVerificationPolicy | null;
+  /** Frozen at creation; missing/null stays legacy even after a configuration refresh. */
+  continuationEnvelope?: { version: 1 } | null;
   /** Target of automatic commit delivery; absent on older snapshots. */
   deliveryBranch?: DeliveryBranch | null;
   /** Actual HEAD and checked-out branch at creation, before any workspace snapshot. */
