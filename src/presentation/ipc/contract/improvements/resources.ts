@@ -6,6 +6,8 @@ import {
   improvementReasonSchema,
 } from './state.ts';
 import { detectionViewSchema } from './detection.ts';
+import { researchViewSchema } from './research.ts';
+import { improvementQuotaSchema } from './quotas.ts';
 
 const amount = z.number().finite().nonnegative();
 const counter = amount.int().max(Number.MAX_SAFE_INTEGER);
@@ -32,6 +34,7 @@ const usageSchema = z.strictObject({
   unknownTokens: counter,
 });
 export const improvementResourcesSchema = z.strictObject({
+  quotas: z.array(improvementQuotaSchema).optional(),
   reservations: z.array(reservationSchema),
   usage: z.strictObject({ analysis: usageSchema, generation: usageSchema }),
   probes: z
@@ -60,11 +63,20 @@ export const improvementResourcesSchema = z.strictObject({
     .optional(),
 });
 export const improvementListResultSchema = improvementPageSchema.extend({
+  summary: z.strictObject({
+    problems: counter,
+    hypotheses: counter,
+    experiments: counter,
+    awaitingDecision: counter,
+    accepted: counter,
+    rejected: counter,
+  }),
   items: z.array(improvementStateSchema.extend({ resources: improvementResourcesSchema })),
   detection: z.array(detectionViewSchema).optional(),
 });
 export const improvementDetailResultSchema = improvementDetailSchema.extend({
   resources: improvementResourcesSchema,
+  research: researchViewSchema,
 });
 export type ImprovementResourcesView = z.infer<typeof improvementResourcesSchema>;
 export type ImprovementListView = z.infer<typeof improvementListResultSchema>;

@@ -91,6 +91,7 @@ export interface ImprovementsServices {
   probes?: ProbeAutomationService;
 }
 interface ImprovementsDependencies {
+  publish?: import('../ports/index.ts').ImprovementsPublishPort;
   decisionEditor?: ImprovementDecisionEditorPort;
   decisionComparison?: ImprovementDecisionComparisonPort;
   decisionAuthorization?: ImprovementDecisionAuthorizationPort;
@@ -224,11 +225,13 @@ export function createImprovementsServices(
   const agentBudget = new AgentBudgetService(
     dependencies.database,
     new AgentBudgetRepository(dependencies.database),
+    dependencies.publish,
   );
   const state = new ImprovementStateService({
     repository: new ImprovementStateRepository(dependencies.database),
     policy: dependencies.policy,
     now: dependencies.now,
+    publish: dependencies.publish,
   });
   const detection = new DetectionService({
     database: dependencies.database,

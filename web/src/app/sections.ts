@@ -1,4 +1,12 @@
-import { Activity, BarChart3, Boxes, ListOrdered, Settings, type LucideIcon } from 'lucide-react';
+import {
+  Activity,
+  BarChart3,
+  Boxes,
+  ListOrdered,
+  Settings,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
 
 import type { TFunction } from 'i18next';
 
@@ -9,7 +17,7 @@ export interface Section {
   view: View;
   /** Every view the section shows; the section is highlighted for any of them. */
   views: View[];
-  labelKey: 'runs' | 'queue' | 'swarm' | 'stats' | 'settings';
+  labelKey: 'runs' | 'queue' | 'swarm' | 'stats' | 'improvements' | 'settings';
   icon: LucideIcon;
 }
 
@@ -22,6 +30,7 @@ export const SECTIONS: Section[] = [
   { view: 'queue', views: ['queue'], labelKey: 'queue', icon: ListOrdered },
   { view: 'specialists', views: SWARM_VIEWS, labelKey: 'swarm', icon: Boxes },
   { view: 'stats', views: ['stats'], labelKey: 'stats', icon: BarChart3 },
+  { view: 'improvements', views: ['improvements'], labelKey: 'improvements', icon: Sparkles },
   { view: 'settings', views: ['settings'], labelKey: 'settings', icon: Settings },
 ];
 

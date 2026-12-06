@@ -29,6 +29,8 @@ import { useRunCleanup } from './cleanup/index.ts';
 import { useRunProviderSwitch } from './provider/index.ts';
 import { useRunVariantSwitch } from './variant/index.ts';
 import { useAccess } from '../../../shared/lib/access/useAccess.ts';
+import { formatRoute } from '../../../shared/lib/nav/route.ts';
+import { improvementsRoute } from '../../../shared/lib/nav/improvementsRoute.ts';
 import { RunLinks, type RunLinkChoices } from '../links/RunLinks.tsx';
 
 function RunInfo({
@@ -51,6 +53,14 @@ function RunInfo({
         <VariantBadge id={run.variant} name={run.variantName} />
         <ProviderBadge provider={run.provider} name={run.providerName} />
         <AuthorBadge author={run.author} createdBySystem={run.createdBySystem} />
+        <a
+          className="text-xs text-primary underline"
+          href={formatRoute(
+            improvementsRoute({ project: run.repository, sourceRun: run.id, period: 'all' }),
+          )}
+        >
+          {t('nav.improvements')}
+        </a>
       </div>
       {run.name ? <div className="font-mono text-xs text-muted-foreground">{run.name}</div> : null}
       <div className="flex flex-col gap-1">

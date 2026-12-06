@@ -6,6 +6,8 @@ import type {
   DecisionPreview as PreviewView,
   DecisionReceipt as ReceiptView,
 } from '../../contract/index.ts';
+import type { IpcContext } from '../types.ts';
+import { canActOnImprovement } from './access.ts';
 
 /** Allowlist rather than rest/spread: future private publication fields stay private. */
 export function decisionPreviewView(value: DecisionPreview): PreviewView {
@@ -17,7 +19,8 @@ export function decisionPreviewView(value: DecisionPreview): PreviewView {
     sourceKind: value.sourceKind,
     before: value.before,
     after: value.after,
-    diff: value.diff,
+    // Legacy rejection-only previews may contain an unchecked internal candidate splice.
+    diff: value.rejectionOnly ? null : value.diff,
     proposalId: value.proposalId,
     improvementId: value.improvementId,
     expectedRevision: value.expectedRevision,
@@ -29,7 +32,14 @@ export function decisionPreviewView(value: DecisionPreview): PreviewView {
   };
 }
 
-export function decisionReceiptView(value: DecisionReceipt): ReceiptView {
+export function decisionReceiptView(
+  value: DecisionReceipt,
+  context?: IpcContext,
+  repository = value.preview.repository,
+): ReceiptView {
+  const canWrite =
+    context !== undefined &&
+    canActOnImprovement(repository, value.preview.pipeline, 'config.write', context);
   return {
     id: value.id,
     action: value.action,
@@ -44,5 +54,9 @@ export function decisionReceiptView(value: DecisionReceipt): ReceiptView {
     ...(value.reason !== undefined ? { reason: value.reason } : {}),
     ...(value.decisionId !== undefined ? { decisionId: value.decisionId } : {}),
     ...(value.publication ? { publication: { diff: value.publication.diff } } : {}),
+    authorizedActions: {
+      rollback: canWrite && value.action === 'accept',
+      reset: canWrite && value.action === 'reject',
+    },
   };
 }

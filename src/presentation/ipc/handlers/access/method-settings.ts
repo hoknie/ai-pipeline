@@ -83,6 +83,7 @@ export const settingsMethods = {
   improvement_list: onProject('project.read'),
   improvement_show: onProject('project.read'),
   improvement_cancel: onProject('improvement.cancel'),
+  improvement_pause: onProject('improvement.cancel'),
   improvement_decision_preview: onProject('config.read'),
   improvement_decision_history: onProject('config.read'),
   improvement_decision_request: onProject('config.write'),

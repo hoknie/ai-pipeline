@@ -82,7 +82,6 @@ export type DecisionPreview = Pick<
   | 'sourceKind'
   | 'before'
   | 'after'
-  | 'diff'
   | 'proposalId'
   | 'improvementId'
   | 'expectedRevision'
@@ -91,8 +90,9 @@ export type DecisionPreview = Pick<
   | 'comparisonRef'
   | 'rejectionOnly'
   | 'staleReason'
->;
+> & { diff: string | null };
 export type DecisionReceipt = Omit<PrivateReceipt, 'preview' | 'publication'> & {
   preview: DecisionPreview;
   publication?: { diff: string };
+  authorizedActions?: { rollback: boolean; reset: boolean };
 };

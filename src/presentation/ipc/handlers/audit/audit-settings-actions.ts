@@ -12,6 +12,10 @@ import {
 
 /** The settings, shared and of a project, and the statistics. */
 export const settingsActions: Partial<Record<Method, AuditRow>> = {
+  improvement_pause: {
+    action: 'improvement.pause',
+    info: (params) => ({ resource: resource('improvement', params.id) }),
+  },
   improvement_decision_request: {
     action: 'improvement.decision.request',
     info: (params) => ({ resource: resource('improvement', params.proposalId) }),

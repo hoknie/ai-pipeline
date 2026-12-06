@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 
 import { useAccess } from '../../../shared/lib/access/useAccess.ts';
 import { cn } from '../../../shared/lib/browser/cn.ts';
+import { formatRoute } from '../../../shared/lib/nav/route.ts';
+import { improvementsRoute } from '../../../shared/lib/nav/improvementsRoute.ts';
 import type { QueueItemView, QueueView } from '../../../shared/api/types.ts';
 import { draftOf, type QueueDraft } from '../QueueForm.tsx';
 import { runNowTip } from './itemText.ts';
@@ -32,6 +34,14 @@ export function RowActions({
   const starting = actions.starting?.[item.id] === true;
   return (
     <span className="ml-auto flex shrink-0 gap-1" data-actions="">
+      <a
+        className="self-center px-1 text-xs text-primary underline"
+        href={formatRoute(
+          improvementsRoute({ project: queue.repository, sourceTask: item.id, period: 'all' }),
+        )}
+      >
+        {t('nav.improvements')}
+      </a>
       <RowAction
         label={editing ? t('queue.list.cancel') : t('queue.list.edit')}
         disabled={off}

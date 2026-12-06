@@ -84,6 +84,9 @@ export interface ImprovementListQuery {
   pipeline?: string;
   stage?: ImprovementStage;
   reason?: string;
+  sourceRunId?: string;
+  updatedFrom?: number;
+  updatedTo?: number;
   limit?: number;
   offset?: number;
 }

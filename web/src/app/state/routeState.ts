@@ -6,10 +6,10 @@ function readRoute(): Route {
   return parseRoute(window.location.hash);
 }
 
-function writeRoute(route: Route): void {
+function writeRoute(route: Route, push = false): void {
   const hash = formatRoute(route);
   if (window.location.hash !== hash)
-    window.history.replaceState(
+    window.history[push ? 'pushState' : 'replaceState'](
       null,
       '',
       `${window.location.pathname}${window.location.search}${hash}`,
@@ -20,12 +20,20 @@ function writeRoute(route: Route): void {
 export function useRouteState() {
   const [route, setRoute] = useState<Route>(readRoute);
   const lastRun = useRef<string | null>(null);
+  const previous = useRef<Route | null>(null);
   useEffect(() => {
     const onHash = () => setRoute(readRoute());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(() => writeRoute(route), [route]);
+  useEffect(() => {
+    // List filters and detail navigation must survive Back; initialization only canonicalizes.
+    const push =
+      previous.current !== null &&
+      (route.view === 'improvements' || previous.current.view === 'improvements');
+    writeRoute(route, push);
+    previous.current = route;
+  }, [route]);
   useEffect(() => {
     if (route.view === 'runs' && route.run) lastRun.current = route.run;
   }, [route]);

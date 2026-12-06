@@ -36,6 +36,34 @@ const StatsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('../../features/settings/index.ts').then((module) => ({ default: module.SettingsPage })),
 );
+const ImprovementsPage = lazy(() =>
+  import('../../features/improvements/index.ts').then((module) => ({
+    default: module.ImprovementsPage,
+  })),
+);
+
+export function ImprovementsRoute({
+  common,
+  repository,
+  repositories,
+}: {
+  common: Common;
+  repository: string | null;
+  repositories: string[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <Suspense fallback={<Loading what={t('nav.improvements')} />}>
+      <ImprovementsPage
+        api={common.api}
+        repository={repository}
+        repositories={repositories}
+        route={common.route}
+        onRoute={common.onRoute}
+      />
+    </Suspense>
+  );
+}
 
 const to = (view: Route['view'], run: string | null, group: string | null = null) =>
   ({ view, run, group, step: null, tab: null }) satisfies Route;

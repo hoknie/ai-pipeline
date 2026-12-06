@@ -184,6 +184,7 @@ const SAMPLES: Record<Method, unknown> = {
   observers_history: {},
   stats_report: {},
   stats_clear: { repository: '/work/app' },
+  improvement_pause: { repository: '/work/app', id: 'i1', expectedRevision: 1 },
   observers_set: {
     settings: {
       enabled: true,
@@ -288,9 +289,9 @@ describe('provider requests of the shared level', () => {
 });
 
 describe('IPC requests', () => {
-  it('has 175 methods, each in the request schema once', () => {
+  it('has 176 methods, each in the request schema once', () => {
     const declared = requestSchema.options.map((option) => option.shape.method.value);
-    expect(methods).toHaveLength(175);
+    expect(methods).toHaveLength(176);
     expect(new Set(declared).size).toBe(declared.length);
     expect([...declared].sort()).toEqual([...methods].sort());
   });

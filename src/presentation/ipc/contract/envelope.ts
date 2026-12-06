@@ -257,6 +257,7 @@ export const streamEventSchema = z.discriminatedUnion('event', [
     }),
   }),
   z.object({ event: z.literal('network'), seq: z.number().int(), network: networkStatusSchema }),
+  z.object({ event: z.literal('improvements'), seq: z.number().int() }),
   /** Subscriptions, the journal or a channel changed; the panel asks again, nothing secret travels. */
   z.object({
     event: z.literal('notifications'),

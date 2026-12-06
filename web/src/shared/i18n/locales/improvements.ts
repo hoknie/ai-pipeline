@@ -1,5 +1,10 @@
+import { researchEn, researchRu, researchEs, researchZh } from './improvementResearch.ts';
+
 export const improvementsEn = {
+  ...researchEn,
   title: 'Improvement decisions',
+  sourceFilter: 'Source filter',
+  clearSource: 'Clear source filter',
   rejectionOnly:
     'A verified publication preview is unavailable. This candidate cannot be accepted; you can still reject it without applying configuration.',
   scope: 'Scope',
@@ -31,7 +36,10 @@ export const improvementsEn = {
   refresh: 'Reload preview / receipts',
 };
 export const improvementsRu: typeof improvementsEn = {
+  ...researchRu,
   title: 'Решения по улучшениям',
+  sourceFilter: 'Фильтр источника',
+  clearSource: 'Снять фильтр источника',
   rejectionOnly:
     'Проверенный предпросмотр применения недоступен. Принять кандидата нельзя; его можно отклонить без изменения конфигурации.',
   scope: 'Область действия',
@@ -63,7 +71,10 @@ export const improvementsRu: typeof improvementsEn = {
   refresh: 'Обновить правку / квитанции',
 };
 export const improvementsEs: typeof improvementsEn = {
+  ...researchEs,
   title: 'Decisiones de mejoras',
+  sourceFilter: 'Filtro de origen',
+  clearSource: 'Quitar filtro de origen',
   rejectionOnly:
     'La vista previa de publicación verificada no está disponible. No se puede aceptar este candidato; puede rechazarlo sin aplicar la configuración.',
   scope: 'Alcance',
@@ -95,7 +106,10 @@ export const improvementsEs: typeof improvementsEn = {
   refresh: 'Recargar vista previa / recibos',
 };
 export const improvementsZh: typeof improvementsEn = {
+  ...researchZh,
   title: '改进决策',
+  sourceFilter: '来源筛选',
+  clearSource: '清除来源筛选',
   rejectionOnly: '无法获取经过验证的发布预览。不能接受此候选方案，但仍可拒绝它而不更改配置。',
   scope: '影响范围',
   repository: '项目',

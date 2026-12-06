@@ -72,6 +72,7 @@ export function createImprovements(
     experiments?: ImprovementProbeExperimentsPort;
     admission?: ImprovementAdmissionPort;
     log?: (message: string) => void;
+    publish?: import('../../feature/improvements/ports/index.ts').ImprovementsPublishPort;
   },
 ) {
   let budget: PolicyBudgetService;
@@ -111,6 +112,7 @@ export function createImprovements(
       show: services.state.show.bind(services.state),
       metadata: services.state.metadata.bind(services.state),
       cancelCurrent: services.state.cancelCurrent.bind(services.state),
+      pauseCurrent: services.state.pauseCurrent.bind(services.state),
       record: async (command: ImprovementCommand) => {
         const replay = services.state.replay(command);
         if (replay) return replay;
@@ -123,6 +125,7 @@ export function createImprovements(
     agentBudget: {
       get: raw.get.bind(raw),
       usage: raw.usage.bind(raw),
+      quotaUsage: raw.quotaUsage.bind(raw),
       reservations: raw.reservations.bind(raw),
       finish: raw.finish.bind(raw),
     },

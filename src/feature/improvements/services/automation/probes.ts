@@ -8,7 +8,6 @@ import type { ProbeIntentsRepository } from '../../repositories/index.ts';
 import type { ImprovementStateService } from '../state.ts';
 import type {
   Candidate,
-  ImprovementEntity,
   ImprovementReason,
   ImprovementState,
   ImprovementStage,
@@ -20,6 +19,7 @@ import { recordProbeResult, recordProbeStart } from './probe-result.ts';
 import { probeIssuanceHold } from './probe-hold.ts';
 import { observeProbe } from './probe-observation.ts';
 import { stopProbe } from './probe-stop.ts';
+import { reasonText } from './reason.ts';
 
 const TERMINAL: readonly ImprovementStage[] = [
   'accepted',
@@ -96,7 +96,7 @@ export class ProbeAutomationService {
   }
 
   cancelCurrent(
-    query: { repository: string; id: string },
+    query: { repository: string; id: string; expectedRevision?: number },
     eventId: string,
     reason: ImprovementReason,
   ): Promise<string[]> {
@@ -182,7 +182,9 @@ export class ProbeAutomationService {
         reason: observed.outcome.reason,
       });
     }
-    const current = this.candidate(state, record.candidateId);
+    const current = state.entities.find(
+      (item): item is Candidate => item.kind === 'candidate' && item.id === record.candidateId,
+    );
     if (
       !current ||
       (state.stage !== 'candidate' && !(state.stage === 'probing' && record.status === 'admitted'))
@@ -214,6 +216,14 @@ export class ProbeAutomationService {
     ]);
     const invalid = await this.deps.plan.verify?.({ state, candidate, plan: prepared });
     if (invalid) return this.wait(record, invalid.reason);
+    const current = this.state(record);
+    if (
+      !current ||
+      current.stage === 'paused' ||
+      current.stage === 'waiting' ||
+      TERMINAL.includes(current.stage)
+    )
+      return;
     const result = await this.deps.admission.reserve({
       improvementId: record.improvementId,
       operationId: record.experimentId,
@@ -255,6 +265,9 @@ export class ProbeAutomationService {
     // An operator cancel between the reserve and here must not start the paid plan.
     const latest = this.deps.repository.get(record.id);
     if (!latest || latest.status === 'cancelled' || latest.status === 'done') return;
+    const current = this.state(record);
+    if (!current || (current.stage !== 'candidate' && current.stage !== 'probing')) return;
+    state = current;
     if (state.stage === 'candidate') {
       recordProbeStart(this.deps.state, record, state, revision);
     }
@@ -310,22 +323,7 @@ export class ProbeAutomationService {
       throw error;
     }
   }
-
-  private candidate(state: ImprovementState, candidateId: string): Candidate | null {
-    const entity = state.entities.find(
-      (item): item is Extract<ImprovementEntity, { kind: 'candidate' }> =>
-        item.kind === 'candidate' && item.id === candidateId,
-    );
-    return entity ?? null;
-  }
 }
 
 /** Two variants with six repetitions: one full deciding experiment, never a shorter bypass. */
 export const PROBE_REPETITIONS = 6;
-
-function reasonText(reason: ImprovementReason): string {
-  const parts = [reason.code, ...(reason.scope === undefined ? [] : [reason.scope])];
-  for (const key of ['limit', 'used', 'requested'] as const)
-    if (reason[key] !== undefined) parts.push(`${key} ${reason[key]}`);
-  return parts.join(' ');
-}

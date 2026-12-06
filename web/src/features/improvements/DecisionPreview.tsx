@@ -33,18 +33,20 @@ export function DecisionPreview({
       <p>{t('improvements.futureOnly')}</p>
       <h3>{t('improvements.diff')}</h3>
       <pre>
-        {reverse
-          ? preview.diff
-              .split('\n')
-              .map((line) =>
-                line.startsWith('+')
-                  ? `-${line.slice(1)}`
-                  : line.startsWith('-')
-                    ? `+${line.slice(1)}`
-                    : line,
-              )
-              .join('\n')
-          : preview.diff}
+        {preview.diff === null
+          ? t('improvements.unknown')
+          : reverse
+            ? preview.diff
+                .split('\n')
+                .map((line) =>
+                  line.startsWith('+')
+                    ? `-${line.slice(1)}`
+                    : line.startsWith('-')
+                      ? `+${line.slice(1)}`
+                      : line,
+                )
+                .join('\n')
+            : preview.diff}
       </pre>
       <details>
         <summary>{t('improvements.versionHashes')}</summary>

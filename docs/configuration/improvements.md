@@ -151,11 +151,33 @@ rejecting the current operation; an already paid response is reused on recovery.
 
 Open **Settings → AIP improvement** on either the Global or Project tab. The consent
 checkbox is explicit for the selected level; inherited settings never tick it for a
-project. Select the mode and edit the remaining policy fields in the JSON patch editor.
-Existing fields omitted from a patch are preserved, including nested budget fields.
-The page shows both source levels, the daemon's effective policy, value origins,
-policy revision and blocking reason. A failed or conflicting save keeps the draft and
-does not show success. This settings page does not execute an improvement or accept a
-proposal.
+project. Choose **Hypotheses only** or **Automatic probes**, then use the named controls
+for projects, pipelines, change kinds, history, independent-root threshold, analysis
+period, cooldown and agent/provider/model. Lists use commas; durations use seconds.
+Analysis and generation each have separate money/token window and per-attempt budgets,
+attempt counts, timeout and concurrency. Probe controls set root, experiment, window
+and concurrency ceilings. Zero is a blocking limit, not unlimited access.
+
+For example, on the Global tab explicitly select **Hypotheses only**, set Analysis →
+Money per window to `10`, then save. On the Project tab for your repository explicitly
+select **Hypotheses only**, set the same control to `3`, then save. Only that selected
+source is patched: the project's budget narrows the shared ceiling without enabling
+automatic probes or applying changes. Unedited fields are not written.
+
+Each control shows the confirmed raw value, daemon-effective constraint and origins.
+**Return to inheritance** removes just that selected source's override on save; it
+does not copy an effective value into the file. Removing a project's mode withdraws
+its explicit consent even when the global mode allows automatic probes.
+The daemon quota cards distinguish the limit, held reservation, measured usage and
+available remainder, with global/project scope, window and units. An exhausted global
+quota can block work even when the project still has places. An unknown measurement
+is shown as unknown, not zero; money is never estimated from tokens. A known next
+opportunity is shown with its time; an unknown time is not a promise of admission.
+
+The page also shows the policy revision and daemon blocking reason. A failed or
+conflicting save preserves the draft and field errors without success. Use **Reload
+confirmed policy (discard draft)** to read the current revision before trying again;
+there is no automatic retry or overwrite. Live refreshes preserve unsaved input.
+This settings page does not execute an improvement or accept a proposal.
 Switching level or project while a save is pending does not apply the old response to
 the new draft or mark that draft as saved.

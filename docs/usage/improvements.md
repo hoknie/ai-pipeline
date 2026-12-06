@@ -123,7 +123,7 @@ All linked source tasks must be readable before the detector item or its evidenc
 ## IPC and panel HTTP
 
 Policy and saved-state methods are `improvement_settings_get`, `improvement_settings_set`,
-`improvement_list`, `improvement_show` and `improvement_cancel`. Decisions use separate,
+`improvement_list`, `improvement_show`, `improvement_pause` and `improvement_cancel`. Decisions use separate,
 narrow methods, never a universal state-transition command.
 Parameters and results are validated. Unknown fields, mixed scopes, invalid counters and
 unsupported changes are rejected rather than silently ignored.
@@ -132,9 +132,17 @@ Invalid patch errors identify the field path without echoing its submitted value
 - Get: `{scope:"global"}` or `{scope:"project", repository, pipeline?}`.
 - Set: `{scope:"global", patch, expectedRevision}` or
   `{scope:"project", repository, patch, expectedRevision}`. A global scope forbids `repository`.
-- List: `{repository, pipeline?, stage?, reason?, limit?, offset?}`.
+- List: `{repository, pipeline?, stage?, reason?, sourceRunId?, sourceTaskId?, updatedFrom?, updatedTo?, limit?, offset?}`.
+  UTC epoch-millisecond bounds select the last update of a chain: `updatedFrom` is inclusive,
+  `updatedTo` exclusive. An empty or reversed interval is invalid. Filters combine with AND.
+  `sourceRunId` selects chains linked to that source; `sourceTaskId` resolves a queue task in
+  the selected project to its started run. A waiting task without a source run has no research
+  yet and returns an empty selection, not the entire project.
 - Show: `{repository, id}`.
-- Cancel: `{repository, id, reason?}`. The cancel is journaled, terminal for that improvement
+- Pause: `{repository, id, expectedRevision}`. Pauses exactly this active chain, persists across
+  daemon restarts and refuses a stale revision. It prevents new effects; already-started work
+  can finish and count. It does not switch the project policy off or resume itself.
+- Cancel: `{repository, id, reason?, expectedRevision?}`. The cancel is journaled, terminal for that improvement
   only and idempotent across retries, including a lost response; it answers
   `{cancelled:true, stoppedRuns}` with the probe runs it asked to stop. History, measurements
   and accepted budget places stay; other improvements continue.
@@ -146,8 +154,31 @@ Set returns `{ok:true,file,revision}`, `{ok:false,reason:"conflict",message}`, o
 `{ok:false,reason:"invalid",errors}`. Clients must inspect `ok`, not treat a completed HTTP
 request as a successful write.
 
+Research reads use `GET /api/improvements/research` (list query fields) and
+`GET /api/improvements/research/detail?repository=...&id=...`.
+Commands use `POST /api/improvements/research/pause` and
+`POST /api/improvements/research/cancel` with the exact IPC bodies above. There is no generic
+status-setting route. Conflicts and access refusals remain errors; after a successful command
+the panel rereads the detail before showing its resulting state.
+
+The list's `summary` counts unique readable chains before pagination, after all list filters:
+`problems`, `hypotheses`, `experiments`, `awaitingDecision`, `accepted`, `rejected`.
+Repeated probe pairs never multiply the first three counts. Awaiting decisions counts only
+currently open proposals. Unreadable or unavailable source runs exclude a chain and its counts.
+
+Detail retains `state`, `history` (the revision-ordered timeline), and `resources`. Its
+`research` projection adds readable source `evidence`, nullable scoped `diff`, baseline and
+candidate `{id,digest}` identities, nullable `comparison`, and allowed `actions` with a reason.
+The diff comes only from the authorized decision preview, never the candidate's private full
+configuration diff. Until such a preview exists it is `null`, not an invented empty change.
+Comparison contains owner-calculated wins/losses/ties/unknown, per-repetition outcomes and
+readable run links, input comparability, p-value, minimum deciding pairs, significance threshold,
+winner and explanatory reason. Missing comparison data is `null`. Clean checks describe only
+the experiment's delivery check: they are not code quality, actual delivery or permission to apply.
+
 In server mode, settings require `config.read`; writes require `config.write` on the project
-or `config.global.write` globally. Cancel requires `improvement.cancel` on the project.
+or `config.global.write` globally. Pause and cancel require `improvement.cancel` on the project,
+as well as readable linked sources.
 Saved-state reads require `project.read` and `run.read`
 on the linked source tasks, using their actual pipeline, author and tags rather than an
 unscoped synthetic run. The server authenticates the caller; neither a body field
@@ -155,9 +186,29 @@ nor forwarding through a local socket grants operator rights.
 
 ## Accept, reject and undo from the panel
 
-Open **Improvement decisions** in the panel, enter the project and proposal ID from the saved
-improvement, and load its preview. Inspect the project, pipeline, step, configuration source,
-exact diff, old/new values, comparison reference and evidence before requesting a decision.
+Open **Settings → AIP improvement** to choose global or project settings. Controls show raw,
+inherited and effective values; saving changes only the selected source. Project consent is
+explicit: a global automatic-probes setting does not silently opt a project in. Review the
+limiting quota scope, remaining places, measured usage and waiting reason beside the policy.
+
+Follow **Improvements** from settings, the main navigation or a source task. Choose a project,
+pipeline, status and period; the funnel totals describe that entire readable selection, not
+just the current page. Open a row to inspect its evidence links, timeline, scoped diff,
+baseline/candidate hashes, paired outcomes and significance criterion. **Back to selection**
+preserves filters and the page; direct card links also survive reloading the browser.
+No proposal or project identifier needs to be copied into a form.
+
+Use **Pause research** to prevent new work in that chain, or **Cancel research** for a terminal
+stop. Started work and its accepted spending remain accounted for; neither action refunds
+consumed places. After a command, the panel rereads the confirmed daemon state. An error or
+revision conflict remains visible and does not announce success. Turning automation off
+does not hide saved history. Unknown measurements are explicitly `unknown`; clean checks are
+a limited experimental signal, not code quality or a claim of actual delivery.
+
+The card embeds **Improvement decisions** when a proposal is available. Inspect the project,
+pipeline, step, configuration source, exact diff, old/new values, comparison reference and
+evidence before requesting a decision. Stale, unsafe or insufficient results explain why
+acceptance is unavailable instead of offering an automatic application.
 Acceptance uses a **managed project configuration source**, not a wholesale replacement of
 `swarm.yaml`: unrelated YAML bytes and comments, the git index and HEAD remain unchanged.
 Only future tasks in the displayed scope see the approved version. Already-running tasks
@@ -277,6 +328,18 @@ Usage separates `analysis` and `generation`, with `reserved`, nullable `reserved
 `measured` and `measuredTokens`, and counts `unknown` and `unknownTokens`. If any measurement
 is missing, that stage's corresponding measured total is `null`, never a fabricated zero.
 These are the improvement's own reservations, not another project's aggregate consumption.
+
+Settings additionally returns `quotas`; detail includes the same owner projection in
+`resources.quotas`. Entries contain `stage` (analysis/generation/probes), `scope` (global/project),
+`unit` (cost/tokens/slots/runs), `window` (24h/active), `limit`, `reserved`, `measured`, `remaining`,
+nullable `nextAt`, and nullable `reason`. They include all relevant admissions, including manual
+probes, without disclosing other projects' individual records. A free project quota does not
+override an exhausted global quota. Remaining money and tokens use the owner's conservative
+charge, not a subtraction of this card's spend from a global limit. Nullable totals never become
+zero and monetary estimates are never inferred from token counts. A reservation is not measured
+spend; cancelling does not refund an admitted window charge. Active slot release has no invented
+future timestamp. The invalidation-only `improvements` stream event asks clients to reread these
+authorized projections; reconnect and polling also refresh missed changes.
 
 `probes` lists durable automatic plans separately from the analysis/generation reservations.
 It includes the experiment id, status and waiting reason, a structured `admissionReason`

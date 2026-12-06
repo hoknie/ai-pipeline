@@ -12,6 +12,8 @@ import { decisionEditor, installDecisionOverlays } from './editor.ts';
 import { decisionComparison } from '../automation/decision-comparison.ts';
 import { createDecisionAuthorization } from './authorization.ts';
 import { createDecisionConfirmations } from '../../../feature/improvements/services/index.ts';
+import { researchComparison } from '../research/comparison.ts';
+import { improvementQuotas } from '../research/quotas.ts';
 
 /** Assemble the decision ports alongside the existing automatic improvement execution. */
 export function createApplicationImprovements(
@@ -60,12 +62,15 @@ export function createApplicationImprovements(
       decisionEditor: decisionEditor(lower),
       decisionComparison: decisionComparison(runs),
       decisionAuthorization: contexts.authorization,
+      publish: context.ports.improvements.port,
     },
   );
   installDecisionOverlays(lower, (repository) => services.decisions?.active(repository) ?? []);
   services.decisions?.recover();
   return {
     improvements: { ...services, admission },
+    improvementResearchComparison: researchComparison(runs),
+    improvementQuotas: improvementQuotas(lower.config, services.agentBudget, runs, context.now),
     improvementDecisionContexts: {
       ...contexts,
       confirmations: createDecisionConfirmations(context.database),

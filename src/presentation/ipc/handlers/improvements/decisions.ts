@@ -101,7 +101,7 @@ async function replayRequest(request: ImprovementDecisionRequest, context: IpcCo
     fingerprint,
     receipt.id,
   );
-  return decisionReceiptView(receipt);
+  return decisionReceiptView(receipt, context, request.repository);
 }
 
 function sameConsent(receipt: DecisionReceipt, request: ImprovementDecisionRequest) {
@@ -165,7 +165,9 @@ export const improvementDecisionHandlers = {
   improvement_decision_preview: async (params, context) =>
     decisionPreviewView(await service(context).preview(params, decisionContext(context))),
   improvement_decision_history: async (params, context) =>
-    (await service(context).history(params, decisionContext(context))).map(decisionReceiptView),
+    (await service(context).history(params, decisionContext(context))).map((receipt) =>
+      decisionReceiptView(receipt, context, params.repository),
+    ),
   improvement_decision_request: async (params, context) => {
     const replay = await replayRequest(params, context);
     if (replay) return replay;
@@ -242,9 +244,11 @@ export const improvementDecisionHandlers = {
           { ...request, outcome: request.action === 'accept' ? 'accepted' : 'rejected' },
           proof,
         ),
+        trusted,
+        request.repository,
       );
     return request.action === 'rollback'
-      ? decisionReceiptView(await decisions.rollback(request, proof))
-      : decisionReceiptView(await decisions.reset(request, proof));
+      ? decisionReceiptView(await decisions.rollback(request, proof), trusted, request.repository)
+      : decisionReceiptView(await decisions.reset(request, proof), trusted, request.repository);
   },
 } satisfies Partial<HandlerTable>;

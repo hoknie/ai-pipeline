@@ -58,6 +58,43 @@ export class AgentBudgetRepository {
     );
   }
 
+  quotaUsage(stage: BudgetStage, now: number, repository: string | null) {
+    const expirations = this.database
+      .prepare(
+        `SELECT admitted_at + 86400000 AS at,
+      SUM(COALESCE(measured, reserved)) AS cost,
+      SUM(COALESCE(measured_tokens, reserved_tokens)) AS tokens
+      FROM improvement_agent_budgets WHERE stage = ? AND finished_at IS NOT NULL
+      AND admitted_at > ? AND (? IS NULL OR repository = ?)
+      GROUP BY admitted_at ORDER BY admitted_at`,
+      )
+      .all(stage, now - 86400000, repository, repository) as Row[];
+    const row = this.database
+      .prepare(
+        `SELECT
+      COALESCE(SUM(CASE WHEN measured IS NULL THEN reserved ELSE 0 END),0) AS reserved,
+      COALESCE(SUM(CASE WHEN measured_tokens IS NULL THEN reserved_tokens ELSE 0 END),0) AS reserved_tokens,
+      CASE WHEN COUNT(*) = COUNT(measured) THEN COALESCE(SUM(measured),0) ELSE NULL END AS measured,
+      CASE WHEN COUNT(*) = COUNT(measured_tokens) THEN COALESCE(SUM(measured_tokens),0) ELSE NULL END AS measured_tokens,
+      MIN(CASE WHEN finished_at IS NOT NULL THEN admitted_at + 86400000 ELSE NULL END) AS next_at
+      FROM improvement_agent_budgets WHERE stage = ? AND
+      (admitted_at > ? OR finished_at IS NULL) AND (? IS NULL OR repository = ?)`,
+      )
+      .get(stage, now - 86400000, repository, repository) as Row;
+    return {
+      expirations: expirations.map((entry) => ({
+        at: Number(entry.at),
+        cost: Number(entry.cost),
+        tokens: Number(entry.tokens),
+      })),
+      reserved: Number(row.reserved),
+      reservedTokens: Number(row.reserved_tokens),
+      measured: row.measured === null ? null : Number(row.measured),
+      measuredTokens: row.measured_tokens === null ? null : Number(row.measured_tokens),
+      nextAt: row.next_at === null ? null : Number(row.next_at),
+    };
+  }
+
   usage(stage: BudgetStage, now: number, repository: string | null = null): AgentBudgetUsage {
     // An unfinished call holds its slot and full reserve even after its window expired.
     const row = this.database

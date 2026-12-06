@@ -1,5 +1,6 @@
 import type { ProbeExperiment, ProbeStates } from '../../types/index.ts';
 import { completedProbes } from './completed.ts';
+import type { RunProbesDependencies } from './service.ts';
 
 /** Only unsettled admissions: historical files and runs are read once by the restore. */
 export class ProbeCompletions {
@@ -27,5 +28,12 @@ export class ProbeCompletions {
   forget(id: string): void {
     this.experiments.delete(id);
     this.runs.delete(id);
+  }
+
+  release(dependencies: RunProbesDependencies): void {
+    for (const id of this.completed(dependencies.states)) {
+      dependencies.admissions.repository.complete(id);
+      this.forget(id);
+    }
   }
 }

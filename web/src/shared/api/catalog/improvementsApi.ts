@@ -5,17 +5,27 @@ import type {
 } from '../../../../../src/feature/swarm-config/types/index.ts';
 import { call, json } from '../http.ts';
 import type { ConfigEditResult } from '../types.ts';
+import { improvementResearchApi, type ImprovementResearchApi } from './improvementResearchApi.ts';
 import {
   improvementDecisionsApi,
   type ImprovementDecisionsApi,
 } from './improvementDecisionsApi.ts';
 
-export interface ImprovementsApi extends ImprovementDecisionsApi {
+/** The write succeeded; only refreshing its authoritative view needs retrying. */
+export class ImprovementSettingsRefreshError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
+export interface ImprovementsApi extends ImprovementDecisionsApi, ImprovementResearchApi {
   improvementSettingsGet(scope: ImprovementScope): Promise<ImprovementSettingsView>;
   improvementSettingsSet(
     scope: ImprovementScope,
     patch: ImprovementSettings,
     expectedRevision: string,
+    reset?: string[],
+    onConfirmed?: () => void,
   ): Promise<ImprovementSettingsView>;
 }
 
@@ -27,12 +37,19 @@ export function improvementsApi(): ImprovementsApi {
   };
   return {
     ...improvementDecisionsApi(),
+    ...improvementResearchApi(),
     improvementSettingsGet: get,
-    improvementSettingsSet: async (target, patch, expectedRevision) => {
+    improvementSettingsSet: async (target, patch, expectedRevision, reset, onConfirmed) => {
       const { level, ...rest } = target;
       const result = await call<ConfigEditResult>(
         '/api/improvements/settings',
-        json('PUT', { scope: level, ...rest, patch, expectedRevision }),
+        json('PUT', {
+          scope: level,
+          ...rest,
+          patch,
+          expectedRevision,
+          ...(reset?.length ? { reset } : {}),
+        }),
       );
       if (!result.ok) {
         throw new Error(
@@ -41,7 +58,12 @@ export function improvementsApi(): ImprovementsApi {
             : result.errors.map((error) => `${error.path}: ${error.message}`).join('\n'),
         );
       }
-      return get(target);
+      onConfirmed?.();
+      try {
+        return await get(target);
+      } catch (failure) {
+        throw new ImprovementSettingsRefreshError(failure);
+      }
     },
   };
 }

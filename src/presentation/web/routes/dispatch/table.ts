@@ -1,5 +1,6 @@
 import { configRoutes } from '../config.ts';
 import { improvementRoutes } from '../improvements/settings.ts';
+import { improvementResearchRoutes } from '../improvements/research.ts';
 import {
   improvementDecisionRoutes,
   improvementConfirmationRoute,
@@ -44,6 +45,7 @@ export function routeTable(kit: RouteKit): { raw: RawRoute[]; table: Route[] } {
       queueRoutes,
       configRoutes,
       improvementRoutes,
+      improvementResearchRoutes,
       improvementDecisionRoutes,
       providerRoutes,
       settingsRoutes,
