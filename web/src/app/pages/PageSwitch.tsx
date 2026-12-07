@@ -128,6 +128,7 @@ export function PageSwitch({ panel, actions }: { panel: PanelData; actions: Repo
           common={common}
           repository={state.selected}
           repositories={state.repositories}
+          onOpenSettings={openImprovementSettings(actions)}
         />
       );
     case 'queue':
@@ -188,4 +189,15 @@ export function PageSwitch({ panel, actions }: { panel: PanelData; actions: Repo
         />
       );
   }
+}
+
+function openImprovementSettings(actions: RepositoryActions) {
+  return (path: string) =>
+    void actions.openProject(path, {
+      view: 'settings',
+      run: 'improvements',
+      group: 'project',
+      step: null,
+      tab: null,
+    });
 }

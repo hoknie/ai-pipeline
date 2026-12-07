@@ -1,7 +1,6 @@
 import { Trans, useTranslation } from 'react-i18next';
 
 import { formatRoute } from '../../shared/lib/nav/route.ts';
-import { improvementsRoute } from '../../shared/lib/nav/improvementsRoute.ts';
 import { LinkTabs } from '../../shared/ui/layout/LinkTabs.tsx';
 import {
   SETTINGS_GROUPS_BY_SCOPE,
@@ -66,15 +65,6 @@ export default function SettingsPage(props: SettingsPageProps) {
           onClick: leave(tabHref(tab)),
         }))}
       />
-      <a
-        className="self-start text-sm text-primary underline"
-        href={formatRoute(improvementsRoute({ project: scope === 'project' ? repository : null }))}
-        onClick={leave(
-          formatRoute(improvementsRoute({ project: scope === 'project' ? repository : null })),
-        )}
-      >
-        {t('nav.improvements')}
-      </a>
       <SettingsTarget
         scope={scope}
         repository={repository}
