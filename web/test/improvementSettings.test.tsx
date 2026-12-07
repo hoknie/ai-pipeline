@@ -603,6 +603,7 @@ describe('AIP improvement settings', () => {
     render(<ImprovementSettings api={client} scope="project" repository="/repo" />);
     await screen.findByRole('checkbox');
     fireEvent.click(screen.getByRole('button', { name: 'Return to inheritance: mode' }));
+    fireEvent.click(screen.getByText('Analysis', { selector: 'summary span' }));
     fireEvent.click(screen.getByRole('button', { name: 'Return to inheritance: analysis.cost' }));
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

@@ -15,6 +15,7 @@ import { ResearchList } from './ResearchList.tsx';
 import { ResearchDetail } from './ResearchDetail.tsx';
 import { useResearchRead } from './useResearchRead.ts';
 import { ResearchPolicy } from './ResearchPolicy.tsx';
+import { improvementCopy } from '../../../shared/i18n/locales/improvementExperience.ts';
 
 export function ImprovementsPage({
   api,
@@ -22,25 +23,46 @@ export function ImprovementsPage({
   repositories = [],
   route,
   onRoute,
+  onOpenSettings,
 }: {
   api: ImprovementsApi;
   repository: string | null;
   repositories?: string[];
   route: Route;
   onRoute: (route: Route) => void;
+  onOpenSettings?: (repository: string) => void;
 }) {
   const { t } = useTranslation();
   const filters = improvementFiltersOf(route);
   filters.project ??= repository;
   return (
-    <main className="space-y-4 p-4">
-      <h2>{t('improvements.dashboard')}</h2>
+    <main className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6">
+      <ResearchHeader />
+      {!route.run && (
+        <ResearchFilters
+          filters={filters}
+          repositories={repositories}
+          onChange={(patch) =>
+            onRoute(
+              improvementsRoute({
+                ...filters,
+                ...(patch.project !== undefined && patch.project !== filters.project
+                  ? { sourceRun: null, sourceTask: null }
+                  : {}),
+                ...patch,
+                offset: 0,
+              }),
+            )
+          }
+        />
+      )}
       {filters.project && !route.run && (
         <ResearchPolicy
           api={api}
           repository={filters.project}
           pipeline={filters.pipeline}
           showQuotas={!route.run}
+          onOpenSettings={onOpenSettings}
         />
       )}
       {route.run ? (
@@ -54,6 +76,7 @@ export function ImprovementsPage({
               api={api}
               repository={filters.project}
               id={route.run}
+              onOpenSettings={onOpenSettings}
             />
           ) : (
             <Empty title={t('improvements.chooseProject')} />
@@ -61,22 +84,6 @@ export function ImprovementsPage({
         </>
       ) : (
         <>
-          <ResearchFilters
-            filters={filters}
-            repositories={repositories}
-            onChange={(patch) =>
-              onRoute(
-                improvementsRoute({
-                  ...filters,
-                  ...(patch.project !== undefined && patch.project !== filters.project
-                    ? { sourceRun: null, sourceTask: null }
-                    : {}),
-                  ...patch,
-                  offset: 0,
-                }),
-              )
-            }
-          />
           {filters.project ? (
             <List api={api} route={route} repository={filters.project} onRoute={onRoute} />
           ) : (
@@ -139,7 +146,17 @@ function List({
   );
 }
 
-function Detail({ api, repository, id }: { api: ImprovementsApi; repository: string; id: string }) {
+function Detail({
+  api,
+  repository,
+  id,
+  onOpenSettings,
+}: {
+  api: ImprovementsApi;
+  repository: string;
+  id: string;
+  onOpenSettings?: (repository: string) => void;
+}) {
   const { t } = useTranslation();
   const read = useResearchRead(`${repository}:${id}`, () => api.improvementShow(repository, id));
   return (
@@ -158,6 +175,7 @@ function Detail({ api, repository, id }: { api: ImprovementsApi; repository: str
             repository={repository}
             pipeline={read.data.state.pipeline}
             showQuotas={false}
+            onOpenSettings={onOpenSettings}
           />
           <ResearchDetail
             api={api}
@@ -168,5 +186,24 @@ function Detail({ api, repository, id }: { api: ImprovementsApi; repository: str
         </>
       )}
     </>
+  );
+}
+
+function ResearchHeader() {
+  const { t, i18n } = useTranslation();
+  const copy = improvementCopy(i18n.language);
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div className="max-w-2xl space-y-2">
+        <h2 className="text-2xl font-semibold tracking-tight">{t('improvements.dashboard')}</h2>
+        <p className="text-sm leading-relaxed text-muted-foreground">{copy.intro}</p>
+      </div>
+      <a
+        className="inline-flex items-center rounded-md border bg-card px-3 py-2 text-sm font-medium hover:bg-accent"
+        href="#settings/global/improvements"
+      >
+        {copy.settings}
+      </a>
+    </header>
   );
 }

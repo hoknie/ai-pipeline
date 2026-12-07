@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next';
 import type { ImprovementFilters } from '../../../shared/lib/nav/improvementsRoute.ts';
 import { IMPROVEMENT_PERIODS } from '../../../shared/lib/nav/improvementsRoute.ts';
 import { Button } from '../../../shared/ui/forms/button.tsx';
+import { Input } from '../../../shared/ui/forms/input.tsx';
+import { selectTriggerClass } from '../../../shared/ui/forms/select.tsx';
 
 const stages = [
   'observed',
@@ -34,20 +36,18 @@ export function ResearchFilters({
 }) {
   const { t } = useTranslation();
   return (
-    <form className="flex flex-wrap gap-3" onSubmit={(event) => event.preventDefault()}>
+    <form
+      className="grid grid-cols-2 gap-4 rounded-xl border bg-card p-4 xl:grid-cols-4"
+      onSubmit={(event) => event.preventDefault()}
+    >
       {(filters.sourceRun || filters.sourceTask) && (
-        <div>
-          <span>
-            {t('improvements.sourceFilter')}: {filters.sourceTask ?? filters.sourceRun}
-          </span>
-          <Button type="button" onClick={() => onChange({ sourceRun: null, sourceTask: null })}>
-            {t('improvements.clearSource')}
-          </Button>
-        </div>
+        <SourceFilter filters={filters} onChange={onChange} />
       )}
-      <label>
+      <label className="col-span-2 grid min-w-0 gap-2 text-xs font-medium text-muted-foreground xl:col-span-1">
         {t('improvements.project')}
         <select
+          className={`${selectTriggerClass} text-foreground`}
+          title={filters.project ?? ''}
           value={filters.project ?? ''}
           onChange={(e) => onChange({ project: e.target.value || null })}
         >
@@ -55,22 +55,25 @@ export function ResearchFilters({
           {[...new Set([...repositories, ...(filters.project ? [filters.project] : [])])].map(
             (path) => (
               <option key={path} value={path}>
-                {path}
+                {path.split('/').filter(Boolean).at(-1)} · {path}
               </option>
             ),
           )}
         </select>
       </label>
-      <label>
+      <label className="grid min-w-0 gap-2 text-xs font-medium text-muted-foreground">
         {t('improvements.pipelineFilter')}
-        <input
+        <Input
+          className="text-foreground"
+          placeholder={t('improvements.all')}
           value={filters.pipeline ?? ''}
           onChange={(e) => onChange({ pipeline: e.target.value || null })}
         />
       </label>
-      <label>
+      <label className="grid min-w-0 gap-2 text-xs font-medium text-muted-foreground">
         {t('improvements.statusFilter')}
         <select
+          className={`${selectTriggerClass} text-foreground`}
           value={filters.status ?? ''}
           onChange={(e) => onChange({ status: e.target.value || null })}
         >
@@ -82,9 +85,10 @@ export function ResearchFilters({
           ))}
         </select>
       </label>
-      <label>
+      <label className="grid min-w-0 gap-2 text-xs font-medium text-muted-foreground">
         {t('improvements.window')}
         <select
+          className={`${selectTriggerClass} text-foreground`}
           value={filters.period}
           onChange={(e) => onChange({ period: e.target.value as ImprovementFilters['period'] })}
         >
@@ -98,5 +102,25 @@ export function ResearchFilters({
         </select>
       </label>
     </form>
+  );
+}
+
+function SourceFilter({
+  filters,
+  onChange,
+}: {
+  filters: ImprovementFilters;
+  onChange: (patch: Partial<ImprovementFilters>) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-4">
+      <span>
+        {t('improvements.sourceFilter')}: {filters.sourceTask ?? filters.sourceRun}
+      </span>
+      <Button type="button" onClick={() => onChange({ sourceRun: null, sourceTask: null })}>
+        {t('improvements.clearSource')}
+      </Button>
+    </div>
   );
 }

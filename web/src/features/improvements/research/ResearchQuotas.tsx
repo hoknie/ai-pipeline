@@ -7,13 +7,12 @@ export function ResearchQuotas({ quotas }: { quotas?: ImprovementQuota[] }) {
   const units = { cost: 'money', tokens: 'tokens', slots: 'slots', runs: 'runs' } as const;
   return (
     <section aria-label={t('improvements.resources')}>
-      <h3>{t('improvements.resources')}</h3>
       {!quotas?.length ? (
         <p>{t('improvements.unknown')}</p>
       ) : (
         <div className="overflow-auto">
-          <table className="w-full text-left">
-            <thead>
+          <table className="w-full min-w-[760px] text-left text-xs">
+            <thead className="border-b bg-muted/40 text-muted-foreground [&_th]:px-3 [&_th]:py-3 [&_th]:font-medium">
               <tr>
                 {(
                   [
@@ -30,7 +29,7 @@ export function ResearchQuotas({ quotas }: { quotas?: ImprovementQuota[] }) {
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y [&_td]:px-3 [&_td]:py-3 [&_td]:tabular-nums [&_th]:px-3 [&_th]:py-3 [&_th]:font-medium">
               {quotas.map((quota) => (
                 <tr key={`${quota.stage}:${quota.scope}:${quota.unit}:${quota.window}`}>
                   <th scope="row">
