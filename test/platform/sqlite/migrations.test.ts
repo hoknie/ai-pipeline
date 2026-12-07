@@ -46,11 +46,13 @@ describe('migrations', () => {
     finish(state, 'done');
     state.groups[0]!.attempts[0]!.usage = { inputTokens: 12, outputTokens: 4 };
     previous.runs.saveRun(state);
+    previous.database.exec('BEGIN');
     previous.database.exec(
       'DROP INDEX attempts_history_order; DROP INDEX runs_history_repository;',
     );
     dropQueueFilter(previous.database.connection);
     previous.database.exec('PRAGMA user_version = 29');
+    previous.database.exec('COMMIT');
     previous.database.close();
 
     const migrated = openStorage(path);

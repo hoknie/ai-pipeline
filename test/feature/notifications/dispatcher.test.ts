@@ -429,26 +429,30 @@ describe('a channel that only sends', () => {
 
   it('does not hold the chats while a slow receiver thinks', async () => {
     const hook = await startReceiver();
-    hook.answers.push({ status: 200, delayMs: 300 });
+    const response = Promise.withResolvers<void>();
+    hook.answers.push({ status: 200, gate: response.promise });
     try {
       const { h, connection } = await subscribed();
       await webhook(h, `${hook.base}/hook`);
-      const started = Date.now();
       h.states.set('run000000001', asking(QUESTIONS));
       h.notifications.dispatcher.runChanged(h.states.get('run000000001')!);
       await until(() => h.channels.of(connection).sent.length === 1);
-      // the chat got its message while the receiver was still thinking
-      expect(Date.now() - started).toBeLessThan(200);
+      await hook.waitFor(1);
+      // The chat arrived while the webhook response was still held by the gate.
+      expect(h.channels.of(connection).sent).toHaveLength(1);
+      response.resolve();
       await h.notifications.dispatcher.idle();
       expect(hook.received).toHaveLength(1);
     } finally {
+      response.resolve();
       await hook.close();
     }
   });
 
   it('has at most four requests of a connection in flight', async () => {
     const hook = await startReceiver();
-    for (let i = 0; i < 6; i += 1) hook.answers.push({ status: 200, delayMs: 150 });
+    const response = Promise.withResolvers<void>();
+    for (let i = 0; i < 6; i += 1) hook.answers.push({ status: 200, gate: response.promise });
     try {
       const h = harness();
       current = h;
@@ -461,9 +465,11 @@ describe('a channel that only sends', () => {
       await until(() => hook.received.length >= 4);
       await new Promise((resolve) => setTimeout(resolve, 60));
       expect(hook.received).toHaveLength(4);
+      response.resolve();
       await h.notifications.dispatcher.idle();
       expect(hook.received).toHaveLength(6);
     } finally {
+      response.resolve();
       await hook.close();
     }
   });

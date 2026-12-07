@@ -33,6 +33,7 @@ it('migration from previous schema never applies a historical decision or create
   const old = new DatabaseSync(path);
   const version = MIGRATIONS.indexOf(IMPROVEMENT_DECISIONS_MIGRATION);
   expect(version).toBeGreaterThan(0);
+  old.exec('BEGIN');
   for (const migration of MIGRATIONS.slice(0, version)) old.exec(migration);
   old.exec(`PRAGMA user_version = ${version}`);
   const kinds = [
@@ -66,6 +67,7 @@ it('migration from previous schema never applies a historical decision or create
       .run(...values);
   });
   const decision = old.prepare('SELECT * FROM improvement_decisions').get();
+  old.exec('COMMIT');
   old.close();
   const f = open(path, false);
   f.decisions.recover();
