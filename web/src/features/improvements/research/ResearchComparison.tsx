@@ -44,33 +44,35 @@ export function ResearchComparison({ research }: { research: ImprovementDetailVi
               <p>{t(`improvements.${comparison.sameInput ? 'sameInput' : 'changedInput'}`)}</p>
             </dd>
           </dl>
-          <table className="w-full text-left">
-            <caption>{t('improvements.comparison')}</caption>
-            <thead>
-              <tr>
-                <th>{t('improvements.baseline')}</th>
-                <th>{t('improvements.candidate')}</th>
-                <th>{t('improvements.result')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {comparison.pairs.map((pair) => (
-                <tr key={pair.repetition}>
-                  <td>
-                    <RunLink id={pair.baselineRunId} />
-                  </td>
-                  <td>
-                    <RunLink id={pair.candidateRunId} />
-                  </td>
-                  <td>
-                    {t(
-                      `improvements.${({ win: 'wins', loss: 'losses', tie: 'ties', unknown: 'unknown' } as const)[pair.outcome]}`,
-                    )}
-                  </td>
+          <div className="max-w-full overflow-x-auto">
+            <table className="w-full text-left">
+              <caption>{t('improvements.comparison')}</caption>
+              <thead>
+                <tr>
+                  <th>{t('improvements.baseline')}</th>
+                  <th>{t('improvements.candidate')}</th>
+                  <th>{t('improvements.result')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {comparison.pairs.map((pair) => (
+                  <tr key={pair.repetition}>
+                    <td>
+                      <RunLink id={pair.baselineRunId} />
+                    </td>
+                    <td>
+                      <RunLink id={pair.candidateRunId} />
+                    </td>
+                    <td>
+                      {t(
+                        `improvements.${({ win: 'wins', loss: 'losses', tie: 'ties', unknown: 'unknown' } as const)[pair.outcome]}`,
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </section>

@@ -33,7 +33,7 @@ export function ResearchDetail({
     (busy ? t('improvements.loading') : undefined) ||
     (!research.actions.accept ? (research.actions.reason ?? state.stage) : undefined);
   return (
-    <article className="space-y-4" aria-label={state.id}>
+    <article className="min-w-0 space-y-4 [overflow-wrap:anywhere]" aria-label={state.id}>
       <header>
         <h2>
           {state.id} · {state.pipeline}

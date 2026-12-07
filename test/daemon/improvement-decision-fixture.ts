@@ -56,7 +56,11 @@ export function decisionAgents() {
   return { improvementAnalyzer, improvementGenerator };
 }
 
-export async function decisionPolicy(h: Harness) {
+export async function decisionPolicy(
+  h: Harness,
+  mode: 'automatic_probes' | 'proposals' = 'automatic_probes',
+  cooldown = 86400,
+) {
   await h.call('repository_add', { path: h.repo });
   const budget = { cost: 10, tokens: 1000, per_attempt_cost: 1, per_attempt_tokens: 100 };
   for (const scope of ['global', 'project'] as const) {
@@ -67,7 +71,7 @@ export async function decisionPolicy(h: Harness) {
         ...address,
         expectedRevision: before.revision,
         patch: {
-          mode: 'automatic_probes',
+          mode,
           projects: [h.repo],
           pipelines: ['feature'],
           changes: ['additional_prompt'],
@@ -75,6 +79,7 @@ export async function decisionPolicy(h: Harness) {
           model: 'sonnet',
           min_roots: 2,
           analysis_period: 1,
+          cooldown,
           analysis: budget,
           generation: budget,
         },
@@ -121,6 +126,10 @@ export async function decisionRecommendation(h: Harness) {
   });
   decisionHistory(h);
   await h.call('queue_settings', { repository: h.repo, autopilot: true, parallel: 2 });
+  return waitDecisionRecommendation(h);
+}
+
+export async function waitDecisionRecommendation(h: Harness) {
   await until(
     'six strictly winning pairs to produce a recommendation',
     () => {

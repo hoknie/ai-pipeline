@@ -6,6 +6,42 @@ does not generate a patch, schedule experiments, apply changes or accept a propo
 
 ## Recurring problems
 
+### Walkthrough: from repeated tasks to a decision
+
+1. In **Settings → AIP improvement**, enable the global allowance, then explicitly
+   enable the selected project and pipeline. Start with `proposals` to pay only for
+   analysis; use `automatic_probes` to permit generation and experiments as well.
+   Review [policy inheritance and limits](../configuration/improvements.md) before
+   enabling either mode. The effective policy, not an individual field, controls admission.
+2. Complete ordinary tasks normally. At least two independent tasks must exhibit the
+   same typed problem within the history window. Repeated attempts of one task cannot
+   substitute for those sources. The selected bounded analyzer explains a hypothesis
+   using evidence links; the bounded generator prepares an isolated configuration diff.
+   Neither agent edits the active configuration or decides whether the experiment wins.
+3. Follow **Improvements** from settings or the source task. Inspect the evidence,
+   hypothesis, frozen baseline and candidate, paired results, stage-specific analysis
+   and generation usage, probe spending and any waiting/stop reason. Harness², not an
+   agent opinion, judges the same-input experiment. Six decisive wins with the required
+   two-sided significance and safety checks can yield a recommendation; five wins and
+   an `unknown` cannot. Unknown measurements are missing evidence, never zero cost or
+   an assumed victory. Twelve reserved runs are a limit, not a promise of significance.
+4. **Accept branch:** inspect the exact scoped diff and request acceptance. Confirm
+   in the panel and the native host dialog. Only the saved receipt proves publication.
+   The selected managed configuration changes; existing tasks keep their snapshots,
+   and the next task receives the approved instructions. Use **Roll back** on the
+   receipt to undo that version, with a new confirmation. Later edits cause a stale
+   refusal instead of being overwritten.
+5. **Reject branch:** decline the proposal, optionally with a reason, and confirm the
+   operation. No configuration changes. The same pattern and diff stay suppressed
+   across restarts until a full fresh independent sample or confirmed **Reset
+   suppression** permits a new evaluation. Reset is not acceptance or a budget refund.
+
+If you turn the feature off, history remains readable and already-started work still
+counts, but no new research effect is admitted. Pausing one chain has that same admission
+boundary; cancelling it also stops its active probes without stopping ordinary tasks.
+Budgets for analysis, generation and probes are separate: exhausted or unknown remaining
+resources explain a stop rather than silently falling back to unlimited work.
+
 The effective `analysis_period`, `history_window` and `min_roots` settings control discovery.
 Evidence is scoped to a project, pipeline, step and a versioned, typed reason. Review returns,
 recognizable execution failures and confirmed delivery conflicts can supply evidence; free

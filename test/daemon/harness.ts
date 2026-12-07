@@ -147,6 +147,7 @@ export async function harness(
   writeFileSync(scriptPath, '{}');
   const env: NodeJS.ProcessEnv = {
     ...process.env,
+    HOME: join(base, 'home'),
     XDG_CONFIG_HOME: join(base, 'xdg'),
     XDG_STATE_HOME: join(base, 'xdg-state'),
     CLAUDE_CONFIG_DIR: join(base, 'claude-home'),
