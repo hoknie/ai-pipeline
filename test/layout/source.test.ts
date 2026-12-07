@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { codeLines, parseText } from './source.ts';
 
@@ -11,6 +11,45 @@ const imports = (text: string, file = 'a.ts') =>
   }));
 
 describe('parseSource', () => {
+  it('keeps UTF-16 offsets correct after non-ASCII text and multiline comments', () => {
+    const parsed = parseText(
+      'unicode.ts',
+      [
+        'const title = "こんにちは 👋"; /* 注釈',
+        '   続き */',
+        'export const create = () => new StoreService();',
+        'export type Data = import("./データ.ts").Data;',
+      ].join('\n'),
+    );
+    expect(parsed.codeLines).toBe(3);
+    expect(parsed.functions).toEqual([{ name: 'create', line: 3, lines: 1 }]);
+    expect(parsed.created).toEqual([{ name: 'StoreService', line: 3 }]);
+    expect(parsed.imports).toEqual([
+      { specifier: './データ.ts', typeOnly: true, dynamic: false, reexport: false, line: 4 },
+    ]);
+  });
+
+  it('rejects syntax errors instead of reporting incomplete architecture facts', () => {
+    expect(() => parseText('broken.ts', 'export const = ;')).toThrow('broken.ts:');
+  });
+
+  it('preserves facts when the runtime does not support direct AST transfer', async () => {
+    const text = 'export const make = () => new StoreService(process.env.KEY);';
+    const expected = parseText('portable.ts', text);
+    vi.resetModules();
+    vi.doMock('oxc-parser', async (original) => ({
+      ...(await original<typeof import('oxc-parser')>()),
+      rawTransferSupported: () => false,
+    }));
+    try {
+      const portable = await import('./source.ts');
+      expect(portable.parseText('portable.ts', text)).toEqual(expected);
+    } finally {
+      vi.doUnmock('oxc-parser');
+      vi.resetModules();
+    }
+  });
+
   it('separates executable imports from type imports', () => {
     expect(
       imports(

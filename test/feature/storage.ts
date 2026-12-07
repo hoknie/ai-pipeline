@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { databasePath, ensureDirectory } from '../../src/platform/paths/index.ts';
 import { Database } from '../../src/platform/sqlite/index.ts';
+import { copyDatabaseFixture } from '../fixtures/database.ts';
 import { ArtifactRepository } from '../../src/feature/artifacts/repositories/index.ts';
 import { PatchRepository } from '../../src/feature/delivery/repositories/index.ts';
 import { ObserverRepository } from '../../src/feature/observers/repositories/index.ts';
@@ -53,7 +54,9 @@ export function maxTaskNumber(storage: Storage, repository: string): number {
 /** A fresh database in a temporary state directory. */
 export function temporaryStorage(): Storage {
   const directory = ensureDirectory(join(mkdtempSync(join(tmpdir(), 'aip-store-')), 'aip'));
-  const storage = openStorage(databasePath(directory));
+  const path = databasePath(directory);
+  copyDatabaseFixture(path);
+  const storage = openStorage(path);
   return storage;
 }
 
