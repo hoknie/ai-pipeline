@@ -46,10 +46,12 @@ export function ImprovementsRoute({
   common,
   repository,
   repositories,
+  onOpenSettings,
 }: {
   common: Common;
   repository: string | null;
   repositories: string[];
+  onOpenSettings: (repository: string) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -60,6 +62,7 @@ export function ImprovementsRoute({
         repositories={repositories}
         route={common.route}
         onRoute={common.onRoute}
+        onOpenSettings={onOpenSettings}
       />
     </Suspense>
   );

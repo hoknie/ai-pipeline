@@ -143,6 +143,34 @@ function api() {
 }
 
 describe('improvements dashboard recovery', () => {
+  it('opens settings for the filtered project while keeping quota details out of the history', async () => {
+    const client = api();
+    const onOpenSettings = vi.fn();
+    const text = i18next.getFixedT('en');
+    render(
+      <ImprovementsPage
+        api={client}
+        repository="/repo"
+        repositories={['/repo', '/other']}
+        route={improvementsRoute({ project: '/other' })}
+        onRoute={vi.fn()}
+        onOpenSettings={onOpenSettings}
+      />,
+    );
+    const button = await screen.findByRole('button', { name: 'Project policy' });
+    fireEvent.click(button);
+    expect(onOpenSettings).toHaveBeenCalledWith('/other');
+    expect(client.improvementSettingsGet).toHaveBeenCalledWith({
+      level: 'project',
+      repository: '/other',
+    });
+    const quotas = screen.getByText(text('improvements.resources'), { selector: 'summary' });
+    expect(quotas.closest('details')?.open).toBe(false);
+    fireEvent.click(quotas);
+    expect(quotas.closest('details')?.open).toBe(true);
+    expect(screen.getByRole('link', { name: 'i' })).toBeTruthy();
+  });
+
   it.each(LANGUAGES)(
     'announces loading, error/retry, empty and off with saved decisions in $code',
     async ({ code }) => {
