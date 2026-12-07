@@ -32,7 +32,7 @@ export function DecisionPreview({
       </dl>
       <p>{t('improvements.futureOnly')}</p>
       <h3>{t('improvements.diff')}</h3>
-      <pre>
+      <pre className="max-w-full overflow-auto rounded border p-3">
         {preview.diff === null
           ? t('improvements.unknown')
           : reverse
@@ -51,9 +51,9 @@ export function DecisionPreview({
       <details>
         <summary>{t('improvements.versionHashes')}</summary>
         <h4>{t('improvements.hashBefore')}</h4>
-        <pre>{reverse ? preview.after : preview.before}</pre>
+        <pre className="max-w-full overflow-auto">{reverse ? preview.after : preview.before}</pre>
         <h4>{t('improvements.hashAfter')}</h4>
-        <pre>{reverse ? preview.before : preview.after}</pre>
+        <pre className="max-w-full overflow-auto">{reverse ? preview.before : preview.after}</pre>
       </details>
       <h3>{t('improvements.evidence')}</h3>
       <p>{preview.comparisonRef}</p>
