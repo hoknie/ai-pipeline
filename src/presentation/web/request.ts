@@ -186,6 +186,8 @@ function repositoryFree(pathname: string, search: URLSearchParams): boolean {
     pathname === '/api/observers' ||
     pathname === '/api/observers/history' ||
     pathname === '/api/improvements/settings' ||
+    // Decision bodies carry their validated scope; pending reads resolve it from the binding.
+    pathname.startsWith('/api/improvements/decisions/') ||
     pathname === '/api/stats' ||
     pathname === '/api/audit' ||
     pathname === '/api/access/me' ||
