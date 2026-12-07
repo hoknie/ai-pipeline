@@ -13,7 +13,13 @@ export interface FakeReceiver {
   base: string;
   received: ReceivedWebhook[];
   /** Consumed one per request: the answer to give; with none left the receiver answers 200. */
-  answers: { status: number; headers?: Record<string, string>; body?: string; delayMs?: number }[];
+  answers: {
+    status: number;
+    headers?: Record<string, string>;
+    body?: string;
+    delayMs?: number;
+    gate?: Promise<void>;
+  }[];
   /** Resolves when `count` requests have arrived. */
   waitFor(count: number): Promise<void>;
   close(): Promise<void>;
@@ -41,10 +47,13 @@ export async function startReceiver(): Promise<FakeReceiver> {
         }
       }
       const answer = answers.shift() ?? { status: 200 };
-      setTimeout(() => {
-        response.writeHead(answer.status, answer.headers ?? {});
-        response.end(answer.body ?? '');
-      }, answer.delayMs ?? 0);
+      const send = () =>
+        setTimeout(() => {
+          response.writeHead(answer.status, answer.headers ?? {});
+          response.end(answer.body ?? '');
+        }, answer.delayMs ?? 0);
+      if (answer.gate) void answer.gate.then(send);
+      else send();
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

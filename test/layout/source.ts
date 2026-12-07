@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { parseSync, visitorKeys } from 'oxc-parser';
+import { parseSync, rawTransferSupported, visitorKeys, type ParserOptions } from 'oxc-parser';
 
 export interface SourceImport {
   specifier: string;
@@ -46,8 +46,14 @@ interface Comment {
   end: number;
 }
 
+// Transfer the same ESTree directly on supported runtimes instead of serializing every node
+// to JSON and parsing it again. Keep the portable parser path on other platforms.
+const parserOptions: ParserOptions & { experimentalRawTransfer: boolean } = {
+  experimentalRawTransfer: rawTransferSupported(),
+};
+
 function parse(file: string, text: string): { program: Node; comments: Comment[] } {
-  const result = parseSync(file, text);
+  const result = parseSync(file, text, parserOptions);
   const fatal = result.errors.find((error) => error.severity === 'Error');
   if (fatal) throw new Error(`${file}: ${fatal.message}`);
   return { program: result.program as unknown as Node, comments: result.comments };

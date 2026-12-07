@@ -311,6 +311,7 @@ describe('queues', () => {
     const directory = mkdtempSync(join(tmpdir(), 'aip-store-'));
     const old = openStorage(databasePath(directory));
     old.queues.saveQueue(emptyQueue('/repo', 1));
+    old.database.exec('BEGIN');
     old.database.exec('ALTER TABLE queues DROP COLUMN autopilot');
     old.database.exec('ALTER TABLE queues DROP COLUMN skip_failed');
     old.database.exec('ALTER TABLE queues DROP COLUMN skipped_json');
@@ -333,6 +334,7 @@ describe('queues', () => {
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
     old.database.exec('PRAGMA user_version = 12');
+    old.database.exec('COMMIT');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.queues.loadQueue('/repo')).toMatchObject({

@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { TestProject } from 'vitest/node';
+import { Database } from '../src/platform/sqlite/index.ts';
 
 declare module 'vitest' {
   export interface ProvidedContext {
     temporaryDirectory: string;
     compileCache: string;
+    databaseTemplate: string;
   }
 }
 
@@ -114,6 +116,11 @@ export default function setup(project: TestProject): () => void {
   reapAbandoned(tmpdir());
   const directory = mkdtempSync(join(tmpdir(), PREFIX));
   writeFileSync(join(directory, OWNER), String(process.pid));
+  const databaseTemplate = join(directory, 'empty.db');
+  const database = new Database(databaseTemplate);
+  // One closed, checkpointed schema for all workers; every fixture copies it before writing.
+  database.close();
+  project.provide('databaseTemplate', databaseTemplate);
   project.provide('temporaryDirectory', directory);
   project.provide(
     'compileCache',
