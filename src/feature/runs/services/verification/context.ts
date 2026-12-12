@@ -2,6 +2,7 @@ import type { Attempt, Group, RunState } from '../../types/index.ts';
 import type { VerificationReceiptV1, VerificationScope } from '../../types/verification/receipt.ts';
 import type { VerificationLogScope } from '../../types/verification/logs.ts';
 import type { VerificationInputOptions } from '../effects/verification-inputs/index.ts';
+import { currentVerificationScope } from '../../types/verification/scope/current.ts';
 
 /** A trusted adapter holds this barrier until the machine has consumed the freshly read facts. */
 export interface VerificationInputLease {
@@ -19,17 +20,7 @@ export function verificationScope(
   group: Group,
   attempt: Attempt,
 ): VerificationScope {
-  return {
-    runId: state.run.id,
-    groupId: group.slug,
-    stepId: attempt.stepId,
-    unitId: attempt.stepId,
-    attemptSeq: attempt.seq,
-    generation: attempt.generation,
-    revision: attempt.input.review!.verification!.revision,
-    inputRev: JSON.stringify(attempt.input.review!.revision),
-    scope: 'final',
-  };
+  return currentVerificationScope(state, group, attempt);
 }
 
 export function verificationLogScope(

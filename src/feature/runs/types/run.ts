@@ -52,6 +52,7 @@ export interface PinnedSkill {
 }
 
 export interface Run {
+  singleUnit?: import('./unit/index.ts').SingleUnitDescriptor | null;
   id: string;
   /** Explicit creation provenance; absent in legacy snapshots, never inferred from probeOf. */
   origin?: 'ordinary' | 'research' | 'probe' | 'experiment' | 'unknown';

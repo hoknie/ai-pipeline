@@ -48,6 +48,7 @@ export function formatGroup(
     `${style.muted('Usage:')} ${formatUsage(group.usage, style)}`,
     `${style.muted('Task:')} ${group.task}`,
   ];
+  if (group.singleUnit) lines.push(`singleUnit: ${JSON.stringify(group.singleUnit)}`);
   if (group.question) {
     lines.push(style.warning(`Question${humanMark(group.humanOnly)}: ${group.question}`));
   }

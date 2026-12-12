@@ -23,6 +23,7 @@ import {
 } from '../types/index.ts';
 
 import type { RunStates } from './states.ts';
+import { restoreState } from './unit/rollback.ts';
 import type { VerificationReportContext } from '../types/verification/reports.ts';
 
 /** Computes per-use facts, never a persisted permission to reuse old evidence. */
@@ -120,15 +121,26 @@ export class RunEngine {
   }
 
   async apply(state: RunState, event: Event): Promise<void> {
+    const previousTerminal =
+      state.run.singleUnit &&
+      (event.kind === 'unit_writer_exited' || event.kind === 'attempt_exited')
+        ? structuredClone(state)
+        : undefined;
     const prepared = this.dependencies.verification
       ? await this.dependencies.verification.prepare(state, event)
       : undefined;
     const previousReceipts = state.verificationReceipts;
+    const previousUnits =
+      event.kind.startsWith('unit_') || event.kind === 'attempt_exited'
+        ? allGroups(state).map((group) => ({ group, unit: structuredClone(group.singleUnit) }))
+        : [];
     let effects: Effect[];
     try {
       effects = transition(state, event, this.dependencies.now(), prepared?.context);
       this.dependencies.states.write(state);
     } catch (error) {
+      if (previousTerminal) restoreState(state, previousTerminal);
+      for (const { group, unit } of previousUnits) group.singleUnit = unit;
       if (
         event.kind === 'verification_started' ||
         event.kind === 'verification_observed' ||
@@ -142,12 +154,11 @@ export class RunEngine {
     }
     // Receipt events carry no scheduling effects. A failed observer cannot strand a
     // durable reservation before its caller transfers it to the physical owner.
-    if (event.kind.startsWith('verification_')) {
-      try {
-        this.publishSaved(state);
-      } catch {
-        // State is durable; subscribers can reload it on their next request.
-      }
+    if (
+      event.kind.startsWith('verification_') ||
+      (event.kind.startsWith('unit_') && event.kind !== 'unit_writer_exited')
+    ) {
+      this.publishSaved(state);
       return;
     }
     // Durable state must never be rolled back in memory by a failed subscriber.
@@ -164,18 +175,19 @@ export class RunEngine {
 
   private publishSaved(state: RunState): void {
     const { publish, queue, observe, notify } = this.dependencies;
-    publish.runSaved(state);
-    queue.runChanged(state);
-    // Takes a copy of what it needs and returns; no waiting for a network here.
-    try {
-      notify.runChanged(state);
-    } catch {
-      // a failing notification never stops a run
+    for (const deliver of [
+      () => publish.runSaved(state),
+      () => queue.runChanged(state),
+      () => notify.runChanged(state),
+      () => observe.request(),
+      () => this.probes?.request(),
+    ]) {
+      try {
+        deliver();
+      } catch {
+        // State is durable. A subscriber cannot suppress effects or other subscribers.
+      }
     }
-    // Any run, queued or not: an incident of a run started directly is noticed as well.
-    observe.request();
-    // A finished probe lets the experiment spend the budget before the next repetition.
-    this.probes?.request();
   }
 
   async schedule(): Promise<void> {

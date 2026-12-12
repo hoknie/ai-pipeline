@@ -16,6 +16,7 @@ import {
   type Attempt,
   type Group,
   type RunState,
+  type UnitScope,
 } from '../../types/index.ts';
 
 import type { EffectDependencies } from './context.ts';
@@ -191,6 +192,7 @@ export function bridgedServers(
   entry: string[],
   token: string,
   socket: string,
+  singleUnit?: UnitScope,
 ): Record<string, McpServer> {
   return Object.fromEntries(
     Object.entries(servers).map(([name, server]) => [
@@ -208,6 +210,7 @@ export function bridgedServers(
               token,
               '--socket',
               socket,
+              ...(singleUnit ? ['--single-unit', JSON.stringify(singleUnit)] : []),
             ],
             env: {},
           },
@@ -221,9 +224,10 @@ export function withBridges(
   entry: string[],
   token: string,
   socket: string,
+  singleUnit?: UnitScope,
 ): Specialist {
   if (specialist.mcp === undefined) return specialist;
-  return { ...specialist, mcp: bridgedServers(specialist.mcp, entry, token, socket) };
+  return { ...specialist, mcp: bridgedServers(specialist.mcp, entry, token, socket, singleUnit) };
 }
 
 /**

@@ -15,6 +15,10 @@ import {
   type SkillsPlan,
 } from './registry.ts';
 
+// A preparation owns publication until it either starts or retires. Checking admission
+// only after materialization is too late: another copy may already be read by a writer.
+const preparing = new WeakMap<RunState, Set<string>>();
+
 /**
  * Fixes and lays out the registry skills of an attempt. The network of the registry runs outside
  * the serial queue; the attempt comes back into it, checks that it is still waiting, applies the
@@ -30,6 +34,11 @@ export async function startWithRegistrySkills(
   fail: (message: string) => Promise<void>,
 ): Promise<void> {
   const { context, registrySkills } = dependencies;
+  const owner = `${key.group}\u0000${key.seq}`;
+  const active = preparing.get(state) ?? new Set<string>();
+  if (active.has(owner)) return;
+  active.add(owner);
+  preparing.set(state, active);
   try {
     const found =
       plan.missing.length > 0
@@ -58,6 +67,9 @@ export async function startWithRegistrySkills(
         if (await waitingToSpawn(context, state, key)) await fail((error as Error).message);
       })
       .catch(() => undefined);
+  } finally {
+    active.delete(owner);
+    if (active.size === 0) preparing.delete(state);
   }
 }
 

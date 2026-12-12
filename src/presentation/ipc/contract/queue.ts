@@ -14,6 +14,7 @@ import {
   variantId,
 } from './runs.ts';
 import { z } from 'zod';
+import { workerUnitFields } from './unit/schemas.ts';
 
 export const queueRepository = z.string().min(1);
 
@@ -85,6 +86,7 @@ const queueAddProjectsParams = z
  */
 export const workerQueueAddParams = z
   .object({
+    ...workerUnitFields,
     token: z.string().min(1),
     pipeline: z.string().min(1),
     variant: variantId.optional(),
@@ -109,6 +111,7 @@ export const workerQueueAddParams = z
  */
 export const workerQueueEditParams = z
   .object({
+    ...workerUnitFields,
     token: z.string().min(1),
     item: queueItem,
     pipeline: z.string().min(1).optional(),
@@ -128,12 +131,13 @@ export const workerQueueEditParams = z
     message: 'pass either task or groups',
   })
   .refine(
-    ({ token: _token, item: _item, ...fields }) =>
+    ({ token: _token, item: _item, singleUnit: _singleUnit, ...fields }) =>
       Object.values(fields).some((value) => value !== undefined),
     { message: 'pass at least one field to change' },
   );
 
 export const workerQueueRemoveParams = z.object({
+  ...workerUnitFields,
   token: z.string().min(1),
   item: queueItem,
 });

@@ -7,6 +7,7 @@ import { verificationScope, type VerificationInputLease } from './context.ts';
 import { intactVerificationLog } from './integrity.ts';
 import { approveVerificationInputs } from './inputs.ts';
 import type { RunVerificationDependencies } from './service.ts';
+import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
 
 /** A supplied lease belongs to the commit handoff and outlives this individual preflight. */
 export async function prepareVerificationReport(
@@ -55,8 +56,7 @@ export async function prepareVerificationReport(
           ...options,
           argv: receipt.argv,
           cwd: receipt.cwd,
-          checkCatalogRevision: policy.revision,
-          planRevision: JSON.stringify(attempt.input.review!.revision),
+          ...verificationInputRevisions(verificationScope(state, group, attempt)),
         });
       }
       if (dependencies.logs && (await intactVerificationLog(dependencies.logs, receipt)))

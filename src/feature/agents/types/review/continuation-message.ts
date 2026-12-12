@@ -115,7 +115,7 @@ export function boundedContinuation(
     manifest.sourceCounts[record.kind] = (manifest.sourceCounts[record.kind] ?? 0) + 1;
   const result = {
     version: envelope.version,
-    provenance: envelope.provenance,
+    provenance: continuationRenderRevision(envelope),
     manifest,
     records: [] as ContinuationEnvelope['records'],
     facts: undefined as ContinuationEnvelope['facts'],

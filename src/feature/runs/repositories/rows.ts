@@ -59,6 +59,7 @@ export function hydrateRun(database: Database, row: Row): RunState {
       config: withConfigDefaults(parse<ResolvedConfig>(row.config_json ?? null)),
       verificationPolicy: nullable(row.verification_policy_json ?? null),
       continuationEnvelope: nullable(row.continuation_envelope_json ?? null),
+      singleUnit: nullable(row.single_unit_json ?? null),
       deliveryBranch: nullable(row.delivery_branch_json ?? null),
       sourceCommit: text(row.source_commit ?? null),
       sourceBranch: text(row.source_branch ?? null),
@@ -114,6 +115,9 @@ function hydrateRepair(value: SQLInputValue): RunState['run']['repair'] {
 
 function hydrateGroup(group: Row, attemptRows: Row[]): Group {
   return {
+    ...(group.single_unit_json && group.single_unit_json !== 'null'
+      ? { singleUnit: parse<NonNullable<Group['singleUnit']>>(group.single_unit_json) }
+      : {}),
     slug: String(group.slug),
     title: String(group.title),
     task: String(group.task),

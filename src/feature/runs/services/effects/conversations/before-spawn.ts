@@ -8,7 +8,12 @@ export async function waitingToSpawn(
   key: AttemptKey,
 ): Promise<boolean> {
   if (context.stopping) return false;
-  const attempt = findGroup(state, key.group)?.attempts.find((item) => item.seq === key.seq);
+  const group = findGroup(state, key.group);
+  // Completion of another asynchronous preparation has no authority over the
+  // process which already claimed this intent, including its failure path.
+  if (group?.singleUnit?.admissions.some((item) => item.attemptSeq === key.seq && item.spawned))
+    return false;
+  const attempt = group?.attempts.find((item) => item.seq === key.seq);
   if (!attempt) return false;
   if (attempt.status === 'running' && attempt.reason === null) return true;
   if (attempt.awaitingExit || attempt.status === 'running') {
@@ -35,6 +40,7 @@ export async function failBeforeSpawn(
     group,
     seq,
     exit: {
+      ...(state.run.singleUnit ? { writerTreeExited: true } : {}),
       sessionId: null,
       usage: null,
       outsideChanges: [],

@@ -84,6 +84,7 @@ export function pendingDelivery(): GroupDelivery {
 export type HumanOnly = 'review' | 'request' | 'review_cycle';
 
 export interface Group {
+  singleUnit?: import('./unit/index.ts').SingleUnitState | null;
   slug: string;
   title: string;
   task: string;

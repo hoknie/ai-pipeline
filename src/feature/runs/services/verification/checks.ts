@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { executeVerification } from '../effects/verification-execution/execute.ts';
 import { recoverManagedChecks } from '../effects/verification-execution/recover.ts';
-import { findGroup, type RunState } from '../../types/index.ts';
+import { assertUnitScope, findGroup, type RunState, type UnitScope } from '../../types/index.ts';
 import type { VerificationReceiptV1 } from '../../types/verification/receipt.ts';
 import { rejected } from '../../../../platform/errors/index.ts';
 import type {
@@ -9,8 +9,7 @@ import type {
   VerificationExecutionAdmission,
   VerificationExecutionLease,
 } from '../../ports/verification/execution.ts';
-import type { WorkerCheckResult } from '../../types/verification/worker.ts';
-import type { CheckRerun } from '../../types/verification/admission.ts';
+import type { WorkerCheckRequest, WorkerCheckResult } from '../../types/verification/worker.ts';
 import type { RunVerificationService } from './service.ts';
 import { beginVerification } from './begin.ts';
 import { authorizeCheck } from './authorization.ts';
@@ -51,13 +50,10 @@ export class RunChecksService {
     this.dependencies = dependencies;
   }
 
-  async request(request: {
-    token: string;
-    checkId: string;
-    rerun?: CheckRerun;
-  }): Promise<WorkerCheckResult> {
+  async request(request: WorkerCheckRequest): Promise<WorkerCheckResult> {
     const deps = this.dependencies;
     const context = activeCheckWorker(deps.states, deps.effects, request.token);
+    assertUnitScope(context.state, context.group, context.attempt, request.singleUnit);
     if (this.closed || deps.engine.stopping || deps.engine.reconciling)
       throw rejected('daemon is stopping or reconciling; managed checks are closed');
     if (!context.attempt.input.review?.verification)
@@ -116,7 +112,7 @@ export class RunChecksService {
   }
 
   private async reserve(
-    request: { token: string; checkId: string; rerun?: CheckRerun },
+    request: WorkerCheckRequest,
     admission: VerificationExecutionAdmission,
     control: { signal: AbortSignal; deadline: number },
   ): Promise<WorkerCheckResult> {
@@ -127,6 +123,7 @@ export class RunChecksService {
       if (this.closed || deps.engine.stopping || deps.engine.reconciling)
         throw rejected('daemon is stopping or reconciling; managed checks are closed');
       const context = activeCheckWorker(deps.states, deps.effects, request.token);
+      assertUnitScope(context.state, context.group, context.attempt, request.singleUnit);
       authorizeCheck(context.state, context.group, context.attempt, request.checkId);
       if (!deps.logs) throw rejected('managed check output storage is unavailable');
       const begun = await beginVerification(
@@ -158,7 +155,7 @@ export class RunChecksService {
       return { receipt, created: begun.created === true };
     });
     if (!reserved.created) await this.release(admission);
-    else this.launch(request.token, reserved.receipt, admission);
+    else this.launch(request.token, reserved.receipt, admission, request.singleUnit);
     return { receiptId: reserved.receipt.id, status: reserved.receipt.status };
   }
 
@@ -189,6 +186,7 @@ export class RunChecksService {
     token: string,
     receipt: VerificationReceiptV1,
     admission: VerificationExecutionAdmission,
+    singleUnit?: UnitScope,
   ): void {
     const deps = this.dependencies;
     const controller = new AbortController();
@@ -227,6 +225,7 @@ export class RunChecksService {
         deps.engine.serial(async () => {
           if (deps.engine.stopping) throw rejected('daemon is stopping');
           const current = activeCheckWorker(deps.states, deps.effects, token);
+          assertUnitScope(current.state, current.group, current.attempt, singleUnit);
           if (
             current.state.run.id !== receipt.runId ||
             current.group.slug !== receipt.groupId ||

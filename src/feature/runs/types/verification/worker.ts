@@ -1,5 +1,15 @@
 import type { VerificationReceiptFreshness } from './freshness.ts';
 import type { VerificationStatus } from './receipt.ts';
+import type { CheckRerun } from './admission.ts';
+import type { UnitScope } from '../unit/index.ts';
+
+/** Worker-supplied request identity; execution context remains daemon-owned. */
+export interface WorkerCheckRequest {
+  token: string;
+  singleUnit?: UnitScope | undefined;
+  checkId: string;
+  rerun?: CheckRerun;
+}
 
 export interface WorkerCheckResult {
   receiptId: string;

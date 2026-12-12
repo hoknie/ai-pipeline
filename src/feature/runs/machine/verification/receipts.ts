@@ -10,6 +10,7 @@ import {
 } from '../../types/verification/receipt.ts';
 import { compareVerificationFingerprints } from '../../types/verification/fingerprint.ts';
 import { sameVerificationFacts } from '../../types/verification/equality.ts';
+import { currentVerificationScope } from '../../types/verification/scope/current.ts';
 import type { Ctx } from '../events.ts';
 import {
   CHECK_ADMISSION_LIMIT,
@@ -28,11 +29,13 @@ function fence(m: Ctx, scope: VerificationScope): void {
     attempt.stepId !== scope.stepId ||
     attempt.generation !== scope.generation ||
     attempt.status !== 'running' ||
-    scope.unitId !== attempt.stepId ||
     attempt.input.review?.verification?.v !== 1 ||
     scope.revision !== attempt.input.review.verification.revision ||
     !attempt.input.review.revision ||
-    scope.inputRev !== JSON.stringify(attempt.input.review.revision)
+    !sameVerificationScope(scope, {
+      ...currentVerificationScope(m.state, group!, attempt),
+      scope: scope.scope,
+    })
   )
     throw rejected('verification observation has an obsolete or foreign fence');
 }

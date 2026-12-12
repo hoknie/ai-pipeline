@@ -1,5 +1,10 @@
 import type { Attempt } from '../attempt.ts';
-import type { VerificationReceiptV1, VerificationStatus } from './receipt.ts';
+import {
+  sameVerificationScope,
+  type VerificationReceiptV1,
+  type VerificationStatus,
+  type VerificationScope,
+} from './receipt.ts';
 import type { VerificationLogScope } from './logs.ts';
 
 export interface VerificationCheckProjection {
@@ -19,6 +24,7 @@ export function historicalVerificationChecks(
   groupId: string,
   attempt: Attempt,
   receipts: readonly VerificationReceiptV1[],
+  accepted?: VerificationScope,
 ): VerificationCheckProjection[] | undefined {
   const policy = attempt.input.review?.verification;
   if (!policy) return undefined;
@@ -33,6 +39,7 @@ export function historicalVerificationChecks(
         receipt.stepId === attempt.stepId &&
         receipt.attemptSeq === attempt.seq &&
         receipt.revision === policy.revision &&
+        (accepted?.planRevision === undefined || sameVerificationScope(receipt, accepted)) &&
         receipt.scope === 'final',
     );
     if (matches.length !== 1) return [];

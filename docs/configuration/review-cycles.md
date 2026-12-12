@@ -173,6 +173,64 @@ present, plus the full question behind an accepted answer. The latest log is not
 a substitute for older reports; positional answers must be read with their original
 question and finding order.
 
+### Accepted single-unit assignment
+
+An explicitly enabled single-unit run keeps its accepted `stepId`, `unitId`,
+`planRevision`, `unitRevision` and `inputRev` independently of verification receipts.
+To read it, call `swarm_run_show` with `{ "run": "<run-id>", "group": "<group-slug>" }`.
+The authorized group response contains `singleUnit`, including its current owner
+and `limitMs`, `spentMs`, `remainingMs`. It is available before the first check and
+survives daemon restart. For example, an accepted `parser` unit of step `code`
+with revisions `p7` / `u3` / `i9` and a 10000 ms limit still reports 2500 ms spent
+and 7500 ms remaining after a duplicate observation or restart.
+
+This projection contains no worker bearer token or private verification key and
+does not extend the reader's existing repository/group access. Runs without the
+explicit assignment omit `singleUnit`. The continuation cursor uses the same
+saved assignment and remaining-budget projection; it does not infer a next unit,
+a completed handoff, or passed verification from admission. Receipt `revision`
+continues to mean the check catalogue revision, not the plan or unit revision.
+The accounting fields do not themselves trigger timeout, retry or continuation.
+
+Enable it only on a new authenticated IPC `run` request, alongside `repository`,
+`pipeline` and `task`, with:
+
+```json
+{
+  "singleUnit": {
+    "v": 1,
+    "stepId": "code",
+    "unitId": "parser",
+    "planRevision": "p7",
+    "unitRevision": "u3",
+    "inputRev": "i9",
+    "budgetMs": 10000
+  }
+}
+```
+
+The selected step must be a non-skipped managed implementation step of the
+effective pipeline. Invalid assignments are rejected before enqueueing or creating
+run refs. Worker headers are compared exactly, without whitespace normalization.
+
+A CLI exit or missing process group alone does not prove that escaped descendants
+stopped writing. Without an external containment guarantee the daemon retains the
+revoked admission barrier and holds the reported result: it does not commit or
+start a replacement writer. The ordinary local runtime adapters currently provide
+no such guarantee. Restart preserves this uncertainty; retry does not waive it.
+An intent interrupted before its spawn claim is instead safely released. An
+already-issued continuation manifest keeps its cursor snapshot even as live group
+budget readings change.
+CLI exit closes the last confirmed work interval: an unknown descendant tree keeps
+the physical barrier, but idle time is not charged as confirmed consumption. A later
+tree-exit proof releases that barrier without manufacturing an additional interval.
+After that interval is saved successfully, unchanged usage ticks do not rewrite or
+republish the run; a failed save remains retryable, and later tree-exit proof is
+handled separately. Best-effort descendant cleanup requires current ancestry or
+process-group evidence: rounded process age and a remembered PID alone cannot
+authorize a signal after reparenting. Losing that evidence does not release the
+writer barrier.
+
 ## Sequential handoff and authority
 
 The daemon assigns each review its round and implementation attempt (the revision

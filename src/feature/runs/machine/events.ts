@@ -1,6 +1,6 @@
 import type { VerificationReportContext } from '../types/verification/reports.ts';
+import type { UnitScope } from '../types/unit/index.ts';
 import type {
-  Denial,
   PermissionsRefresh,
   RegistryProjectRef,
   SpecialistsRefresh,
@@ -16,7 +16,6 @@ import type {
 import type {
   FailReason,
   Incident,
-  OnLimit,
   PinnedSkill,
   ProposedGroup,
   RemoteBranch,
@@ -48,19 +47,8 @@ export type MergeOutcome =
   | { kind: 'conflict_updated'; files: string[] }
   | { kind: 'failed'; message: string };
 
-export interface AttemptExit {
-  sessionId: string | null;
-  usage: Usage | null;
-  failure: FailReason | null;
-  outsideChanges: string[];
-  outsideChangesUnknown?: boolean;
-  /** Tool calls the agent CLI refused; absent when the runtime does not report them. */
-  denials?: Denial[];
-  /** What a usage limit does to the group: `wait` (default) keeps it queued, `stop` fails it. */
-  onLimit?: OnLimit;
-  /** The last text answer of the agent, when the runtime gives one. */
-  reply?: string | null;
-}
+export type { AttemptExit } from '../types/unit/exit.ts';
+import type { AttemptExit } from '../types/unit/exit.ts';
 
 export type DeliveryEffect =
   | {
@@ -96,6 +84,14 @@ export type DeliveryResult =
   | { kind: 'failed'; message: string };
 
 export type Event =
+  | { kind: 'unit_spawn_claimed'; scope: UnitScope }
+  | { kind: 'unit_elapsed'; scope: UnitScope; elapsedMs: number }
+  | {
+      kind: 'unit_writer_exited';
+      scope: UnitScope;
+      elapsedMs: number;
+      outside?: Pick<AttemptExit, 'outsideChanges' | 'outsideChangesUnknown'>;
+    }
   | { kind: 'attempt_deferred'; group: string; seq: number }
   | { kind: 'verification_started'; start: VerificationStart }
   | { kind: 'verification_interrupted'; id: string; completion: VerificationCompletion }

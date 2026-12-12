@@ -1,10 +1,18 @@
 import { isRejected, rejected } from '../../../platform/errors/index.ts';
+import {
+  accountUnitElapsed,
+  claimUnitSpawn,
+  reconcileUnitAdmissions,
+  refreshUnitPreparation,
+} from './unit/admission.ts';
 import type { VerificationReportContext } from '../types/verification/reports.ts';
 import { conversationRefused, conversationUnavailable } from './conversations/fallback.ts';
 import { addUsage } from '../../agents/types/index.ts';
 import {
   type PinnedSkill,
   type RunState,
+  findGroup,
+  singleUnitScope,
   SPLIT_GROUP,
   isRunFinished,
   pointStalled,
@@ -117,6 +125,31 @@ function commitFailedEvent(m: Ctx, event: Extract<Event, { kind: 'commit_failed'
 
 /** The table of the events: one handler for each kind. */
 const HANDLERS: Handlers = {
+  unit_spawn_claimed: (m, e) => claimUnitSpawn(m.state, e.scope),
+  unit_elapsed: (m, e) => accountUnitElapsed(m.state, e.scope, e.elapsedMs),
+  unit_writer_exited: (m, e) => {
+    accountUnitElapsed(m.state, e.scope, e.elapsedMs);
+    const group = findGroup(m.state, e.scope.groupId);
+    const attempt = group?.attempts.find((item) => item.seq === e.scope.attemptSeq);
+    if (attempt) delete attempt.awaitingExit;
+    reconcileUnitAdmissions(m.state, {
+      group: e.scope.groupId,
+      seq: e.scope.attemptSeq,
+      treeExited: true,
+    });
+    const pending = group?.singleUnit?.admissions.find(
+      (item) => item.attemptSeq === e.scope.attemptSeq,
+    )?.pendingExit;
+    if (pending)
+      attemptExited(m, e.scope.groupId, e.scope.attemptSeq, {
+        ...pending,
+        // Only a post-stop observation covers descendants' final writes. A
+        // recovered/lost baseline cannot turn the CLI snapshot into proof.
+        outsideChanges: e.outside?.outsideChanges ?? [],
+        outsideChangesUnknown: e.outside?.outsideChangesUnknown ?? true,
+        writerTreeExited: true,
+      });
+  },
   attempt_deferred: (m, e) => deferAttempt(m, e.group, e.seq),
   verification_started: (m, e) => verificationStarted(m, e.start),
   verification_interrupted: (m, e) => verificationInterrupted(m, e.id, e.completion),
@@ -127,6 +160,11 @@ const HANDLERS: Handlers = {
   report: (m, e) => reportAttempt(m, e.group, e.seq, e.report),
   split_proposed: (m, e) => proposeSplit(m, e.seq, e.groups),
   attempt_exited: (m, e) => {
+    const group = findGroup(m.state, e.group);
+    const attempt = group?.attempts.find((item) => item.seq === e.seq);
+    const scope = group && attempt ? singleUnitScope(m.state, group, attempt) : undefined;
+    if (scope && e.exit.writerElapsedMs !== undefined)
+      accountUnitElapsed(m.state, scope, e.exit.writerElapsedMs);
     replyAsMessage(m.state, e.group, e.seq, e.exit);
     attemptExited(m, e.group, e.seq, e.exit);
   },
@@ -223,6 +261,18 @@ export function transition(
   const wasDone = afterDeliveryDone(state);
   const heldBefore = state.run.hold !== null;
   apply(m, event);
+  if (event.kind === 'conversation_unavailable')
+    refreshUnitPreparation(state, event.group, event.seq);
+  reconcileUnitAdmissions(
+    state,
+    event.kind === 'attempt_exited'
+      ? { group: event.group, seq: event.seq, treeExited: event.exit.writerTreeExited }
+      : event.kind === 'conversation_refused' || event.kind === 'attempt_deferred'
+        ? event
+        : undefined,
+    event.kind === 'interrupted',
+  );
+  if (event.kind.startsWith('unit_') && event.kind !== 'unit_writer_exited') return m.effects;
   movePipeline(m, wasDone);
   skipAhead(m);
   startNextMerge(m);

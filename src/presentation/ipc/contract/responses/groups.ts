@@ -8,6 +8,7 @@ import type {
 import type { DiffStat, RowStatus, ViewDecision } from './runs.ts';
 import type { Report } from '../../../../feature/runs/types/index.ts';
 import type { VerificationCheckProjection } from '../../../../feature/runs/types/index.ts';
+import type { SingleUnitView } from '../../../../feature/runs/types/index.ts';
 
 export interface AttemptDecision {
   question: string;
@@ -73,6 +74,8 @@ export interface DenialView {
 }
 
 export interface GroupView {
+  /** Accepted assignment and accounted budget; no worker token or verification secret. */
+  singleUnit?: SingleUnitView;
   runId: string;
   slug: string;
   title: string;

@@ -67,27 +67,35 @@ export const runHandlers = {
       text: params.text,
     }),
   report: (params, { services }) =>
-    services.runs.requests.workerEvent(params.token, (key) => ({
-      kind: 'report',
-      group: key.group,
-      seq: key.seq,
-      report: {
-        verdict: params.verdict,
-        summary: params.summary,
-        feedback: params.feedback ?? null,
-        questions: params.questions ?? null,
-        ...(params.human_only === true ? { humanOnly: true } : {}),
-        ...(params.review ? { review: params.review } : {}),
-        ...(params.implementation ? { implementation: params.implementation } : {}),
-        ...(params.strategy ? { strategy: params.strategy } : {}),
-      },
-    })),
+    services.runs.requests.workerEvent(
+      params.token,
+      (key) => ({
+        kind: 'report',
+        group: key.group,
+        seq: key.seq,
+        report: {
+          verdict: params.verdict,
+          summary: params.summary,
+          feedback: params.feedback ?? null,
+          questions: params.questions ?? null,
+          ...(params.human_only === true ? { humanOnly: true } : {}),
+          ...(params.review ? { review: params.review } : {}),
+          ...(params.implementation ? { implementation: params.implementation } : {}),
+          ...(params.strategy ? { strategy: params.strategy } : {}),
+        },
+      }),
+      params.singleUnit,
+    ),
   split: (params, { services }) =>
-    services.runs.requests.workerEvent(params.token, (key) => ({
-      kind: 'split_proposed',
-      seq: key.seq,
-      groups: params.groups,
-    })),
+    services.runs.requests.workerEvent(
+      params.token,
+      (key) => ({
+        kind: 'split_proposed',
+        seq: key.seq,
+        groups: params.groups,
+      }),
+      params.singleUnit,
+    ),
   retry: async (params, { services, snapshots }) =>
     snapshots.run(await services.queue.control.retry(params)),
   run_clean: (params, { services, snapshots }) =>
