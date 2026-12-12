@@ -13,6 +13,9 @@ import {
   isServiceGroup,
   isSplitGroup,
   historicalVerificationChecks,
+  singleUnitView,
+  singleUnitScope,
+  currentVerificationScope,
 } from '../../../feature/runs/types/index.ts';
 import type { AttemptDecision, AttemptView, GroupView } from '../contract/responses/groups.ts';
 import type { DiffStat, WaitLookup } from '../contract/responses/runs.ts';
@@ -64,6 +67,22 @@ function nameOf<K extends string>(
   return (name === null ? {} : { [key]: name }) as { [P in K]?: string };
 }
 
+/** Missing admission suppresses evidence, not the authorized historical group read. */
+function resolvedAttemptChecks(state: RunState, group: Group, attempt: Attempt) {
+  const targetsUnit =
+    state.run.singleUnit?.stepId === attempt.stepId || group.singleUnit?.stepId === attempt.stepId;
+  if (targetsUnit && !singleUnitScope(state, group, attempt)) return [];
+  return historicalVerificationChecks(
+    state.run.id,
+    group.slug,
+    attempt,
+    state.verificationReceipts ?? [],
+    attempt.input.review?.verification
+      ? currentVerificationScope(state, group, attempt)
+      : undefined,
+  );
+}
+
 export function attemptView(
   state: RunState,
   group: Group,
@@ -71,12 +90,7 @@ export function attemptView(
   now: number,
   allowCommands: readonly string[] = [],
 ): AttemptView {
-  const resolvedChecks = historicalVerificationChecks(
-    state.run.id,
-    group.slug,
-    attempt,
-    state.verificationReceipts ?? [],
-  );
+  const resolvedChecks = resolvedAttemptChecks(state, group, attempt);
   return {
     ...(resolvedChecks ? { resolvedChecks } : {}),
     seq: attempt.seq,
@@ -147,9 +161,11 @@ export function groupView(
   now: number,
   diff: DiffStat | null = null,
   waits: WaitLookup = NO_WAITS,
+  unitVisible = true,
 ): GroupView {
   const wait = group.status === 'queued' ? waits(state.run.id, group.slug) : null;
   const legacy = legacyOutsideChanges(group);
+  const singleUnit = unitVisible ? singleUnitView(group) : undefined;
   const attempts = group.attempts.map((attempt) => {
     const view = attemptView(
       state,
@@ -163,6 +179,7 @@ export function groupView(
   });
   return {
     runId: state.run.id,
+    ...(singleUnit ? { singleUnit } : {}),
     slug: group.slug,
     title: group.title,
     task: group.task,

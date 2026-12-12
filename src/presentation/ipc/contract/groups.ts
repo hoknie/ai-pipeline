@@ -13,6 +13,7 @@ import {
 } from '../../../feature/runs/types/index.ts';
 import { proposedGroupSchema, target } from './runs.ts';
 import { z } from 'zod';
+import { workerUnitFields } from './unit/schemas.ts';
 import {
   reviewReportSchema,
   implementationReportSchema,
@@ -26,6 +27,7 @@ export const humanQuestionSchema = z.object({
 });
 
 export const reportParamsSchema = z.object({
+  ...workerUnitFields,
   review: reviewReportSchema.optional(),
   implementation: implementationReportSchema.optional(),
   strategy: strategyReportSchema.optional(),
@@ -83,6 +85,10 @@ export const groupsRequests = [
   }),
   z.object({
     method: z.literal('split'),
-    params: z.object({ token: z.string().min(1), groups: z.array(proposedGroupSchema) }),
+    params: z.object({
+      ...workerUnitFields,
+      token: z.string().min(1),
+      groups: z.array(proposedGroupSchema),
+    }),
   }),
 ] as const;

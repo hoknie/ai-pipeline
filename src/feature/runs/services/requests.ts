@@ -13,13 +13,11 @@ import {
   serverModeOn,
   type ConfigService,
 } from '../../swarm-config/services/index.ts';
-import { findPipeline } from '../../swarm-config/types/index.ts';
 import type { Event } from '../machine/index.ts';
 import { reserveProbes } from './probes/admission.ts';
 import { probeAdmissionFingerprint } from './probes/fingerprint.ts';
 import type { ProbeAdmissions } from './probes/admission.ts';
 import {
-  checkSkip,
   checkDeliveryBranch,
   createRun,
   groupsFromTask,
@@ -33,6 +31,7 @@ import {
   type RunCreated,
   type RunRequest,
   type RunState,
+  type UnitScope,
 } from '../types/index.ts';
 
 import type { AttemptKey } from './effects/context.ts';
@@ -41,6 +40,8 @@ import { providerEvent } from './refresh.ts';
 import type { RunEngine } from './engine.ts';
 import type { RunStates } from './states.ts';
 import { checkTargetRef, probeGroups } from './requests/inputs.ts';
+import { workerEvent } from './requests/worker.ts';
+import { validateRunInput } from './requests/validate.ts';
 
 export interface RunRequestsDependencies {
   states: RunStates;
@@ -79,14 +80,12 @@ export class RunRequests {
   }
 
   /** An event reported by the worker MCP server of a running attempt. */
-  workerEvent(token: string, build: (key: AttemptKey) => Event): Promise<{ recorded: true }> {
-    const { engine, states, effects } = this.dependencies;
-    return engine.serial(async () => {
-      const key = effects.attemptFor(token);
-      if (!key) throw rejected('unknown or expired report token');
-      await engine.apply(states.get(key.run), build(key));
-      return { recorded: true as const };
-    });
+  workerEvent(
+    token: string,
+    build: (key: AttemptKey) => Event,
+    singleUnit?: UnitScope,
+  ): Promise<{ recorded: true }> {
+    return workerEvent(this.dependencies, token, build, singleUnit);
   }
 
   /** `run_title`: the title the user gave. */
@@ -120,12 +119,7 @@ export class RunRequests {
     const { registry, config: configs, now } = this.dependencies;
     const repository = await registry.rootOf(params.repository);
     const config = configs.load(repository);
-    if (!findPipeline(config, params.pipeline)) {
-      const known = config.pipelines.map((pipeline) => pipeline.id).join(', ') || 'none';
-      throw rejected(`unknown pipeline \`${params.pipeline}\`; known: ${known}`);
-    }
-    const skipError = checkSkip(config, params.pipeline, params.skip ?? []);
-    if (skipError !== null) throw rejected(skipError);
+    validateRunInput(config, params);
     const id = runId(now(), randomInt(36 ** 4));
     requireDeliveryMode(configs, params.deliveryMode);
     checkDeliveryBranch(
@@ -152,6 +146,7 @@ export class RunRequests {
       origin: 'ordinary',
       repository,
       pipeline: params.pipeline,
+      singleUnit: params.singleUnit,
       baseCommit: prepared.baseCommit,
       config,
       dirtyWarning: prepared.dirty,

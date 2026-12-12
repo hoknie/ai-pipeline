@@ -7,6 +7,7 @@ import {
 import type { Attempt } from '../attempt.ts';
 import type { Group } from '../group.ts';
 import { continuationForAttempt } from '../continuation/delivery.ts';
+import type { VerificationReceiptV1 } from '../verification/receipt.ts';
 
 export const WORKER_PAGE_MIN_BYTES = 2048;
 export const WORKER_PAGE_MAX_BYTES = 32768;
@@ -104,33 +105,32 @@ export function workerHistoryRecords(state: RunState, slug: string | null): Work
     for (const [index, receipt] of (state.verificationReceipts ?? []).entries()) {
       if (receipt.runId !== state.run.id || receipt.groupId !== group.slug) continue;
       // A reload source for omitted check facts, not a second transcript or raw log.
-      add(
-        'receipt',
-        group.slug,
-        receipt.attemptSeq,
-        {
-          receiptId: receipt.id,
-          checkId: receipt.checkId,
-          stepId: receipt.stepId,
-          unitId: receipt.unitId,
-          generation: receipt.generation,
-          revision: receipt.revision,
-          inputRev: receipt.inputRev,
-          scope: receipt.scope,
-          outcome: receipt.status,
-          startedAt: receipt.startedAt,
-          endedAt: receipt.completion?.endedAt ?? null,
-          exitCode: receipt.completion?.exitCode ?? null,
-          signal: receipt.completion?.signal ?? null,
-          logRef: receipt.logRef,
-          reload:
-            'swarm_check_status and swarm_check_read_output with receiptId; never rerun to read',
-        },
-        index,
-      );
+      add('receipt', group.slug, receipt.attemptSeq, receiptValue(receipt), index);
     }
   }
   return records;
+}
+
+function receiptValue(receipt: VerificationReceiptV1) {
+  return {
+    receiptId: receipt.id,
+    checkId: receipt.checkId,
+    stepId: receipt.stepId,
+    unitId: receipt.unitId,
+    generation: receipt.generation,
+    revision: receipt.revision,
+    ...(receipt.planRevision === undefined ? {} : { planRevision: receipt.planRevision }),
+    ...(receipt.unitRevision === undefined ? {} : { unitRevision: receipt.unitRevision }),
+    inputRev: receipt.inputRev,
+    scope: receipt.scope,
+    outcome: receipt.status,
+    startedAt: receipt.startedAt,
+    endedAt: receipt.completion?.endedAt ?? null,
+    exitCode: receipt.completion?.exitCode ?? null,
+    signal: receipt.completion?.signal ?? null,
+    logRef: receipt.logRef,
+    reload: 'swarm_check_status and swarm_check_read_output with receiptId; never rerun to read',
+  };
 }
 
 function continuationRecords(

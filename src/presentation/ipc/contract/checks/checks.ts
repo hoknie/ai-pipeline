@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workerUnitFields } from '../unit/schemas.ts';
 import {
   CHECK_RERUN_REASON_LIMIT,
   VERIFICATION_LOG_PAGE_MAX,
@@ -9,6 +10,7 @@ const id = z.string().trim().min(1).max(REVIEW_ID_LIMIT);
 
 /** Worker-controlled fields only. Execution context always comes from the daemon. */
 export const checkRequestSchema = z.strictObject({
+  ...workerUnitFields,
   checkId: id,
   rerun: z
     .strictObject({

@@ -32,6 +32,7 @@ export function checkAdmissionKey(
     scope.generation,
     scope.revision,
     scope.inputRev,
+    ...(scope.planRevision === undefined ? [] : [scope.planRevision, scope.unitRevision]),
     scope.scope,
     checkId,
     revision,

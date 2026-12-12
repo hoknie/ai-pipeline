@@ -161,6 +161,7 @@ function queuedGroups(states: RunState[]): { state: RunState; group: Group }[] {
         .filter((group) => state.run.hold === null || isDeliveryGroup(state, group))
         .filter((group) => group.status === 'queued' && group.pending !== null)
         .filter((group) => !group.attempts.some((attempt) => attempt.awaitingExit))
+        .filter((group) => !group.singleUnit?.admissions.some((admission) => !admission.exited))
         .filter((group) => !gated(state, group))
         .map((group) => ({ state, group })),
     );

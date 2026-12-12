@@ -8,6 +8,9 @@ export interface VerificationScope {
   attemptSeq: number;
   generation: number | null;
   revision: string;
+  /** Accepted plan/unit identity; absent on legacy receipts. `revision` stays the catalog. */
+  planRevision?: string;
+  unitRevision?: string;
   inputRev: string;
   scope: 'target' | 'final';
 }
@@ -79,6 +82,8 @@ export function sameVerificationScope(a: VerificationScope, b: VerificationScope
     a.attemptSeq === b.attemptSeq &&
     a.generation === b.generation &&
     a.revision === b.revision &&
+    a.planRevision === b.planRevision &&
+    a.unitRevision === b.unitRevision &&
     a.inputRev === b.inputRev &&
     a.scope === b.scope
   );

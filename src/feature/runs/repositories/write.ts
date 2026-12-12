@@ -6,8 +6,8 @@ import { writeVerificationReceipts } from './verification/receipts.ts';
 function writeRunRow(database: Database, { run }: RunState): void {
   database
     .prepare(
-      `INSERT INTO runs (id, repository, pipeline, base_commit, branch, ref_style, created_at, finished_at, config_json, dirty_warning, next_merge_seq, pending_delivery_json, title, name, naming_usage_json, from_queue, tags_json, queue_item, skipped_steps_json, number, hold, repair_json, variant, attachments_json, provider, author_id, created_by_system, remote_branch_json, pinned_skills_json, cleaned_at, harness, probe_of, delivery_branch_json, source_commit, source_branch, origin, verification_policy_json, continuation_envelope_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, repository, pipeline, base_commit, branch, ref_style, created_at, finished_at, config_json, dirty_warning, next_merge_seq, pending_delivery_json, title, name, naming_usage_json, from_queue, tags_json, queue_item, skipped_steps_json, number, hold, repair_json, variant, attachments_json, provider, author_id, created_by_system, remote_branch_json, pinned_skills_json, cleaned_at, harness, probe_of, delivery_branch_json, source_commit, source_branch, origin, verification_policy_json, continuation_envelope_json, single_unit_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET cleaned_at = excluded.cleaned_at, finished_at = excluded.finished_at, next_merge_seq = excluded.next_merge_seq, pending_delivery_json = excluded.pending_delivery_json, remote_branch_json = excluded.remote_branch_json, pinned_skills_json = excluded.pinned_skills_json, title = excluded.title, name = excluded.name, naming_usage_json = excluded.naming_usage_json, tags_json = excluded.tags_json, skipped_steps_json = excluded.skipped_steps_json, hold = excluded.hold, repair_json = excluded.repair_json, variant = excluded.variant, provider = excluded.provider, config_json = excluded.config_json`,
     )
     .run(
@@ -49,14 +49,15 @@ function writeRunRow(database: Database, { run }: RunState): void {
       run.origin ?? null,
       json(run.verificationPolicy ?? null),
       json(run.continuationEnvelope ?? null),
+      json(run.singleUnit ?? null),
     );
 }
 
 function writeGroup(database: Database, runId: string, group: Group): void {
   database
     .prepare(
-      `INSERT OR REPLACE INTO groups (run_id, slug, position, title, task, status, pending_json, rejections_json, question, reason, warnings_json, decisions_json, conflict_files_json, merge_seq, merge_in_flight, update_on_conflict, merge_commit, delivery_json, questions_json, human_only)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO groups (run_id, slug, position, title, task, status, pending_json, rejections_json, question, reason, warnings_json, decisions_json, conflict_files_json, merge_seq, merge_in_flight, update_on_conflict, merge_commit, delivery_json, questions_json, human_only, single_unit_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       runId,
@@ -79,6 +80,7 @@ function writeGroup(database: Database, runId: string, group: Group): void {
       JSON.stringify(group.delivery),
       json(group.questions),
       group.humanOnly,
+      json(group.singleUnit ?? null),
     );
 }
 

@@ -14,8 +14,9 @@ export function continuationContentRevision(value: unknown): string {
 
 /** Includes omitted sources: a changed source cannot masquerade as the originally rendered one. */
 export function continuationRenderRevision(envelope: ContinuationEnvelope) {
+  const { cursor: _privateCursor, ...provenance } = envelope.provenance;
   return {
-    ...envelope.provenance,
+    ...provenance,
     contentRevision: continuationContentRevision(envelope.records),
   };
 }

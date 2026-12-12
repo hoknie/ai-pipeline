@@ -8,6 +8,7 @@ import { deliveryBranchSchema } from '../ipc/contract/runs.ts';
 import { attempt, hintDuplicate } from './tools.ts';
 import { linkInputs, present } from './host-links.ts';
 import type { WorkerKit } from './worker-tools.ts';
+import { workerUnitFields } from '../ipc/contract/unit/schemas.ts';
 
 /** The provider of a task a specialist adds: its own, never the one of the run. */
 const providerField = z
@@ -28,15 +29,20 @@ export function registerSplit(kit: WorkerKit): void {
         description:
           'Propose how to split the task into independent groups. Each group gets a short title and a self-contained task. Calling again replaces the previous proposal. Then call swarm_report with verdict "done".',
         inputSchema: {
+          ...workerUnitFields,
           groups: z
             .array(z.object({ title: z.string().min(1), task: z.string().min(1) }))
             .min(1)
             .describe('Groups of work, each with a title and a task'),
         },
       },
-      ({ groups }) =>
+      ({ groups, singleUnit }) =>
         attempt(async () => {
-          await options.send('split', { token: options.token, groups });
+          await options.send('split', {
+            token: options.token,
+            groups,
+            ...(singleUnit ? { singleUnit } : {}),
+          });
           return `Recorded ${groups.length} group(s). Call swarm_report when you are done.`;
         }),
     );
@@ -53,6 +59,7 @@ export function registerQueueAdd(kit: WorkerKit): void {
         description:
           'Put a task at the end of the queue of the repository this run belongs to, to be started later as its own run. Pass either task or groups; pass after with ids to order dependent tasks: ids returned by earlier calls, waiting items of the queues of any project or runs of any repository. The answer contains the id of the new item. A copy of a task that already waits in the queue is refused: to correct a task you queued, change it with swarm_queue_edit or remove it with swarm_queue_remove. It does not start the queue. Call swarm_report afterwards as usual.',
         inputSchema: {
+          ...workerUnitFields,
           pipeline: z.string().min(1).describe('Pipeline id of the configuration, e.g. feature'),
           task: z.string().trim().min(1).optional().describe('One task text'),
           groups: z
@@ -174,9 +181,9 @@ export function registerQueueFix(kit: WorkerKit): void {
       title: 'Change a task this run queued',
       description:
         'Change a waiting task this run put into the queue: its text or groups, title, pipeline, variant, provider, delivery, skipped steps, after or links. Pass item and at least one field; a field that is not passed stays. Use it to correct a task instead of adding a copy. A task of another run or of a person, and a task that already became a run, is refused. The parent of the task stays this run. It does not start the queue. Call swarm_report afterwards as usual.',
-      inputSchema: { item: ownItem, ...editFields },
+      inputSchema: { item: ownItem, ...editFields, ...workerUnitFields },
     },
-    ({ item, ...fields }) =>
+    ({ item, singleUnit, ...fields }) =>
       attempt(async () => {
         const changes = Object.fromEntries(
           Object.entries(fields).filter(([, value]) => value !== undefined),
@@ -187,7 +194,12 @@ export function registerQueueFix(kit: WorkerKit): void {
         if (fields.task !== undefined && fields.groups !== undefined) {
           throw invalid('mcp.invalid_arguments', 'pass either task or groups');
         }
-        await options.send('worker_queue_edit', { token: options.token, item, ...changes });
+        await options.send('worker_queue_edit', {
+          token: options.token,
+          item,
+          ...changes,
+          ...(singleUnit ? { singleUnit } : {}),
+        });
         return `Changed ${item}. Call swarm_report when you are done.`;
       }),
   );
@@ -197,11 +209,15 @@ export function registerQueueFix(kit: WorkerKit): void {
       title: 'Remove a task this run queued',
       description:
         'Remove a waiting task this run put into the queue; the tasks that waited for it no longer do. A task of another run or of a person, and a task that already became a run, is refused. Call swarm_report afterwards as usual.',
-      inputSchema: { item: ownItem },
+      inputSchema: { item: ownItem, ...workerUnitFields },
     },
-    ({ item }) =>
+    ({ item, singleUnit }) =>
       attempt(async () => {
-        await options.send('worker_queue_remove', { token: options.token, item });
+        await options.send('worker_queue_remove', {
+          token: options.token,
+          item,
+          ...(singleUnit ? { singleUnit } : {}),
+        });
         return `Removed ${item}. Call swarm_report when you are done.`;
       }),
   );

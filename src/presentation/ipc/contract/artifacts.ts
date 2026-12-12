@@ -6,6 +6,7 @@ import {
 } from '../../../feature/artifacts/types/index.ts';
 import { target } from './runs.ts';
 import { z } from 'zod';
+import { workerUnitFields } from './unit/schemas.ts';
 import { VERIFICATION_LOG_PAGE_MAX } from '../../../feature/runs/types/index.ts';
 
 export const verificationLogScopeSchema = z.object({
@@ -26,6 +27,7 @@ const verificationLogRead = {
 /** A file a specialist publishes outside of git: exactly one of `content` and `path`. */
 export const artifactPublishParams = z
   .object({
+    ...workerUnitFields,
     token: z.string().min(1),
     fileName: z
       .string()

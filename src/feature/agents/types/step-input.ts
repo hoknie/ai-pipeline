@@ -40,6 +40,18 @@ export interface RegistryProjectRef {
 }
 
 export interface StepInput {
+  singleUnit?: {
+    runId: string;
+    groupId: string;
+    stepId: string;
+    unitId: string;
+    planRevision: string;
+    unitRevision: string;
+    inputRev: string;
+    attemptSeq: number;
+    generation: number | null;
+    admissionId: string;
+  };
   continuationEnvelope?: import('./review/continuation.ts').ContinuationEnvelope;
   /** Loaded for launch from artifact storage; advisory, never a verdict or an accepted decision. */
   checkpoint?: { seq: number; text: string; specialist?: string; at?: number; ageMs?: number };

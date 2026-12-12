@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import {
   launchProcess,
   timesPath,
-  type ProcessExit,
   type SupervisedProcess,
 } from '../../../agents/services/index.ts';
 import { modelIdProblem } from '../../../swarm-config/types/index.ts';
@@ -16,7 +15,6 @@ import {
   specialistOfStep,
   stepsOf,
   type Attempt,
-  type Group,
   type RunState,
 } from '../../types/index.ts';
 import { NETWORK_FRESH_MS } from '../../../network/types/index.ts';
@@ -32,16 +30,16 @@ import {
   workerCommand,
 } from './conversations.ts';
 import { logSkillWarnings, startWithSkills, type AttemptSkills } from './skills/index.ts';
-import { networkFailure, runtimeProblem, withProxy } from './runtime-check.ts';
+import { runtimeProblem, withProxy } from './runtime-check.ts';
 import { withServers, loadCheckpoint, saveSession } from './prepare/index.ts';
 import type { OutsideChanges } from './outside.ts';
 import type { RunningAgents } from './running.ts';
 import type { UsageBuffers } from './usage.ts';
 import { ensureGroupWorktree, logPath, workspaceOf } from './worktrees.ts';
-import { finishAttempt } from './conversations/outcome.ts';
-import { checkpointHistory } from './conversations/history.ts';
+import { observeAttempt } from './conversations/observe.ts';
 import { guardProbeInput, readyToLaunch } from './prepare/probe-input.ts';
 import { loadContinuationFacts, launchInput } from './prepare/continuation.ts';
+import { claimWriter, watchWriter } from './unit/runtime.ts';
 
 /** The parts of the effects an attempt of a specialist uses. */
 export interface AttemptParts {
@@ -69,6 +67,11 @@ export class AttemptStarter {
   }
 
   private async startNow(state: RunState, slug: string, seq: number): Promise<void> {
+    if (
+      findGroup(state, slug)?.singleUnit?.admissions.find((item) => item.attemptSeq === seq)
+        ?.spawned
+    )
+      return;
     if (!(await guardProbeInput(this.dependencies, state, { run: state.run.id, group: slug, seq })))
       return;
     const prepared = await this.prepare(state, slug, seq);
@@ -107,15 +110,20 @@ export class AttemptStarter {
     let process: SupervisedProcess;
     try {
       await loadContinuationFacts(this.dependencies, prepared);
-      if (!(await readyToLaunch(this.dependencies, prepared))) {
+      if (
+        !(await readyToLaunch(this.dependencies, prepared)) ||
+        !(await claimWriter(this.dependencies, prepared))
+      ) {
         this.release(token);
         this.parts.outside.forget(key);
         return;
       }
+      const startedAt = this.dependencies.now();
       process = this.launch(prepared, directory, token, skills.directory, skills.lessons === true);
+      watchWriter(this.dependencies, prepared, process, startedAt, this.parts);
     } catch (error) {
       this.release(token);
-      await this.fail(state, key, { kind: 'spawn', message: (error as Error).message });
+      await this.fail(state, key, { kind: 'spawn', message: (error as Error).message }, true);
       return;
     }
     const timer = setTimeout(() => {
@@ -126,31 +134,9 @@ export class AttemptStarter {
       );
     }, specialist.timeoutSeconds * this.dependencies.timings.timeoutUnitMs);
     this.parts.running.add(key, process, timer);
-    void process.exited.then((exit) => {
-      clearTimeout(timer);
-      this.parts.usage.drop(key);
-      this.parts.running.remove(key);
-      if (process.pid !== undefined) {
-        this.dependencies.agentExit.agentGone({ pid: process.pid, ...key });
-      }
-      this.release(token);
-      if (this.dependencies.context.stopping) return undefined;
-      return networkFailure(this.dependencies.network, state, key, exit).then((network) =>
-        this.dependencies.context.serial(() => {
-          const folder = conversationFolder(state, group.slug, prepared.attempt);
-          const session = exit.outcome.sessionId ?? prepared.attempt.resumeSession;
-          if (
-            prepared.attempt.input.review &&
-            folder &&
-            session &&
-            !exit.outcome.conversationError
-          ) {
-            checkpointHistory(runtime, folder, session, key.seq);
-          }
-          return this.exited(state, group, key, exit, network);
-        }),
-      );
-    });
+    observeAttempt(this.dependencies, this.parts, prepared, process, timer, () =>
+      this.release(token),
+    );
   }
 
   /** The runtime, the tree and the specialist of the attempt; null when it cannot start. */
@@ -253,7 +239,10 @@ export class AttemptStarter {
     const { state, group, attempt, key, runtime, worktree, specialist } = prepared;
     const { context, entry, socket, environment, graceMs, timings } = this.dependencies;
     const launch = runtime.buildLaunch({
-      specialist: effectiveSpecialist(withBridges(specialist, entry, token, socket), attempt),
+      specialist: effectiveSpecialist(
+        withBridges(specialist, entry, token, socket, attempt.input.singleUnit),
+        attempt,
+      ),
       input: launchInput(prepared),
       worktree,
       environment,
@@ -289,34 +278,38 @@ export class AttemptStarter {
       graceMs,
       drainMs: timings.drainMs,
       timesPath: timesPath(log),
+      watchWriterTree: attempt.input.singleUnit !== undefined,
       onSession: (sessionId) => saveSession(this.dependencies, state, key, sessionId),
       onUsage: (usage) => this.parts.usage.report(state, key, usage),
       onLog: () => this.dependencies.publish.logGrew(key),
     });
   }
 
-  /** The exit of the agent as an event: its session, usage, failure and changes outside. */
-  private async exited(
-    state: RunState,
-    group: Group,
-    key: AttemptKey,
-    exit: ProcessExit,
-    network: string | null,
-  ): Promise<void> {
-    await finishAttempt(this.dependencies, this.parts, state, group, key, exit, network);
-  }
-
   private async fail(
     state: RunState,
     key: AttemptKey,
     failure: NonNullable<Attempt['reason']>,
+    confirmedNoSpawn = false,
   ): Promise<void> {
+    if (
+      !confirmedNoSpawn &&
+      findGroup(state, key.group)?.singleUnit?.admissions.some(
+        (item) => item.attemptSeq === key.seq && item.spawned,
+      )
+    )
+      return;
     this.parts.outside.forget(key);
     await this.dependencies.context.apply(state, {
       kind: 'attempt_exited',
       group: key.group,
       seq: key.seq,
-      exit: { sessionId: null, usage: null, failure, outsideChanges: [] },
+      exit: {
+        ...(state.run.singleUnit ? { writerTreeExited: true } : {}),
+        sessionId: null,
+        usage: null,
+        failure,
+        outsideChanges: [],
+      },
     });
   }
 }

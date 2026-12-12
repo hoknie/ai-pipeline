@@ -18,6 +18,8 @@ import { keepsConversation } from '../../swarm-config/types/index.ts';
 import { OFF_NETWORK, type NetworkSnapshot } from '../../network/types/index.ts';
 import type { Ctx, Effect } from './events.ts';
 import { isCommandAction, planDispatch } from './issuance/plan.ts';
+import { admitUnit } from './unit/admission.ts';
+import { continuationForAttempt } from '../types/continuation/delivery.ts';
 
 export function dispatch(
   states: RunState[],
@@ -176,6 +178,12 @@ function startAttempt(
     denials: [],
     outsideChanges: [],
   };
+  admitUnit(state, group, attempt);
+  if (attempt.input.continuationEnvelope && attempt.input.singleUnit) {
+    // Admission owns the cursor issued to this worker, not the pre-owner input projection.
+    delete attempt.input.continuationEnvelope.provenance.cursor;
+    attempt.input.continuationEnvelope = continuationForAttempt(state, group, attempt)!;
+  }
   group.attempts.push(attempt);
   group.status = 'running';
   group.pending = null;
@@ -187,7 +195,11 @@ export function startNextMerge(m: Ctx): void {
   if (m.state.groups.some((group) => group.mergeInFlight)) return;
   if (deliveryCheckActive(m.state)) return;
   const next = m.state.groups
-    .filter((group) => group.status === 'merging')
+    .filter(
+      (group) =>
+        group.status === 'merging' &&
+        !group.singleUnit?.admissions.some((admission) => !admission.exited),
+    )
     .sort((left, right) => (left.mergeSeq ?? 0) - (right.mergeSeq ?? 0))[0];
   if (!next) return;
   next.mergeInFlight = true;

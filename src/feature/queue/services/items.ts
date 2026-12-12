@@ -5,10 +5,18 @@ import { rejected } from '../../../platform/errors/index.ts';
 import type { AttachmentService } from '../../attachments/services/index.ts';
 import type { RegistryService } from '../../repos/services/index.ts';
 import type { RunsServices } from '../../runs/services/index.ts';
-import { checkSkip, isRunFinished, type RunState } from '../../runs/types/index.ts';
+import {
+  applySkip,
+  checkedSingleUnit,
+  checkSkip,
+  isRunFinished,
+  type RunState,
+  type SingleUnitDescriptor,
+} from '../../runs/types/index.ts';
 import { requireDeliveryMode, type ConfigService } from '../../swarm-config/services/index.ts';
 import {
   DEFAULT_VARIANT,
+  applyVariant,
   checkVariant,
   findPipeline,
   defaultProviderOf,
@@ -85,6 +93,7 @@ export class QueueItems {
       params.variant,
       params.skip,
       params.provider,
+      params.singleUnit,
     );
     const plan = links.plan(repository, params, params.links);
     const { after } = plan;
@@ -192,6 +201,7 @@ export class QueueItems {
     variant: string = DEFAULT_VARIANT,
     skip: readonly string[] = [],
     provider: string | null | undefined = null,
+    singleUnit?: SingleUnitDescriptor,
   ) {
     const config = this.dependencies.config.load(repository);
     if (!findPipeline(config, pipeline)) {
@@ -205,6 +215,15 @@ export class QueueItems {
     const providerError =
       provider === null || provider === undefined ? null : providerProblem(config, provider);
     if (providerError !== null) throw rejected(providerError);
+    if (singleUnit !== undefined)
+      checkedSingleUnit(
+        singleUnit,
+        applySkip(applyVariant(config, pipeline, variant), pipeline, [
+          ...variantSkip(config, pipeline, variant),
+          ...skip,
+        ]),
+        pipeline,
+      );
   }
 
   /** The ids a task waits for: ids of queue items or runs of any project (see `TaskLinks.resolveAfter`). */
@@ -228,6 +247,7 @@ export class QueueItems {
         | 'author'
         | 'createdBySystem'
         | 'allowDuplicate'
+        | 'singleUnit'
       >,
     inherited?: string[],
     specialistRun?: string,
@@ -250,6 +270,7 @@ export class QueueItems {
       params.variant,
       params.skip,
       params.provider,
+      params.singleUnit,
     );
     const plan: LinkPlan = links.plan(repository, params, params.links);
     const { after } = plan;

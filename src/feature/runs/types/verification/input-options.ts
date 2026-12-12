@@ -12,6 +12,8 @@ export interface VerificationInputOptions {
   configuration: Readonly<Record<string, string | null>>;
   checkCatalogRevision: string;
   planRevision: string;
+  unitRevision?: string;
+  inputRev?: string;
   toolchain: { schemaVersion: 1; resolvedExecutable: string; version: string; digest: string };
   dependenciesComplete: boolean;
   externalInputs: Readonly<Record<string, string | null>>;

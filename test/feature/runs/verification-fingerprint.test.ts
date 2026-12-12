@@ -79,6 +79,17 @@ const collect = () => collectVerificationInputs(options);
 const git = async (...args: string[]) => (await runGit(options.worktree, args)).stdout.trim();
 
 describe('authenticated verification inputs in a real worktree', () => {
+  it.each(['checkCatalogRevision', 'planRevision', 'unitRevision', 'inputRev'] as const)(
+    'binds accepted %s independently',
+    async (field) => {
+      options.unitRevision = 'u3';
+      options.inputRev = 'i9';
+      const before = await collect();
+      expect(before.complete).toBe(true);
+      options[field] = 'changed-independent-revision';
+      expect(compareVerificationFingerprints(before, await collect()).status).toBe('stale');
+    },
+  );
   it('does not infer snapshot isolation from endpoint equality without a retained witness', async () => {
     options.isolation = 'snapshot';
     const result = await collect();

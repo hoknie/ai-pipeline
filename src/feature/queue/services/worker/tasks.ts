@@ -1,7 +1,7 @@
 import { rejected } from '../../../../platform/errors/index.ts';
 import type { RegistryService } from '../../../repos/services/index.ts';
 import type { RunsServices } from '../../../runs/services/index.ts';
-import type { RunState } from '../../../runs/types/index.ts';
+import { assertUnitScope, type RunState, type UnitScope } from '../../../runs/types/index.ts';
 import { findSpecialist } from '../../../swarm-config/types/index.ts';
 import type { TagCatalogService } from '../../../tags/services/index.ts';
 import { knownTags, mergeTags } from '../../../tags/types/index.ts';
@@ -50,7 +50,7 @@ export class WorkerTasks {
   add(params: WorkerTaskRequest): Promise<QueueChange> {
     const { runs, store, items, taskTags, links, tags, registry, now } = this.dependencies;
     return runs.engine.serial(async () => {
-      const state = this.runOf(params.token);
+      const state = this.runOf(params.token, params.singleUnit);
       const repository = state.run.repository;
       registry.requireEnabled(repository);
       // A task of a specialist takes the default provider, not the provider of its own run.
@@ -65,7 +65,7 @@ export class WorkerTasks {
       const queue = store.of(repository);
       if (params.links?.some((link) => link.kind === 'parent')) throw rejected(PARENT_IS_THE_RUN);
       const { after } = links.plan(repository, params, params.links);
-      const { token: _token, links: _links, ...task } = params;
+      const { token: _token, singleUnit: _singleUnit, links: _links, ...task } = params;
       // The task of a specialist has the author of the run it comes from.
       const author = { author: state.run.author, createdBySystem: state.run.createdBySystem };
       // Refused before the linked task tag of the run is created.
@@ -74,7 +74,12 @@ export class WorkerTasks {
       // Every task carries the linked task tag of its run, then the other tags of the run.
       const tag = await taskTags.linkedTagFor(state);
       const inherited = mergeTags([tag.id], knownTags(tags.of(repository), state.run.tags));
-      return items.addTo(repository, { ...params, ...author }, inherited, state.run.id);
+      return items.addTo(
+        repository,
+        { ...task, links: params.links, ...author },
+        inherited,
+        state.run.id,
+      );
     });
   }
 
@@ -82,9 +87,9 @@ export class WorkerTasks {
   edit(params: WorkerTaskEditRequest): Promise<QueueChange> {
     const { runs, edit } = this.dependencies;
     return runs.engine.serial(async () => {
-      const state = this.runOf(params.token);
+      const state = this.runOf(params.token, params.singleUnit);
       this.ownTask(state, params.item);
-      const { token: _token, links, ...fields } = params;
+      const { token: _token, singleUnit: _singleUnit, links, ...fields } = params;
       if (links?.some((link) => link.kind === 'parent')) throw rejected(PARENT_IS_THE_RUN);
       const queue = await edit.edit({
         ...fields,
@@ -102,7 +107,7 @@ export class WorkerTasks {
   remove(params: WorkerTaskRemoveRequest): Promise<QueueChange> {
     const { runs, items, advance } = this.dependencies;
     return runs.engine.serial(async () => {
-      const state = this.runOf(params.token);
+      const state = this.runOf(params.token, params.singleUnit);
       this.ownTask(state, params.item);
       const repository = state.run.repository;
       const queue = await items.remove({ repository, item: params.item });
@@ -113,17 +118,17 @@ export class WorkerTasks {
   }
 
   /** The run of a running attempt of a specialist that may work with the queue. */
-  private runOf(token: string): RunState {
+  private runOf(token: string, singleUnit?: UnitScope): RunState {
     const { runs } = this.dependencies;
     const key = runs.effects.attemptFor(token);
     if (!key) throw rejected('unknown or expired report token');
     const state = runs.states.get(key.run);
-    const attempt = state.groups
-      .find((group) => group.slug === key.group)
-      ?.attempts.find((candidate) => candidate.seq === key.seq);
-    if (!attempt || attempt.status !== 'running') {
+    const group = state.groups.find((group) => group.slug === key.group);
+    const attempt = group?.attempts.find((candidate) => candidate.seq === key.seq);
+    if (!group || !attempt || attempt.status !== 'running') {
       throw rejected('unknown or expired report token');
     }
+    assertUnitScope(state, group, attempt, singleUnit);
     if (findSpecialist(state.run.config, attempt.specialist)?.queue !== true) {
       throw rejected(`specialist \`${attempt.specialist}\` may not add tasks to the queue`);
     }

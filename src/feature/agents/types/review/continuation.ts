@@ -11,6 +11,8 @@ export interface ContinuationEnvelope {
     afterSeq: number;
     /** Full-array decision range captured for this delivery. */
     decisionCount?: number;
+    /** Issued single-unit cursor, retained when disposable records are omitted on save. */
+    cursor?: ContinuationRecord['value'];
     generation: number | null;
     mode: 'full' | 'delta';
   };

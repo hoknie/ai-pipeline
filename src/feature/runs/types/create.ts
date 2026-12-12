@@ -1,5 +1,6 @@
 import { invalid, rejected } from '../../../platform/errors/index.ts';
 import { captureVerificationPolicy } from './verification/policy.ts';
+import { checkedSingleUnit, type SingleUnitDescriptor } from './unit/index.ts';
 import { RUN_NAME_LIMIT } from '../../agents/types/index.ts';
 import {
   type DeliveryMode,
@@ -28,6 +29,7 @@ export interface NewGroup {
 
 /** The task a run is created from: what a queue item stands for. */
 export interface RunRequest {
+  singleUnit?: SingleUnitDescriptor | undefined;
   repository: string;
   pipeline: string;
   task?: string | undefined;
@@ -79,6 +81,7 @@ export function runCreated(state: RunState, warnings: string[] = []): RunCreated
 }
 
 export interface NewRun {
+  singleUnit?: SingleUnitDescriptor | undefined;
   id: string;
   /** Creation provenance; omitted callers remain unknown rather than becoming ordinary. */
   origin?: RunState['run']['origin'];
@@ -217,6 +220,7 @@ export function createRun(input: NewRun): RunState {
       finishedAt: null,
       config,
       verificationPolicy: captureVerificationPolicy(config),
+      singleUnit: checkedSingleUnit(input.singleUnit, config, input.pipeline),
       continuationEnvelope: frozenContinuation(input, pipeline.continuationEnvelope),
       deliveryBranch: input.deliveryBranch ? { ...input.deliveryBranch } : null,
       sourceCommit: input.sourceCommit ?? null,

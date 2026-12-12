@@ -5,6 +5,48 @@ still applies to the current inputs. The opt-in protocol includes a managed chec
 path; it never turns text in an agent report into proof of success or intercepts arbitrary shell.
 Existing runs without the policy retain their previous reporting behavior.
 
+## Explicit single-unit assignment
+
+The authenticated IPC `run` request can separately opt in to one accepted implementation unit:
+
+```json
+{
+  "id": 1,
+  "method": "run",
+  "params": {
+    "repository": "/absolute/path/to/repository",
+    "pipeline": "feature",
+    "task": "Implement the parser",
+    "singleUnit": {
+      "v": 1,
+      "stepId": "code",
+      "unitId": "parser",
+      "planRevision": "p7",
+      "unitRevision": "u3",
+      "inputRev": "i9",
+      "budgetMs": 10000
+    }
+  }
+}
+```
+
+The step must be a managed implementation step of the selected effective pipeline. Identity
+strings are nonempty and at most 200 characters; the budget is a nonnegative safe integer in
+milliseconds. Omitting this block preserves the previous worker protocol; enabling verification
+or refreshing configuration does not opt an existing run in.
+
+The daemon supplies the assigned worker with a non-secret `singleUnit` header containing the
+accepted identities, run/group IDs, attempt sequence, nullable generation and admission ID.
+Pass that exact header to mutating worker tools, including `swarm_report`, `swarm_artifact`,
+`swarm_check_request` and worker queue mutations. The existing worker token remains required:
+the header alone grants no authority. Missing or mismatched headers and expired tokens are
+refused before mutation. Read-only calls do not require this header. Assignment and recorded
+time do not imply that a unit is complete, a check passed, or a continuation should start.
+Connection-backed remote MCP bridges carry the same header in their daemon IPC envelope,
+without changing remote tool arguments or JSON-RPC messages. The daemon-generated bridge
+command supplies it automatically. Repair observers remain service-group workers, not owners
+of the implementation unit, and keep their separate repair authorization.
+
 ## Managed worker checks
 
 `swarm_check_request({checkId})` resolves an approved ID from the frozen pipeline catalog.
