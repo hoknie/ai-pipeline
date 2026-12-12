@@ -38,6 +38,12 @@ export function systemPrompt(
       : 'Save intermediate findings and remaining work early with `swarm_artifact` as `checkpoint.md` (content, at most 12000 characters); update after each completed investigation area or confirmed finding. This saves progress without ending the step. Keep it concise: files and evidence, decisions, checked areas, open questions and next actions. Do not wait until the final report.',
     'Always pass a short summary of what you did. Without swarm_report the step counts as failed.',
   ];
+  if (input.singleUnit) {
+    lines.push(
+      `Single-unit write assignment: ${JSON.stringify(input.singleUnit)}`,
+      'Pass this exact assignment as singleUnit on every mutating swarm tool call (including report, artifact and check requests). It is an identity header, not a secret or proof of completed work. Never replace a revision or reuse it for another attempt or group.',
+    );
+  }
   if (specialist.skills.length > 0) {
     lines.push(`Use these skills for this step: ${specialist.skills.map(skillLabel).join(', ')}.`);
   }

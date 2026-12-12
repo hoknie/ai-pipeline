@@ -1,0 +1,114 @@
+import { rejected } from '../../../../platform/errors/index.ts';
+import {
+  allGroups,
+  findGroup,
+  isServiceGroup,
+  type Attempt,
+  type Group,
+  type RunState,
+} from '../../types/index.ts';
+import { sameUnitScope, singleUnitScope, type UnitScope } from '../../types/unit/index.ts';
+
+/** The persisted intent is the fence, not a bearer credential. */
+export function admitUnit(state: RunState, group: Group, attempt: Attempt): void {
+  const descriptor = state.run.singleUnit;
+  if (!descriptor || descriptor.stepId !== attempt.stepId || isServiceGroup(group)) return;
+  const unit = group.singleUnit ?? { ...descriptor, spentMs: 0, admissions: [] };
+  const previous = unit.admissions.at(-1);
+  if (previous?.attemptSeq === attempt.seq) return;
+  if (previous && !previous.exited) throw rejected('singleUnit previous writer exit is unknown');
+  unit.admissions.push({
+    admissionId: `${state.run.id}/${group.slug}/${attempt.seq}`,
+    attemptSeq: attempt.seq,
+    generation: attempt.generation,
+    elapsedMs: 0,
+    revoked: false,
+    exited: false,
+    spawned: false,
+  });
+  group.singleUnit = unit;
+  attempt.input.singleUnit = singleUnitScope(state, group, attempt)!;
+}
+
+/** Logical retirement revokes immediately; only a physical exit releases the fence. */
+export function reconcileUnitAdmissions(
+  state: RunState,
+  exited?: { group: string; seq: number; treeExited?: boolean },
+  interrupted = false,
+): void {
+  for (const group of allGroups(state)) {
+    for (const admission of group.singleUnit?.admissions ?? []) {
+      const attempt = group.attempts.find((item) => item.seq === admission.attemptSeq);
+      if (!attempt || attempt.status !== 'running' || attempt.reason !== null)
+        admission.revoked = true;
+      // A durable intent without a spawn claim cannot have launched a child. Once
+      // claimed, recovery deliberately keeps the fence: the crash outcome is unknown.
+      if (interrupted && !admission.spawned) {
+        admission.revoked = true;
+        admission.exited = true;
+      }
+      if (
+        exited?.group === group.slug &&
+        exited.seq === admission.attemptSeq &&
+        (exited.treeExited === true || !admission.spawned)
+      ) {
+        admission.exited = true;
+        admission.revoked = true;
+      }
+    }
+  }
+}
+
+export function claimUnitSpawn(state: RunState, scope: UnitScope): void {
+  const group = findGroup(state, scope.groupId);
+  const attempt = group?.attempts.find((item) => item.seq === scope.attemptSeq);
+  const owner = group?.singleUnit?.admissions.at(-1);
+  const expected = group && attempt ? singleUnitScope(state, group, attempt) : undefined;
+  if (
+    !group ||
+    !attempt ||
+    !owner ||
+    !expected ||
+    owner.revoked ||
+    owner.exited ||
+    owner.spawned ||
+    attempt.status !== 'running' ||
+    attempt.reason !== null ||
+    !sameUnitScope(expected, scope)
+  )
+    throw rejected('singleUnit spawn is stale or already claimed');
+  owner.spawned = true;
+}
+
+/** Loss of a private session before spawn changes generation, not the accepted unit or wallet. */
+export function refreshUnitPreparation(state: RunState, slug: string, seq: number): void {
+  const group = findGroup(state, slug);
+  const attempt = group?.attempts.find((item) => item.seq === seq);
+  const owner = group?.singleUnit?.admissions.at(-1);
+  if (!group || !attempt || !owner || owner.attemptSeq !== seq || owner.spawned || owner.revoked)
+    return;
+  owner.generation = attempt.generation;
+  attempt.input.singleUnit = singleUnitScope(state, group, attempt)!;
+}
+
+/** Absolute measurements may be replayed even after retirement; worker tokens cannot send them. */
+export function accountUnitElapsed(state: RunState, scope: UnitScope, elapsedMs: number): void {
+  const group = findGroup(state, scope.groupId);
+  const attempt = group?.attempts.find((item) => item.seq === scope.attemptSeq);
+  const expected = group && attempt ? singleUnitScope(state, group, attempt) : undefined;
+  const unit = group?.singleUnit;
+  const admission = unit?.admissions.find((item) => item.admissionId === scope.admissionId);
+  if (
+    !expected ||
+    !sameUnitScope(expected, scope) ||
+    !unit ||
+    !admission ||
+    !Number.isSafeInteger(elapsedMs) ||
+    elapsedMs < 0
+  )
+    throw rejected('singleUnit elapsed observation has invalid scope or elapsedMs');
+  const delta = Math.max(0, elapsedMs - admission.elapsedMs);
+  if (!Number.isSafeInteger(unit.spentMs + delta)) throw rejected('singleUnit spentMs overflow');
+  admission.elapsedMs = Math.max(admission.elapsedMs, elapsedMs);
+  unit.spentMs += delta;
+}

@@ -77,6 +77,12 @@ function invocationFacts(options: VerificationInputOptions, cwd: string): unknow
     configuration: options.configuration,
     checkCatalogRevision: options.checkCatalogRevision,
     planRevision: options.planRevision,
+    ...(options.inputRev === undefined
+      ? {}
+      : {
+          unitRevision: options.unitRevision,
+          inputRev: options.inputRev,
+        }),
     toolchain: options.toolchain,
     externalInputs: options.externalInputs,
     provenIgnoredOutputs: [...options.provenIgnoredOutputs].sort(),

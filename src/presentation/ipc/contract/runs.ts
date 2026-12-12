@@ -5,22 +5,26 @@ import { HARNESSES, validDeliveryBranchName } from '../../../feature/runs/types/
 import { DELIVERY_MODES } from '../../../feature/swarm-config/types/index.ts';
 import { TAG_NAME_LIMIT } from '../../../feature/tags/types/index.ts';
 import { z } from 'zod';
+import { singleUnitDescriptorSchema, workerUnitFields } from './unit/schemas.ts';
 
 const repairActionParams = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('answer'),
+    ...workerUnitFields,
     token: z.string().min(1),
     group: z.string().min(1),
     answer: z.string().trim().min(1),
   }),
   z.object({
     action: z.literal('retry'),
+    ...workerUnitFields,
     token: z.string().min(1),
     group: z.string().min(1),
     refreshConfig: z.boolean().optional(),
   }),
   z.object({
     action: z.literal('cancel'),
+    ...workerUnitFields,
     token: z.string().min(1),
     group: z.string().min(1).optional(),
     reason: z.string().trim().min(1),
@@ -76,6 +80,7 @@ export const linkInputs = z.array(z.object({ kind: z.string().min(1), target: pa
 const runParams = z
   .object({
     repository: z.string().min(1),
+    singleUnit: singleUnitDescriptorSchema.optional(),
     pipeline: z.string().min(1),
     variant: variantId.optional(),
     provider: providerId.nullable().optional(),

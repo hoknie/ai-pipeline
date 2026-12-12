@@ -17,6 +17,7 @@ import { prepareVerificationReport } from './report-preflight.ts';
 import type { RunVerificationDependencies } from './service.ts';
 import type { VerificationInputOptions } from '../../types/verification/input-options.ts';
 import type { VerificationFingerprint } from '../../types/verification/fingerprint.ts';
+import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
 
 type Prepared = NonNullable<Awaited<ReturnType<VerificationPreflight['prepare']>>>;
 
@@ -102,8 +103,7 @@ export class RunVerificationHandoff {
             ...lease.options(receipt),
             argv: receipt.argv,
             cwd: receipt.cwd,
-            checkCatalogRevision: receipt.revision,
-            planRevision: receipt.inputRev,
+            ...verificationInputRevisions(receipt),
           };
           const before = await collectVerificationHandoffInputs(options);
           const current = await collectVerificationInputs(options);

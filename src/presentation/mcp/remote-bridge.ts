@@ -1,9 +1,11 @@
 import { createInterface } from 'node:readline';
+import type { UnitScope } from '../../feature/runs/types/index.ts';
 export interface RemoteBridgeOptions {
   /** The token of the attempt: the only thing the bridge knows about who it speaks for. */
   token: string;
   /** The name of the server of the specialist the bridge stands for. */
   server: string;
+  singleUnit?: UnitScope;
   input: NodeJS.ReadableStream;
   output: NodeJS.WritableStream;
   /** One request to the daemon; the IPC client of the socket of the attempt. */
@@ -38,7 +40,12 @@ export async function runRemoteBridge(options: RemoteBridgeOptions): Promise<voi
     }
     const id = (message as { id?: unknown }).id;
     try {
-      const answer = (await send('mcp_remote_forward', { token, server, message })) as {
+      const answer = (await send('mcp_remote_forward', {
+        token,
+        server,
+        message,
+        ...(options.singleUnit ? { singleUnit: options.singleUnit } : {}),
+      })) as {
         message?: Record<string, unknown> | null;
       };
       if (answer.message !== null && answer.message !== undefined) {

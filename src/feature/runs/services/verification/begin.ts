@@ -15,6 +15,7 @@ import type { RunEngine } from '../engine.ts';
 import { verificationLogScope, verificationScope } from './context.ts';
 import { approveVerificationInputs, verificationInvocationPaths } from './inputs.ts';
 import type { VerificationRequest } from './service.ts';
+import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
 
 interface BeginDependencies {
   engine: Pick<RunEngine, 'apply'>;
@@ -88,8 +89,7 @@ export async function beginVerification(
   const before = await collectVerificationInputs(
     {
       ...options,
-      checkCatalogRevision: policy.revision,
-      planRevision: JSON.stringify(attempt.input.review.revision),
+      ...verificationInputRevisions(verificationScope(state, group, attempt)),
     },
     managed?.checkPreparation,
   );

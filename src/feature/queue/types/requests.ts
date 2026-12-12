@@ -1,5 +1,11 @@
 import type { AttachmentSource } from '../../attachments/types/index.ts';
-import type { DeliveryBranch, NewGroup, RunCreated } from '../../runs/types/index.ts';
+import type {
+  DeliveryBranch,
+  NewGroup,
+  RunCreated,
+  SingleUnitDescriptor,
+  UnitScope,
+} from '../../runs/types/index.ts';
 import type { DeliveryMode } from '../../swarm-config/types/index.ts';
 
 import type { ItemPatch } from './edit.ts';
@@ -30,6 +36,7 @@ export interface TaskFields {
 
 /** `run` and `queue_add`: a task for the queue of a repository. */
 export interface QueueAddRequest extends TaskFields {
+  singleUnit?: SingleUnitDescriptor | undefined;
   repository: string;
   /** Tag names of the catalog. */
   tags?: string[] | undefined;
@@ -76,6 +83,7 @@ export interface AddedToProject {
 
 /** `worker_queue_add`: a task a specialist adds to the queue of its run's repository. */
 export interface WorkerTaskRequest extends TaskFields {
+  singleUnit?: UnitScope | undefined;
   token: string;
 }
 
@@ -86,6 +94,7 @@ export interface WorkerTaskEditRequest extends Omit<
 > {
   token: string;
   item: string;
+  singleUnit?: UnitScope | undefined;
   after?: string[] | undefined;
   /** Replaces the links of the task except its parent, which stays the run. */
   links?: LinkInput[] | undefined;
@@ -93,6 +102,7 @@ export interface WorkerTaskEditRequest extends Omit<
 
 /** `worker_queue_remove`: a waiting task of its run a specialist removes. */
 export interface WorkerTaskRemoveRequest {
+  singleUnit?: UnitScope | undefined;
   token: string;
   item: string;
 }

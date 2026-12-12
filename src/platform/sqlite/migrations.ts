@@ -265,6 +265,9 @@ export const MIGRATIONS: string[] = [
   IMPROVEMENT_DECISION_PREVIEWS_MIGRATION,
   IMPROVEMENT_CONFIRMATIONS_MIGRATION,
   `ALTER TABLE runs ADD COLUMN continuation_envelope_json TEXT`,
+  `ALTER TABLE runs ADD COLUMN single_unit_json TEXT;
+   ALTER TABLE groups ADD COLUMN single_unit_json TEXT;
+   ALTER TABLE queue_items ADD COLUMN single_unit_json TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

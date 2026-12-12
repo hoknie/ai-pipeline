@@ -11,6 +11,10 @@ import { verificationLogScope, type VerificationInputsProvider } from './context
 import { workerCheckReceipt } from './worker-context.ts';
 import { readContinuationReceipt } from './continuation/receipt.ts';
 import { intactVerificationLog, verificationLogDigest } from './integrity.ts';
+import {
+  verificationInputRevisions,
+  verificationUnitIsCurrent,
+} from '../../types/verification/scope/current.ts';
 
 export interface CheckReadDependencies {
   states: RunStates;
@@ -36,14 +40,14 @@ export async function readCheckStatus(
     const owner = group.attempts.find(
       (one) => one.seq === receipt.attemptSeq && one.generation === receipt.generation,
     );
-    if (receipt.completion && owner) lease = await deps.inputs?.acquire(state, group, owner);
+    if (receipt.completion && owner && verificationUnitIsCurrent(group, receipt))
+      lease = await deps.inputs?.acquire(state, group, owner);
     if (lease)
       current = await collectVerificationInputs({
         ...lease.options(receipt),
         argv: receipt.argv,
         cwd: receipt.cwd,
-        checkCatalogRevision: receipt.revision,
-        planRevision: receipt.inputRev,
+        ...verificationInputRevisions(receipt),
       });
   } catch {
     /* Lack of a consumption barrier means unknown, never cached success. */
@@ -66,6 +70,8 @@ export async function readCheckStatus(
     summary: facts.summary,
     outputAvailable: facts.outputAvailable,
   };
+  if (!verificationUnitIsCurrent(group, receipt))
+    result.freshness = { status: 'stale', reasons: ['accepted-unit-changed'] };
   workerCheckReceipt(deps.states, deps.effects, request.token, request.receiptId);
   return result;
 }

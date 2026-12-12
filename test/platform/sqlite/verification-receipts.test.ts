@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS } from '../../../src/platform/sqlite/migrations.ts';
 import { VERIFICATION_RECEIPTS_MIGRATION } from '../../../src/platform/sqlite/migrations/verification-receipts.ts';
-import { openStorage } from '../../feature/storage.ts';
+import { openStorage, dropSingleUnitColumns } from '../../feature/storage.ts';
 import { run, step, runningAttempt } from '../../feature/runs/helpers.ts';
 import { observation } from '../../feature/runs/verification/helpers.ts';
 import { transition } from '../../../src/feature/runs/machine/index.ts';
@@ -70,6 +70,7 @@ describe('verification receipts additive migration', () => {
       };
       storage.runs.saveRun(state);
       storage.database.exec('DROP TABLE verification_receipts');
+      dropSingleUnitColumns(storage.database.connection);
       storage.database.exec('ALTER TABLE runs DROP COLUMN verification_policy_json');
       storage.database.exec('ALTER TABLE runs DROP COLUMN continuation_envelope_json');
       storage.database.exec(

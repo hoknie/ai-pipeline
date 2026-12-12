@@ -7,6 +7,10 @@ import { collectVerificationInputs } from '../../effects/verification-inputs/ind
 import type { VerificationInputsProvider } from '../context.ts';
 import { readContinuationReceipt } from './receipt.ts';
 import { readContinuationTree } from './tree.ts';
+import {
+  verificationInputRevisions,
+  verificationUnitIsCurrent,
+} from '../../../types/verification/scope/current.ts';
 
 export interface ContinuationReadDependencies {
   inputs?: VerificationInputsProvider;
@@ -53,22 +57,24 @@ export async function readContinuationFacts(
       const owner = group.attempts.find(
         (a) => a.seq === receipt.attemptSeq && a.generation === receipt.generation,
       );
-      if (ready && owner && receipt.completion)
+      if (ready && owner && receipt.completion && verificationUnitIsCurrent(group, receipt))
         lease = await deps.inputs?.acquire(state, group, owner);
       if (lease)
         current = await collectVerificationInputs({
           ...lease.options(receipt),
           argv: receipt.argv,
           cwd: receipt.cwd,
-          checkCatalogRevision: receipt.revision,
-          planRevision: receipt.inputRev,
+          ...verificationInputRevisions(receipt),
         });
     } catch {
       // Restarted or revoked witnesses cannot establish freshness from a later tree.
     } finally {
       await lease?.release();
     }
-    checks.push(await readContinuationReceipt(receipt, current, deps.logs, 'system'));
+    const fact = await readContinuationReceipt(receipt, current, deps.logs, 'system');
+    if (!verificationUnitIsCurrent(group, receipt))
+      fact.freshness = { status: 'stale', reasons: ['accepted-unit-changed'] };
+    checks.push(fact);
   }
   return { tree, checks };
 }

@@ -21,6 +21,8 @@ export interface ContinuationCheckFact {
     attemptSeq: number;
     generation: number | null;
     revision: string;
+    planRevision?: string;
+    unitRevision?: string;
     inputRev: string;
     scope: 'target' | 'final';
   };

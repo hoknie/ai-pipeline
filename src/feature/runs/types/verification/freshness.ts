@@ -14,6 +14,7 @@ export interface VerificationReceiptFreshness {
     | 'current-inputs-unknown'
     | 'log-unverified'
     | 'inputs-incomplete'
+    | 'accepted-unit-changed'
   )[];
 }
 

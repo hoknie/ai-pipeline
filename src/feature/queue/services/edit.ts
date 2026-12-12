@@ -137,6 +137,7 @@ export class QueueEdit {
       params.variant ?? existing.variant,
       skip ?? existing.skip,
       params.provider === undefined ? existing.provider : params.provider,
+      existing.singleUnit ?? undefined,
     );
   }
 

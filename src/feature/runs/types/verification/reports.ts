@@ -7,7 +7,16 @@ import { sameVerificationScope } from './receipt.ts';
 
 export type VerificationReportScope = Pick<
   VerificationReceiptV1,
-  'runId' | 'groupId' | 'stepId' | 'unitId' | 'attemptSeq' | 'generation' | 'revision' | 'inputRev'
+  | 'runId'
+  | 'groupId'
+  | 'stepId'
+  | 'unitId'
+  | 'attemptSeq'
+  | 'generation'
+  | 'revision'
+  | 'inputRev'
+  | 'planRevision'
+  | 'unitRevision'
 >;
 
 /** Ephemeral daemon facts collected for THIS use, not a persisted validation decision. */
@@ -47,11 +56,7 @@ export function resolveVerificationReport(
     if (receipt.v !== 1) return fail('unsupported verification receipt version');
     if (receipt.provenance.channel !== 'daemon')
       return fail('untrusted verification receipt provenance');
-    if (
-      Object.entries(context.scope).some(
-        ([key, value]) => receipt[key as keyof VerificationReportScope] !== value,
-      )
-    )
+    if (!sameVerificationScope(receipt, { ...context.scope, scope: receipt.scope }))
       return fail('foreign or stale verification receipt scope');
     if (receipt.scope !== 'final')
       return fail('required verification receipt must have final scope');

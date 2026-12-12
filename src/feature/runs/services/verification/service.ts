@@ -25,6 +25,7 @@ import {
 import { intactVerificationLog, verificationLogDigest } from './integrity.ts';
 import { approveVerificationInputs, assertVerificationInvocation } from './inputs.ts';
 import { beginVerification } from './begin.ts';
+import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
 
 export interface VerificationRequest {
   runId: string;
@@ -162,8 +163,7 @@ export class RunVerificationService implements VerificationPreflight {
         ...options,
         argv: receipt.argv,
         cwd: receipt.cwd,
-        checkCatalogRevision: receipt.revision,
-        planRevision: receipt.inputRev,
+        ...verificationInputRevisions(receipt),
       });
     } catch {
       // Deleted/replaced cwd or unreadable inputs do not discard the bound exit event.
@@ -247,8 +247,7 @@ export class RunVerificationService implements VerificationPreflight {
             ...options,
             argv: receipt.argv,
             cwd: receipt.cwd,
-            checkCatalogRevision: policy.revision,
-            planRevision: JSON.stringify(attempt.input.review!.revision),
+            ...verificationInputRevisions(verificationScope(state, group, attempt)),
           });
         }
         if (

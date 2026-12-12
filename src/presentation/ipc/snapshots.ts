@@ -145,6 +145,7 @@ export class Snapshots {
     group: Group;
     worktree: string;
     log: { seq: number; lines: string[] } | null;
+    unitVisible?: boolean;
   }): GroupView {
     const { state, group, worktree, log } = details;
     const { delivery, runs, now } = this.services;
@@ -157,6 +158,7 @@ export class Snapshots {
       now(),
       delivery.diffs.diffOf(state.run.id, group.slug),
       runs.engine.waitOf,
+      details.unitVisible,
     );
   }
 

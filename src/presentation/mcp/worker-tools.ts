@@ -20,6 +20,7 @@ import { VERDICTS, WORKER_TOOLS } from '../../feature/agents/types/index.ts';
 import { packageVersion } from '../../platform/build/index.ts';
 import { invalid } from '../../platform/errors/index.ts';
 import { attempt, type Send } from './tools.ts';
+import { workerUnitFields } from '../ipc/contract/unit/schemas.ts';
 import {
   reviewReportSchema,
   implementationReportSchema,
@@ -46,6 +47,30 @@ export function workerKit(options: WorkerOptions) {
 
 export type WorkerKit = ReturnType<typeof workerKit>;
 
+const questionsSchema = z
+  .array(
+    z.object({
+      text: z.string().trim().min(1).max(QUESTION_TEXT_LIMIT),
+      options: z
+        .array(z.string().trim().min(1).max(OPTION_LIMIT))
+        .min(1)
+        .max(OPTIONS_LIMIT)
+        .optional()
+        .describe('Answer choices when the answer is a clear choice'),
+      recommendation: z
+        .string()
+        .trim()
+        .min(1)
+        .max(RECOMMENDATION_LIMIT)
+        .optional()
+        .describe('Your recommended answer'),
+    }),
+  )
+  .min(1)
+  .max(QUESTIONS_LIMIT)
+  .optional()
+  .describe('Only with needs_human: independent questions for the person');
+
 export function registerReport(kit: WorkerKit): void {
   const { options, server } = kit;
   server.registerTool(
@@ -55,6 +80,7 @@ export function registerReport(kit: WorkerKit): void {
       description:
         'Call this exactly once as your last action. verdict: "done" when the step is complete; "rejected" when the received work must be redone (put concrete remarks into feedback); "needs_human" when a person must decide (put the question into feedback, or pass several independent questions as questions, each with a recommendation and, for a clear choice, options; set human_only when only a person may answer, for example when you ask for a personal look at the result).',
       inputSchema: {
+        ...workerUnitFields,
         review: reviewReportSchema
           .optional()
           .describe(
@@ -77,29 +103,7 @@ export function registerReport(kit: WorkerKit): void {
           .max(FEEDBACK_LIMIT)
           .optional()
           .describe('Required for rejected; for needs_human required unless questions is given'),
-        questions: z
-          .array(
-            z.object({
-              text: z.string().trim().min(1).max(QUESTION_TEXT_LIMIT),
-              options: z
-                .array(z.string().trim().min(1).max(OPTION_LIMIT))
-                .min(1)
-                .max(OPTIONS_LIMIT)
-                .optional()
-                .describe('Answer choices when the answer is a clear choice'),
-              recommendation: z
-                .string()
-                .trim()
-                .min(1)
-                .max(RECOMMENDATION_LIMIT)
-                .optional()
-                .describe('Your recommended answer'),
-            }),
-          )
-          .min(1)
-          .max(QUESTIONS_LIMIT)
-          .optional()
-          .describe('Only with needs_human: independent questions for the person'),
+        questions: questionsSchema,
         human_only: z
           .boolean()
           .optional()
@@ -108,10 +112,21 @@ export function registerReport(kit: WorkerKit): void {
           ),
       },
     },
-    ({ verdict, summary, feedback, questions, human_only, review, implementation, strategy }) =>
+    ({
+      verdict,
+      summary,
+      feedback,
+      questions,
+      human_only,
+      review,
+      implementation,
+      strategy,
+      singleUnit,
+    }) =>
       attempt(async () => {
         await options.send('report', {
           token: options.token,
+          ...(singleUnit ? { singleUnit } : {}),
           verdict,
           summary,
           feedback: feedback ?? null,
@@ -135,6 +150,7 @@ export function registerArtifact(kit: WorkerKit): void {
       description:
         'Publish a file of this step (a report, a log, a template) as an artifact of the group. Artifacts are stored by the daemon outside of git, are shown in the panel on the Artifacts tab and never reach the delivered diff. Pass the text as content (best for reports and logs), or path to an existing file of your worktree that git ignores (build output, tmp/): a file that git tracks would be committed. Files named *.md and *.log can be previewed in the panel, others are downloaded. Publishing the same file_name again in this step replaces the artifact. Use checkpoint.md (at most 12000 characters) for intermediate findings, checked areas and next actions: the newest checkpoint of the same step and specialist is restored on a later attempt, including after timeout or daemon restart. It does not complete the step or publish a review verdict. Then call swarm_report as usual.',
       inputSchema: {
+        ...workerUnitFields,
         file_name: z
           .string()
           .max(ARTIFACT_FILE_NAME_LIMIT)
@@ -159,13 +175,14 @@ export function registerArtifact(kit: WorkerKit): void {
           .describe('A file inside your worktree, at most 16 MiB; pass either content or path'),
       },
     },
-    ({ file_name, title, content, path }) =>
+    ({ file_name, title, content, path, singleUnit }) =>
       attempt(async () => {
         if ((content === undefined) === (path === undefined)) {
           throw invalid('mcp.invalid_arguments', 'pass either content or path');
         }
         const result = (await options.send('artifact_publish', {
           token: options.token,
+          ...(singleUnit ? { singleUnit } : {}),
           fileName: file_name,
           ...(title !== undefined ? { title } : {}),
           ...(content !== undefined ? { content } : {}),

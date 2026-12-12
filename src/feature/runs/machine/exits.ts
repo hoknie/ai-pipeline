@@ -47,15 +47,8 @@ import { reviewQuestion } from './texts.ts';
 import { finishRecovery } from './review/cycle.ts';
 import { acceptHandoff, askFromReport, lateUsage, stageHandoff } from './review/handoff.ts';
 import { recordExitEvidence } from './review/handoff.ts';
-
-/** The failure of an exited attempt; a report sent before the limit ran out counts as usual. */
-function exitFailure(attempt: Attempt, exit: AttemptExit): FailReason | null {
-  const limited =
-    (exit.failure?.kind === 'usage_limit' || exit.failure?.kind === 'network') &&
-    attempt.report !== null;
-  if (limited) return null;
-  return exit.failure ?? (attempt.report === null ? { kind: 'no_report' } : null);
-}
+import { deferUnitExit } from './unit/exits.ts';
+import { exitFailure } from './review/exit-failure.ts';
 
 function isFailoverError(kind: FailReason['kind']): boolean {
   return (
@@ -128,6 +121,7 @@ function failAttempt(
 
 export function attemptExited(m: Ctx, slug: string, seq: number, exit: AttemptExit): void {
   const group = groupOf(m, slug);
+  if (deferUnitExit(group, seq, exit)) return;
   const exiting = group.attempts.find((item) => item.seq === seq);
   if (exiting?.awaitingExit) delete exiting.awaitingExit;
   const attempt = runningAttempt(group, seq);

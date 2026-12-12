@@ -7,12 +7,14 @@ import type { AgentsService } from '../../agents/services/index.ts';
 import type { AgentTranscript, TranscriptEntry } from '../../agents/types/index.ts';
 import {
   findGroup,
+  assertUnitScope,
   limitHolds,
   parseRunReference,
   specialistOfStep,
   stepsOf,
   type Group,
   type RunState,
+  type UnitScope,
 } from '../types/index.ts';
 
 import type { RunEffects } from './effects/effects.ts';
@@ -24,6 +26,8 @@ export interface GroupDetails {
   group: Group;
   worktree: string;
   log: { seq: number; lines: string[] } | null;
+  /** Only the owning worker may read the new unit area; legacy overview stays shared. */
+  unitVisible?: boolean;
 }
 
 /** A run a specialist reads: its state, the tasks of its groups and one group in detail. */
@@ -90,6 +94,7 @@ export class RunReads {
   remoteServer(
     token: string,
     server: string,
+    singleUnit?: UnitScope,
   ):
     | { ok: true; project: string; connection: string }
     | { ok: false; code: 'attempt_finished' | 'server_not_allowed' } {
@@ -99,6 +104,11 @@ export class RunReads {
     const group = key && state ? findGroup(state, key.group) : undefined;
     const attempt = key && group ? group.attempts.find((one) => one.seq === key.seq) : undefined;
     if (!state || !group || !attempt || attempt.status !== 'running') {
+      return { ok: false, code: 'attempt_finished' };
+    }
+    try {
+      assertUnitScope(state, group, attempt, singleUnit);
+    } catch {
       return { ok: false, code: 'attempt_finished' };
     }
     const step = stepsOf(state.run, group)[attempt.stepIndex];
@@ -128,7 +138,8 @@ export class RunReads {
     const attempt = key
       ? own && findGroup(own, key.group)?.attempts.find((candidate) => candidate.seq === key.seq)
       : undefined;
-    if (!own || attempt?.status !== 'running') throw rejected('unknown or expired report token');
+    if (!key || !own || attempt?.status !== 'running')
+      throw rejected('unknown or expired report token');
     const reference = parseRunReference(params.run);
     if (!reference) {
       throw rejected(`\`${params.run}\` is not a run id, a task number or a link to a run`);
@@ -150,7 +161,13 @@ export class RunReads {
     return {
       state,
       tasks: state.groups.map(({ slug, title, task }) => ({ slug, title, task })),
-      group: slug === null ? null : this.group(id, slug, params.tailLines),
+      group:
+        slug === null
+          ? null
+          : {
+              ...this.group(id, slug, params.tailLines),
+              unitVisible: id === key.run && slug === key.group,
+            },
     };
   }
 

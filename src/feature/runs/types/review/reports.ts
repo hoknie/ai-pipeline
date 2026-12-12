@@ -3,6 +3,7 @@ import type { Attempt, Report } from '../attempt.ts';
 import type { Group } from '../group.ts';
 import { reviewHistory } from './history.ts';
 import { sameVerificationFacts } from '../verification/equality.ts';
+import { singleUnitView } from '../unit/index.ts';
 import {
   resolveVerificationReport,
   type VerificationReportContext,
@@ -52,17 +53,21 @@ export function validateCycleReport(
   )
     return 'resolution refers to an unknown finding';
   if (assignment.verification) {
+    const unit = singleUnitView(group);
+    const accepted = unit?.stepId === attempt.stepId ? unit : undefined;
     if (!verification || !sameVerificationFacts(verification.policy, assignment.verification))
       return 'missing current daemon verification facts for frozen policy';
     if (
       verification.scope.runId !== assignment.revision!.run ||
       verification.scope.groupId !== group.slug ||
       verification.scope.stepId !== attempt.stepId ||
-      verification.scope.unitId !== attempt.stepId ||
+      verification.scope.unitId !== (accepted?.unitId ?? attempt.stepId) ||
+      verification.scope.planRevision !== accepted?.planRevision ||
+      verification.scope.unitRevision !== accepted?.unitRevision ||
       verification.scope.revision !== assignment.verification.revision ||
       verification.scope.attemptSeq !== attempt.seq ||
       verification.scope.generation !== attempt.generation ||
-      verification.scope.inputRev !== JSON.stringify(assignment.revision)
+      verification.scope.inputRev !== (accepted?.inputRev ?? JSON.stringify(assignment.revision))
     )
       return 'daemon verification context belongs to another attempt';
     return resolveVerificationReport(implementation, assignment.requiredChecks, verification)

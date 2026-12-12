@@ -16,7 +16,7 @@ export const remoteHandlers = {
     const id = params.message.id;
     const isRequest = id !== undefined && id !== null;
     const answer = (code: string) => ({ message: isRequest ? failure(id, code) : null });
-    const found = services.runs.reads.remoteServer(params.token, params.server);
+    const found = services.runs.reads.remoteServer(params.token, params.server, params.singleUnit);
     if (!found.ok) return answer(found.code);
     try {
       const message = await services.serviceRegistry.forwarder.forward({
@@ -25,6 +25,17 @@ export const remoteHandlers = {
         project: found.project,
         connection: found.connection,
         message: params.message,
+        assertAdmission: () => {
+          const current = services.runs.reads.remoteServer(
+            params.token,
+            params.server,
+            params.singleUnit,
+          );
+          if (!current.ok) throw new RegistryFailure(current.code);
+          if (current.project !== found.project || current.connection !== found.connection) {
+            throw new RegistryFailure('server_not_allowed');
+          }
+        },
       });
       return { message };
     } catch (error) {

@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { rejected } from '../../../platform/errors/index.ts';
 import type { RunsServices } from '../../runs/services/index.ts';
-import { attemptStepLabel, findGroup } from '../../runs/types/index.ts';
+import {
+  assertUnitScope,
+  attemptStepLabel,
+  findGroup,
+  type UnitScope,
+} from '../../runs/types/index.ts';
 import type { ArtifactsPublishPort } from '../ports/index.ts';
 import {
   artifactStorageFor,
@@ -31,6 +36,7 @@ export interface ArtifactDependencies {
 
 /** A file a specialist publishes from its attempt: its content or a path in the worktree. */
 export interface ArtifactPublication {
+  singleUnit?: UnitScope | undefined;
   token: string;
   fileName: string;
   title?: string | undefined;
@@ -140,6 +146,7 @@ export class ArtifactService {
     if (!group || !attempt || attempt.status !== 'running') {
       throw rejected('unknown or expired report token');
     }
+    assertUnitScope(state, group, attempt, params.singleUnit);
     const bytes =
       params.content !== undefined
         ? Buffer.from(params.content, 'utf8')
@@ -151,6 +158,7 @@ export class ArtifactService {
       if (runs.effects.attemptFor(params.token)?.seq !== key.seq || attempt.status !== 'running') {
         throw rejected('unknown or expired report token');
       }
+      assertUnitScope(state, group, attempt, params.singleUnit);
       const id = await this.store(state.run.id, group.slug, attempt, params, bytes);
       this.dependencies.publish.runChanged(state);
       return { id };

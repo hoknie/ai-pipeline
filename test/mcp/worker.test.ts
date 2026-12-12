@@ -440,9 +440,13 @@ describe('worker MCP server', () => {
         'skip',
         'after',
         'links',
+        'singleUnit',
       ].sort(),
     );
-    expect(Object.keys(remove?.inputSchema.properties ?? {})).toEqual(['item']);
+    expect(Object.keys(remove?.inputSchema.properties ?? {}).sort()).toEqual([
+      'item',
+      'singleUnit',
+    ]);
     const add = tools.find((tool) => tool.name === 'swarm_queue_add');
     expect(add?.description).toContain('swarm_queue_edit');
     expect(add?.description).toContain('swarm_queue_remove');
