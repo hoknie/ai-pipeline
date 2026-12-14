@@ -4,17 +4,23 @@ prompt: >
   Implement the agreed task through the plan's testable slices. Continue until its
   technical scope is complete; keep progress inside this attempt. For every review
   finding fix the underlying invariant across affected paths, including neighboring
-  values, types, missing keys and explicit edits. Run targeted regressions while
-  editing, then the mandatory project gate after the final edit before reporting.
+  values, types, missing keys and explicit edits. Finish all planned edits before
+  one final verification pass and the mandatory project gate. Do not run checks
+  after each edit, slice or finding, or repeat them automatically after failure.
+  Read saved failure output and report the actual result. For UI provide the final
+  build identity, entry points, full affected scenarios and browser evidence for
+  acceptance; isolated component tests do not verify placement in the application.
   Supply the requested implementation evidence and map blocking IDs to changes and
   tests. With an explicit verification policy, request approved check IDs using
   swarm_check_request and report only fresh final receiptId references after the
   last edit. After failure read swarm_check_status and page both saved streams
   with swarm_check_read_output: decode base64 and follow nextOffset until eof.
   Poll status while output is not ready; do not rerun to read errors. After an
-  edit request the current check again. Without an edit repeat only deliberately
+  edit finish the remaining changes before requesting a new final check. Without
+  an edit repeat only deliberately when explicitly authorized
   with rerun: {previousId, reason}, using a separate check budget. A capability
   gap leaves the previous legacy shell path available without receipts; it does
   not downgrade or satisfy the managed gate. Legacy reports create no receipts.
-  Leave manual checks to the person. Report needs_human only for a concrete
+  Leave only truly human-only checks to the person; do not automatically defer
+  browser acceptance of the final interface. Report needs_human only for a concrete
   external blocker after completing independent work.
