@@ -38,6 +38,7 @@ import type { GeneratorPort } from '../feature/improvements/ports/index.ts';
 import type { AnalyzerPort } from '../feature/improvements/ports/index.ts';
 import { createNotifications } from './notifications/index.ts';
 import { createLifecycle } from './lifecycle.ts';
+import { readFeatureFlags, type FeatureFlags } from './feature-flags/read.ts';
 import { DEFAULT_TIMINGS, type DaemonTimings } from './timings.ts';
 import { declarePorts, runFiles, type Ports } from './wiring.ts';
 import type { ApplicationContext } from './context/types.ts';
@@ -88,6 +89,7 @@ export interface Application {
   /** Path of the daemon socket. */
   readonly socket: string;
   readonly timings: DaemonTimings;
+  readonly featureFlags: FeatureFlags;
   readonly database: Database;
   readonly services: DaemonServices;
   handle(request: Request, actor?: string): Promise<unknown>;
@@ -246,6 +248,7 @@ function createContext(options: ApplicationOptions, ports: Ports): ApplicationCo
 export function createApplication(options: ApplicationOptions): Application {
   const { wiring, ports } = declarePorts();
   const context = createContext(options, ports);
+  const featureFlags = readFeatureFlags(context.environment);
   const { database, timings } = context;
   const lower = createLower(context);
   const availability = createImprovementAvailability({ ...lower, now: context.now });
@@ -293,6 +296,7 @@ export function createApplication(options: ApplicationOptions): Application {
     timings,
     database,
     services,
+    featureFlags,
     handle: (request, actorId) => handle(request, { ...ipc, actor: actorOfRequest(actorId) }),
     subscribe: (send, logs) => publisher.subscribe(send, logs),
     start: () => startApplication(services, lifecycle),

@@ -23,6 +23,39 @@ The daemon serves the [web panel](../web/README.md), so stopping it needs a deci
 - `stop --web` stops the daemon and keeps serving the panel in this process, at its address and with its token. This stand-in never starts the daemon by itself.
 - Once a daemon runs again ("Start daemon" in the panel, `aip daemon start` or any other `aip` command), the stand-in hands the panel back to it with the token and exits. `aip web stop` stops the stand-in.
 
+## Experimental feature flags
+
+Experiments opt in through the daemon's environment: `EXPERIMENTAL_<NAME>`.
+Names are case-sensitive and must match `^[A-Z][A-Z0-9_]*$` (for example,
+`PREVIEW` or `FAST_V2`). Only `1` and `true` enable a flag; surrounding whitespace
+and the value's letter case are ignored. Missing variables, empty values, `0`,
+`false`, invalid names and all other values leave the experiment disabled without
+preventing startup.
+
+For a hypothetical `PREVIEW` experiment, start a new daemon with:
+
+```sh
+EXPERIMENTAL_PREVIEW=1 aip daemon restart
+```
+
+This sets the environment of the newly started daemon, not just a client connected
+to an existing daemon. Restart refuses while agents or a merge are working; wait
+for them to finish rather than forcing a stop. One snapshot applies to every
+repository and task served by that daemon until its next start. Changing a
+client's environment does not switch flags in an already running daemon.
+
+To roll back, remove the variable from the daemon's launch environment (including
+any shell exports or service configuration) and run `aip daemon restart` again.
+Alternatively, explicitly disable it for that launch:
+
+```sh
+EXPERIMENTAL_PREVIEW=0 aip daemon restart
+```
+
+`PREVIEW` is only an example, not a built-in feature. A flag has no effect unless
+a feature consumes it; flags alone do not change any page. No repository
+configuration, database migration or rebuild is needed to switch a flag.
+
 ## Replacing an old build
 
 The daemon and its clients (the CLI, `aip mcp`, `aip web`) compare builds. A build is the version of `aip` together with its code, so a rebuild without a version bump is a different build.
