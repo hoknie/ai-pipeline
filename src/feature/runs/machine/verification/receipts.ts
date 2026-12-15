@@ -12,6 +12,7 @@ import { compareVerificationFingerprints } from '../../types/verification/finger
 import { sameVerificationFacts } from '../../types/verification/equality.ts';
 import { currentVerificationScope } from '../../types/verification/scope/current.ts';
 import type { Ctx } from '../events.ts';
+import { finalUnitContext } from '../../types/unit-plan/final.ts';
 import {
   CHECK_ADMISSION_LIMIT,
   CHECK_TIMEOUT_MS,
@@ -28,7 +29,7 @@ function fence(m: Ctx, scope: VerificationScope): void {
     attempt.seq !== scope.attemptSeq ||
     attempt.stepId !== scope.stepId ||
     attempt.generation !== scope.generation ||
-    attempt.status !== 'running' ||
+    (attempt.status !== 'running' && !finalUnitContext(m.state, group!, attempt)) ||
     attempt.input.review?.verification?.v !== 1 ||
     scope.revision !== attempt.input.review.verification.revision ||
     !attempt.input.review.revision ||

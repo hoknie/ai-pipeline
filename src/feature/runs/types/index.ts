@@ -1,4 +1,7 @@
 export * from './attempt.ts';
+export * from './unit-plan/model.ts';
+export * from './unit-plan/validate.ts';
+export { captureUnitPolicies } from './unit/snapshot.ts';
 export * from './verification/logs.ts';
 export * from './constants.ts';
 export * from './create.ts';

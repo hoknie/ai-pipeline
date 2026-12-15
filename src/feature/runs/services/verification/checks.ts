@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { executeVerification } from '../effects/verification-execution/execute.ts';
 import { recoverManagedChecks } from '../effects/verification-execution/recover.ts';
-import { assertUnitScope, findGroup, type RunState, type UnitScope } from '../../types/index.ts';
+import { type RunState, type UnitScope } from '../../types/index.ts';
 import type { VerificationReceiptV1 } from '../../types/verification/receipt.ts';
 import { rejected } from '../../../../platform/errors/index.ts';
 import type {
@@ -15,6 +15,14 @@ import { beginVerification } from './begin.ts';
 import { authorizeCheck } from './authorization.ts';
 import { activeCheckWorker } from './worker-context.ts';
 import { readCheckOutput, readCheckStatus, type CheckReadDependencies } from './check-reads.ts';
+import {
+  finalCheckContext,
+  runUnitFinal,
+  resolveCheckContext,
+  type VerificationCheckJob,
+  checkStillAuthorized,
+  checksAreActive,
+} from './unit-plan/final.ts';
 
 export interface RunChecksDependencies extends CheckReadDependencies {
   verification: RunVerificationService;
@@ -24,20 +32,9 @@ export interface RunChecksDependencies extends CheckReadDependencies {
 
 /** Worker-facing managed path. No daemon observation or log-writing authority escapes it. */
 export class RunChecksService {
+  private readonly trustedFinal = new Map<string, ReturnType<typeof activeCheckWorker>>();
   private readonly dependencies: RunChecksDependencies;
-  private readonly active = new Map<
-    string,
-    {
-      receipt: VerificationReceiptV1;
-      admission: VerificationExecutionAdmission;
-      controller: AbortController;
-      promise: Promise<unknown>;
-      lease?: VerificationExecutionLease;
-      cleaned: boolean;
-      released: boolean;
-      registering: boolean;
-    }
-  >();
+  private readonly active = new Map<string, VerificationCheckJob>();
   private readonly pending = new Map<string, number>();
   private readonly preparations = new Map<Promise<unknown>, AbortController>();
   private closed = false;
@@ -52,8 +49,7 @@ export class RunChecksService {
 
   async request(request: WorkerCheckRequest): Promise<WorkerCheckResult> {
     const deps = this.dependencies;
-    const context = activeCheckWorker(deps.states, deps.effects, request.token);
-    assertUnitScope(context.state, context.group, context.attempt, request.singleUnit);
+    const context = this.context(request.token, request.singleUnit);
     if (this.closed || deps.engine.stopping || deps.engine.reconciling)
       throw rejected('daemon is stopping or reconciling; managed checks are closed');
     if (!context.attempt.input.review?.verification)
@@ -122,8 +118,7 @@ export class RunChecksService {
       if (deps.now() >= control.deadline) throw rejected('managed check preparation timed out');
       if (this.closed || deps.engine.stopping || deps.engine.reconciling)
         throw rejected('daemon is stopping or reconciling; managed checks are closed');
-      const context = activeCheckWorker(deps.states, deps.effects, request.token);
-      assertUnitScope(context.state, context.group, context.attempt, request.singleUnit);
+      const context = this.context(request.token, request.singleUnit);
       authorizeCheck(context.state, context.group, context.attempt, request.checkId);
       if (!deps.logs) throw rejected('managed check output storage is unavailable');
       const begun = await beginVerification(
@@ -142,6 +137,16 @@ export class RunChecksService {
         admission.redaction,
         {
           ...(request.rerun ? { rerun: request.rerun } : {}),
+          ...(this.trustedFinal.has(request.token)
+            ? {
+                retryFinal: true,
+                timeoutMs: Math.max(
+                  1,
+                  context.group.unitPlan!.final!.reservedMs -
+                    (deps.now() - context.group.unitPlan!.final!.startedAt),
+                ),
+              }
+            : {}),
           checkPreparation: () => {
             control.signal.throwIfAborted();
             if (deps.now() >= control.deadline)
@@ -162,19 +167,33 @@ export class RunChecksService {
   status(request: Parameters<typeof readCheckStatus>[1]) {
     return readCheckStatus(this.dependencies, request);
   }
+  runFinal(
+    state: RunState,
+    slug: string,
+    seq: number,
+    beforeStart?: () => Promise<void>,
+  ): Promise<void> {
+    return runUnitFinal(
+      finalCheckContext(state, slug, seq),
+      this.dependencies.engine,
+      this.dependencies.now,
+      this.trustedFinal,
+      (request) => this.request(request),
+      async (id) => {
+        await this.active.get(id)?.promise;
+      },
+      beforeStart,
+    );
+  }
+
+  private context(token: string, scope?: UnitScope) {
+    return resolveCheckContext(this.dependencies, this.trustedFinal, token, scope);
+  }
   readOutput(request: Parameters<typeof readCheckOutput>[1]) {
     return readCheckOutput(this.dependencies, request);
   }
   hasActive(runId: string, group: string): boolean {
-    return (
-      this.pending.has(`${runId}/${group}`) ||
-      [...this.admissions.values()].some(
-        (scope) => scope.runId === runId && scope.group === group,
-      ) ||
-      [...this.active.values()].some(
-        (job) => job.receipt.runId === runId && job.receipt.groupId === group,
-      )
-    );
+    return checksAreActive(runId, group, this.pending, this.admissions, this.active);
   }
 
   private async release(admission: VerificationExecutionAdmission): Promise<void> {
@@ -224,8 +243,7 @@ export class RunChecksService {
       fence: () =>
         deps.engine.serial(async () => {
           if (deps.engine.stopping) throw rejected('daemon is stopping');
-          const current = activeCheckWorker(deps.states, deps.effects, token);
-          assertUnitScope(current.state, current.group, current.attempt, singleUnit);
+          const current = this.context(token, singleUnit);
           if (
             current.state.run.id !== receipt.runId ||
             current.group.slug !== receipt.groupId ||
@@ -256,15 +274,7 @@ export class RunChecksService {
     this.dependencies.execution?.changed?.(state);
     for (const job of this.active.values()) {
       if (job.receipt.runId !== state.run.id) continue;
-      const group = findGroup(state, job.receipt.groupId);
-      const attempt = group?.attempts.at(-1);
-      if (
-        group?.status !== 'running' ||
-        attempt?.status !== 'running' ||
-        attempt.seq !== job.receipt.attemptSeq ||
-        attempt.generation !== job.receipt.generation
-      )
-        job.controller.abort();
+      if (!checkStillAuthorized(state, job.receipt)) job.controller.abort();
     }
   }
 

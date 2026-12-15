@@ -60,17 +60,15 @@ export function stagnantRounds(group: Group, reviewerStep: string): number {
   let previous: ReviewFinding[] = [];
   let count = 0;
   let previousSeq = 0;
+  const recoveries = group.attempts.filter(
+    (item) =>
+      item.input.review?.role === 'recovery' && item.input.review.reviewerStep === reviewerStep,
+  );
+  // Only the plan-owning cycle adds replacements; other cycles and legacy keep their resets.
+  const replacements = group.unitPlan && recoveries.some((item) => item.report?.plan);
+  const resets = replacements ? recoveries.slice(0, 1) : recoveries;
   for (const attempt of reviewHistory(group, reviewerStep)) {
-    if (
-      group.attempts.some(
-        (item) =>
-          item.seq > previousSeq &&
-          item.seq < attempt.seq &&
-          item.input.review?.role === 'recovery' &&
-          item.input.review.reviewerStep === reviewerStep,
-      )
-    )
-      count = 0;
+    if (resets.some((item) => item.seq > previousSeq && item.seq < attempt.seq)) count = 0;
     const review = attempt.report?.review;
     if (!review) continue;
     const blocking = previous.filter(blocksReview);
@@ -157,14 +155,27 @@ export function reviewAssignment(
           : {}),
     },
     reviewerStep: reviewer.id,
-    findings: openFindings(group, reviewer.id),
+    findings: assignedFindings(group, reviewer.id, role),
     requiredChecks: [...(verification?.requiredChecks ?? policy.requiredChecks)],
     ...(verification ? { verification: structuredClone(verification.policy) } : {}),
     ...(implementation?.report?.implementation
-      ? { implementation: implementation.report.implementation }
+      ? {
+          implementation:
+            implementation.report.finalImplementation ?? implementation.report.implementation,
+        }
       : {}),
     ...(strategy ? { strategy } : {}),
   };
+}
+
+function assignedFindings(
+  group: Group,
+  reviewer: string,
+  role: ReviewAssignment['role'],
+): ReviewFinding[] {
+  const unit =
+    role === 'implementation' ? group.unitPlan?.revision.units[group.unitPlan.cursor] : undefined;
+  return openFindings(group, reviewer).filter((f) => !unit || unit.findingRefs.includes(f.id));
 }
 
 export function findingsText(findings: ReviewFinding[]): string {

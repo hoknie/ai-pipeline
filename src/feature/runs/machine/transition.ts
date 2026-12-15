@@ -62,6 +62,8 @@ import { commitFailed } from './review/handoff.ts';
 import { setProvider } from './provider/index.ts';
 import { setVariant } from './variant/index.ts';
 import { deferAttempt } from './issuance/defer.ts';
+import { finishFinal, projectUnitStatus, resumeUnitFinals } from './unit-plan/revision.ts';
+import { retryUnitFinal } from './unit-plan/retry.ts';
 import {
   verificationStarted,
   verificationObserved,
@@ -131,6 +133,11 @@ function commitFailedEvent(m: Ctx, event: Extract<Event, { kind: 'commit_failed'
 
 /** The table of the events: one handler for each kind. */
 const HANDLERS: Handlers = {
+  unit_final_finished: (m, e) => {
+    const group = findGroup(m.state, e.group);
+    if (e.finalAttempt !== undefined && e.finalAttempt !== group?.unitPlan?.final?.attempt) return;
+    finishFinal(m, e.group, e.seq, e.receiptIds, e.elapsedMs, e.problem);
+  },
   unit_prepare_expired: (m, e) => expireUnitPreparation(m, e.scope),
   unit_spawn_claimed: (m, e) => claimUnitSpawn(m.state, e.scope),
   unit_elapsed: (m, e) => accountUnitElapsed(m.state, e.scope, e.elapsedMs),
@@ -189,6 +196,7 @@ const HANDLERS: Handlers = {
   cancel: (m, e) => cancelGroups(m, e.group, e.reason),
   retry: (m, e) => {
     rejectCleaned(m, 'retry');
+    if (retryUnitFinal(m, e)) return;
     if (
       e.continueImplementation &&
       stopExpiredUnitContinuation(m, groupOf(m, e.group), e.attemptSeq)
@@ -200,7 +208,7 @@ const HANDLERS: Handlers = {
   answer: (m, e) => answerQuestion(m, e.group, e.answer, e.by ?? 'human', e.permissions),
   merge_finished: (m, e) => mergeFinished(m, e.group, e.outcome),
   commit_failed: commitFailedEvent,
-  commit_succeeded: (m, e) => commitSucceeded(m, e.group, e.seq),
+  commit_succeeded: (m, e) => commitSucceeded(m, e.group, e.seq, e.submission),
   split_committed: (m, e) => splitCommitted(m, e.commit),
   deliver_requested: deliveryRequested,
   delivered_marked: (m, e) => void m.effects.push(...markDelivered(m.state, e.groups, m.now)),
@@ -215,7 +223,10 @@ const HANDLERS: Handlers = {
   step_skip: (m, e) => stepSkip(m, e.step, e.skip),
   variant_set: (m, e) => setVariant(m, e.variant, e.config),
   provider_set: (m, e) => setProvider(m, e.provider),
-  hold: (m, e) => holdRun(m, e.hold),
+  hold: (m, e) => {
+    holdRun(m, e.hold);
+    resumeUnitFinals(m);
+  },
   repair_start: (m, e) => repairStart(m, e.incident, e.specialist, e.pacing),
   repair_allowed: (m, e) => repairAllowed(m, e.allowed),
   repair_series_ended: (m, e) => repairSeriesEnded(m, e.giveUp),
@@ -288,7 +299,13 @@ export function transition(
     event.kind === 'interrupted',
   );
   recoverUnitContinuations(m);
-  if (event.kind.startsWith('unit_') && event.kind !== 'unit_writer_exited') return m.effects;
+  projectUnitStatus(m);
+  if (
+    event.kind.startsWith('unit_') &&
+    event.kind !== 'unit_writer_exited' &&
+    event.kind !== 'unit_final_finished'
+  )
+    return m.effects;
   movePipeline(m, wasDone);
   skipAhead(m);
   startNextMerge(m);

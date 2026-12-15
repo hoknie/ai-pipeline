@@ -92,6 +92,9 @@ export class RunEffects implements EffectRunner {
 
   private async performOne(state: RunState, effect: Effect): Promise<void> {
     switch (effect.kind) {
+      case 'run_unit_final':
+        void this.dependencies.runUnitFinal?.(state, effect.group, effect.seq);
+        return;
       case 'start_attempt':
         return this.attempts.start(state, effect.group, effect.seq);
       case 'stop_attempt':

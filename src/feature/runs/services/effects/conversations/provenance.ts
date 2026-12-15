@@ -18,13 +18,13 @@ export function implementationConversation({
   return (
     !!state.run.implementationContinuation &&
     state.groups.includes(group) &&
-    state.run.singleUnit?.stepId === attempt.stepId
+    (state.run.singleUnit?.stepId ?? state.run.unitPlan?.stepId) === attempt.stepId
   );
 }
 
 function assignment(prepared: ConversationAttempt) {
   const { state, group, attempt } = prepared;
-  const unit = state.run.singleUnit;
+  const unit = state.run.unitPlan ? group.singleUnit : state.run.singleUnit;
   const scope = singleUnitScope(state, group, attempt);
   if (
     !unit ||

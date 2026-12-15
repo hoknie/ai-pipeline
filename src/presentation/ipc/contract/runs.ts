@@ -7,6 +7,7 @@ import { TAG_NAME_LIMIT } from '../../../feature/tags/types/index.ts';
 import { z } from 'zod';
 import { singleUnitDescriptorSchema, workerUnitFields } from './unit/schemas.ts';
 import { implementationContinuationSchema } from './unit/continuation.ts';
+import { unitPlanPolicySchema } from './unit/plan.ts';
 
 const repairActionParams = z.discriminatedUnion('action', [
   z.object({
@@ -82,6 +83,7 @@ const runParams = z
   .object({
     repository: z.string().min(1),
     singleUnit: singleUnitDescriptorSchema.optional(),
+    unitPlan: unitPlanPolicySchema.optional(),
     implementationContinuation: implementationContinuationSchema.optional(),
     pipeline: z.string().min(1),
     variant: variantId.optional(),
@@ -104,9 +106,19 @@ const runParams = z
   .refine((params) => (params.task === undefined) !== (params.groups === undefined), {
     message: 'pass either task or groups',
   })
-  .refine((params) => !params.implementationContinuation || params.singleUnit !== undefined, {
-    path: ['implementationContinuation', 'singleUnit'],
-    message: 'singleUnit is required',
+  .refine(
+    (params) =>
+      !params.implementationContinuation ||
+      params.singleUnit !== undefined ||
+      params.unitPlan !== undefined,
+    {
+      path: ['implementationContinuation', 'singleUnit'],
+      message: 'singleUnit or unitPlan is required',
+    },
+  )
+  .refine((params) => !params.unitPlan || !params.singleUnit, {
+    path: ['unitPlan'],
+    message: 'unitPlan and singleUnit are mutually exclusive',
   });
 
 export const runsRequests = [

@@ -39,6 +39,8 @@ export function resolveVerificationReport(
   implementation: ImplementationReport,
   requiredChecks: readonly string[],
   context: VerificationReportContext,
+  scope: 'target' | 'final' = 'final',
+  requiredIds?: readonly string[],
 ): ResolvedVerificationReport {
   const fail = (problem: string): ResolvedVerificationReport => ({ problem, checks: [] });
   if (context.policy.v !== 1) return fail('unsupported verification policy version');
@@ -58,8 +60,8 @@ export function resolveVerificationReport(
       return fail('untrusted verification receipt provenance');
     if (!sameVerificationScope(receipt, { ...context.scope, scope: receipt.scope }))
       return fail('foreign or stale verification receipt scope');
-    if (receipt.scope !== 'final')
-      return fail('required verification receipt must have final scope');
+    if (receipt.scope !== scope)
+      return fail(`required verification receipt must have ${scope} scope`);
     if (
       context.receipts.some(
         (other) =>
@@ -79,7 +81,7 @@ export function resolveVerificationReport(
     if (checkIds.has(receipt.checkId)) return fail('duplicate verification check ID');
     checkIds.add(receipt.checkId);
     if (
-      definition.scope !== 'final' ||
+      definition.scope !== scope ||
       receipt.definition.source !== definition.source ||
       receipt.definition.revision !== definition.revision ||
       JSON.stringify(receipt.argv) !== JSON.stringify(definition.argv) ||
@@ -108,5 +110,7 @@ export function resolveVerificationReport(
       return fail(`required check has no unique catalog ID: ${command}`);
     if (!checkIds.has(definitions[0]!.id)) return fail(`required check has no receipt: ${command}`);
   }
+  for (const id of requiredIds ?? [])
+    if (!checkIds.has(id)) return fail(`required check has no receipt: ${id}`);
   return { problem: null, checks: resolved };
 }

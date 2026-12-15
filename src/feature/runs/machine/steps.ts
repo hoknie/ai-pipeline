@@ -218,6 +218,8 @@ function skipRunning(m: Ctx, group: Group, running: Attempt, index: number): voi
 }
 
 export function stepSkip(m: Ctx, step: string, skip: boolean): void {
+  if (skip && m.state.run.unitPlan)
+    throw rejected('unitPlan does not allow skipping its implementation, review or QA');
   const { run } = m.state;
   const steps = groupPipeline(run.config, runPipeline(run)).steps;
   const index = steps.findIndex((candidate) => candidate.id === step);

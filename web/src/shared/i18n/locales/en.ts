@@ -937,6 +937,20 @@ export const en = {
       autopilot: 'autopilot',
       observer: 'observer',
     },
+    unitPlan: {
+      label: 'Implementation plan',
+      waiting: 'Waiting for a structured plan',
+      revision: 'Revision {{revision}}',
+      criteria: 'Acceptance criteria',
+      blockedReason: 'Blocked reason',
+      status: {
+        planned: 'Planned',
+        active: 'Active',
+        checking: 'Checking',
+        accepted: 'Accepted',
+        blocked: 'Blocked',
+      },
+    },
     implementationContinuation: {
       label: 'Implementation recovery',
       reasons: {

@@ -53,6 +53,7 @@ export interface PinnedSkill {
 }
 
 export interface Run {
+  unitPlan?: import('./unit-plan/model.ts').UnitPlanPolicy | null;
   /** Explicit creation-only opt-in; absent/null never inherits from refreshed configuration. */
   implementationContinuation?: import('./unit/continuation.ts').ImplementationContinuation | null;
   singleUnit?: import('./unit/index.ts').SingleUnitDescriptor | null;

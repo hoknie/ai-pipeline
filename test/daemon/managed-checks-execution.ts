@@ -9,7 +9,11 @@ import { harness, until } from './harness.ts';
 
 /** Controlled executor: the fake agent and check both stay gated until the test releases them.
  * Counts represent actual executor starts, not request/admission calls. No real agent runs. */
-export async function executionFixture(config = managedConfig, gap: string | null = null) {
+export async function executionFixture(
+  config = managedConfig,
+  gap: string | null = null,
+  setup: { environment?: NodeJS.ProcessEnv; now?: () => number } = {},
+) {
   let h: Harness;
   const executions: {
     finish(exitCode: number): void;
@@ -22,14 +26,25 @@ export async function executionFixture(config = managedConfig, gap: string | nul
   const stderr = 'stderr: failure detail\nlast diagnostic line\n';
   const inputs: VerificationInputsProvider = {
     async acquire(state, group) {
-      return { options: () => inputOptions(h, state, group), release() {} };
+      return {
+        options: (receipt) => ({
+          ...inputOptions(h, state, group),
+          argv: [...receipt.argv],
+          cwd: receipt.cwd,
+        }),
+        release() {},
+      };
     },
   };
   const execution: VerificationExecutionPort = {
     capabilityGap: () => gap,
-    async supports(state, group) {
+    async supports(state, group, _attempt, definition) {
       return {
-        options: inputOptions(h, state, group),
+        options: {
+          ...inputOptions(h, state, group),
+          argv: [...definition.argv],
+          cwd: definition.cwd,
+        },
         redaction: { secrets: [], redactionSafe: true },
         async release() {},
       };
@@ -71,8 +86,12 @@ export async function executionFixture(config = managedConfig, gap: string | nul
     },
   };
   // Keep shared harness untouched: it forwards all trusted ApplicationOptions at runtime.
-  const options = { verificationInputs: inputs, verificationExecution: execution };
-  h = await harness(config, {}, options);
+  const options = {
+    verificationInputs: inputs,
+    verificationExecution: execution,
+    ...(setup.now ? { now: setup.now } : {}),
+  };
+  h = await harness(config, setup.environment ?? {}, options);
   return {
     h,
     execution,

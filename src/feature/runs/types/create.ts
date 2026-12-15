@@ -30,6 +30,7 @@ export interface NewGroup {
 
 /** The task a run is created from: what a queue item stands for. */
 export interface RunRequest {
+  unitPlan?: import('./unit-plan/model.ts').UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   repository: string;
@@ -83,6 +84,7 @@ export function runCreated(state: RunState, warnings: string[] = []): RunCreated
 }
 
 export interface NewRun {
+  unitPlan?: import('./unit-plan/model.ts').UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   id: string;

@@ -85,6 +85,20 @@ export interface ImplementationContinuationView {
 }
 
 export interface GroupView {
+  /** Read-only sequential plan, present only for the creation-time managed step. */
+  unitPlan?: {
+    stepId: string;
+    state: 'waiting' | 'ready';
+    revision?: string;
+    cursor: number;
+    units: {
+      unitId: string;
+      goal: string;
+      criteria: string[];
+      status: 'planned' | 'active' | 'checking' | 'accepted' | 'blocked';
+      reason?: string;
+    }[];
+  };
   /** Accepted assignment and accounted budget; no worker token or verification secret. */
   singleUnit?: SingleUnitView;
   implementationContinuation?: ImplementationContinuationView;

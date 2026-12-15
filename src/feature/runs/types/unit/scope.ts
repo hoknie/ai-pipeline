@@ -14,14 +14,15 @@ export function singleUnitScope(
   if (!unit || unit.stepId !== attempt.stepId) return undefined;
   const admission = unit.admissions.find((item) => item.attemptSeq === attempt.seq);
   if (!admission) return undefined;
+  const descriptor = admission.assignment ?? unit;
   return {
     runId: state.run.id,
     groupId: group.slug,
     stepId: unit.stepId,
-    unitId: unit.unitId,
-    planRevision: unit.planRevision,
-    unitRevision: unit.unitRevision,
-    inputRev: unit.inputRev,
+    unitId: descriptor.unitId,
+    planRevision: descriptor.planRevision,
+    unitRevision: descriptor.unitRevision,
+    inputRev: descriptor.inputRev,
     attemptSeq: attempt.seq,
     generation: admission.generation,
     admissionId: admission.admissionId,
@@ -44,7 +45,10 @@ export function assertUnitScope(
 ): void {
   const expected = singleUnitScope(state, group, attempt);
   if (!expected) {
-    if (!isServiceGroup(group) && state.run.singleUnit?.stepId === attempt.stepId)
+    if (
+      !isServiceGroup(group) &&
+      (state.run.singleUnit?.stepId ?? state.run.unitPlan?.stepId) === attempt.stepId
+    )
       throw rejected('singleUnit admission is missing');
     return;
   }

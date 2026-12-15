@@ -14,7 +14,9 @@ import {
   variantId,
 } from './runs.ts';
 import { z } from 'zod';
-import { workerUnitFields } from './unit/schemas.ts';
+import { singleUnitDescriptorSchema, workerUnitFields } from './unit/schemas.ts';
+import { implementationContinuationSchema } from './unit/continuation.ts';
+import { unitPlanPolicySchema } from './unit/plan.ts';
 
 export const queueRepository = z.string().min(1);
 
@@ -30,6 +32,9 @@ export const queueTitle = z.string().trim().min(1).max(RUN_TITLE_LIMIT);
 const queueAddParams = z
   .object({
     repository: queueRepository,
+    singleUnit: singleUnitDescriptorSchema.optional(),
+    unitPlan: unitPlanPolicySchema.optional(),
+    implementationContinuation: implementationContinuationSchema.optional(),
     pipeline: z.string().min(1),
     variant: variantId.optional(),
     provider: providerId.nullable().optional(),
@@ -51,6 +56,20 @@ const queueAddParams = z
   })
   .refine((params) => (params.task === undefined) !== (params.groups === undefined), {
     message: 'pass either task or groups',
+  })
+  .refine(
+    (params) =>
+      !params.implementationContinuation ||
+      params.singleUnit !== undefined ||
+      params.unitPlan !== undefined,
+    {
+      path: ['implementationContinuation', 'singleUnit'],
+      message: 'singleUnit or unitPlan is required',
+    },
+  )
+  .refine((params) => !params.unitPlan || !params.singleUnit, {
+    path: ['unitPlan'],
+    message: 'unitPlan and singleUnit are mutually exclusive',
   });
 
 const queueAddProjectsParams = z

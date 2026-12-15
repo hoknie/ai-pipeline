@@ -1,6 +1,7 @@
 import { matchesPattern } from '../../../agents/types/index.ts';
 import type { VerificationPolicyV1 } from '../../../swarm-config/types/index.ts';
 import { rejected } from '../../../../platform/errors/index.ts';
+import { finalUnitContext } from '../../types/unit-plan/final.ts';
 import {
   specialistOfStep,
   stepsOf,
@@ -19,6 +20,15 @@ export function authorizeCheck(
   const check = review?.verification?.checks.find((one) => one.id === checkId);
   if (!check || !review?.revision)
     throw rejected('managed check requires an approved snapshot catalog ID');
+  if (state.run.unitPlan?.stepId === attempt.stepId) {
+    const plan = group.unitPlan;
+    const unit = plan?.revision.units[plan.cursor];
+    const allowed = finalUnitContext(state, group, attempt)
+      ? plan?.revision.finalCheckIds
+      : unit?.checkIds;
+    if (!allowed?.includes(checkId))
+      throw rejected('unitPlan check is outside the active unit scope');
+  }
   if (check.scope === 'final' && !review.requiredChecks.includes(check.command))
     throw rejected('final check is not required by the frozen pipeline');
   const step = stepsOf(state.run, group)[attempt.stepIndex];

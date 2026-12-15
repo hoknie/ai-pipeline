@@ -11,6 +11,7 @@ import { findingsText, reviewAssignment } from './review/history.ts';
 import type { Attempt } from './attempt.ts';
 import { projectContinuation } from './continuation/project.ts';
 import { continuationOf, inputDecisions } from './continuation/selection.ts';
+import { unitPlanInput } from './unit-plan/input.ts';
 
 export function buildInput(
   run: Run,
@@ -29,7 +30,8 @@ export function buildInput(
     step.id,
     review,
     resumedFrom,
-    run.implementationContinuation != null && run.singleUnit?.stepId === step.id,
+    run.implementationContinuation != null &&
+      (run.singleUnit?.stepId ?? run.unitPlan?.stepId) === step.id,
   );
   const reports = group.attempts.filter(
     (attempt) => attempt.status === 'finished' && attempt.report,
@@ -43,7 +45,8 @@ export function buildInput(
     prompt: continuation
       ? ''
       : buildPrompt(specialist.prompt, group.task, step.additionalPrompt ?? null) +
-        splitInstruction(run, group),
+        splitInstruction(run, group) +
+        unitPlanInput(run, group),
     groupTitle: group.title,
     stepId: step.id,
     specialistName: specialist.name,
@@ -79,7 +82,8 @@ export function buildInput(
       pending,
       input,
       buildPrompt(specialist.prompt, group.task, step.additionalPrompt ?? null) +
-        splitInstruction(run, group),
+        splitInstruction(run, group) +
+        unitPlanInput(run, group),
       (attempt) => outcomeSummary(group, attempt),
       context?.originalTask,
       (decision) => (review ? decisionQuestion(group, decision) : decision.question),
