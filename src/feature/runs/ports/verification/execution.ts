@@ -19,7 +19,10 @@ export interface VerificationExecutionAdmission {
 }
 
 export type VerificationStopReason = 'cancelled' | 'timeout' | 'overflow' | 'stream-loss';
-export type VerificationExit = Pick<VerificationObservation['facts'], 'exitCode' | 'signal'>;
+export type VerificationExit = { diagnostic?: unknown } & Pick<
+  VerificationObservation['facts'],
+  'exitCode' | 'signal' | 'failureFingerprint'
+>;
 
 /** A trusted supervisor, not a child_process/process-group wrapper. */
 export interface VerificationExecutionPort {
@@ -63,6 +66,11 @@ export interface VerificationExecutionLease {
    * deliver bounded chunks (<=64KiB) and drain both streams before resolving exit.
    * No permission/env/argv may be widened beyond this daemon-issued receipt. */
   start(options: {
+    /** Optional direct physical spawn telemetry; absence stays unknown. */
+    onStarted?(): void;
+    /** Optional direct physical process exit telemetry, before output drain/cleanup.
+     * Absence stays unknown; resolving start or stop is not equivalent telemetry. */
+    onExited?(): void;
     signal: AbortSignal;
     fence(): Promise<void>;
     output(stream: VerificationLogStream, bytes: Uint8Array): Promise<void>;

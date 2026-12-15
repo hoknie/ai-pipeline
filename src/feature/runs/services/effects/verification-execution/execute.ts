@@ -14,6 +14,8 @@ import type {
 import { verificationOutput } from './output.ts';
 
 export interface VerificationExecutionOptions {
+  failureFingerprint?: (diagnostic: unknown, checkId: string) => string | null;
+  observe?: (boundary: 'begin' | 'end', timing?: 'unknown') => void;
   process: VerificationExecutionPort;
   logs: VerificationLogsPort;
   receipt: VerificationReceiptV1;
@@ -81,6 +83,17 @@ async function registerExecution(options: VerificationExecutionOptions, signal: 
   }
 }
 
+async function executionFence(
+  options: VerificationExecutionOptions,
+  control: AbortController,
+  interrupt: (reason: VerificationStopReason) => void,
+): Promise<void> {
+  control.signal.throwIfAborted();
+  await options.fence();
+  if (options.now() >= options.deadline) interrupt('timeout');
+  control.signal.throwIfAborted();
+}
+
 /** Consumes an already persisted admission; never creates/retries an invocation. */
 export async function executeVerification(options: VerificationExecutionOptions): Promise<void> {
   const control = new AbortController();
@@ -125,18 +138,25 @@ export async function executeVerification(options: VerificationExecutionOptions)
   );
   let exit: VerificationExit = { exitCode: null, signal: null };
   let endedAt: number | undefined;
+  let physicallyStarted = false;
+  let physicallyEnded = false;
   try {
     // Registration can finish after the deadline before the timer gets a turn.
     if (options.now() >= options.deadline) interrupt('timeout');
     if (!control.signal.aborted) {
       exit = await lease.start({
-        signal: control.signal,
-        fence: async () => {
-          control.signal.throwIfAborted();
-          await options.fence();
-          if (options.now() >= options.deadline) interrupt('timeout');
-          control.signal.throwIfAborted();
+        onStarted: () => {
+          if (physicallyStarted || physicallyEnded) return;
+          physicallyStarted = true;
+          options.observe?.('begin');
         },
+        onExited: () => {
+          if (physicallyEnded) return;
+          physicallyEnded = true;
+          options.observe?.('end');
+        },
+        signal: control.signal,
+        fence: () => executionFence(options, control, interrupt),
         output: (stream, bytes) => output.append(stream, bytes),
       });
       // Observe the clock here: the deadline's timer may not have had a turn yet.
@@ -148,6 +168,8 @@ export async function executeVerification(options: VerificationExecutionOptions)
     output.losses.add('stream-loss');
   } finally {
     endedAt ??= options.now();
+    // Settled start proves termination, not its physical timestamp before drain.
+    if (physicallyStarted && !physicallyEnded) options.observe?.('end', 'unknown');
     clearTimeout(timer);
     options.signal.removeEventListener('abort', cancel);
     // Always reconcile descendants, including detached children after their parent exits.
@@ -165,12 +187,23 @@ async function finishExecution(
   losses: readonly string[],
   endedAt: number,
 ): Promise<void> {
+  const parsedFailure =
+    exit.exitCode !== null && exit.exitCode > 0
+      ? options.failureFingerprint?.(exit.diagnostic, options.receipt.checkId)
+      : null;
   try {
     await options.finish(
       {
         eventId: `execution:${options.receipt.id}`,
         endedAt,
         exitCode: exit.exitCode,
+        ...(parsedFailure
+          ? { failureFingerprint: { parser: 1 as const, digest: parsedFailure } }
+          : {}),
+        ...(exit.failureFingerprint?.parser === 1 &&
+        /^[a-f0-9]{64}$/.test(exit.failureFingerprint.digest)
+          ? { failureFingerprint: { parser: 1 as const, digest: exit.failureFingerprint.digest } }
+          : {}),
         signal: exit.signal,
         timedOut: reason === 'timeout',
         cancelled: reason === 'cancelled' || reason === 'overflow' || reason === 'stream-loss',

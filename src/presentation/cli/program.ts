@@ -19,6 +19,7 @@ import { registerRun } from './commands/run.ts';
 import { registerSetup } from './commands/setup.ts';
 import { registerServer } from './commands/server/register.ts';
 import { registerStats } from './commands/stats.ts';
+import { registerObservations } from './commands/observations/register.ts';
 import { registerTag } from './commands/tag.ts';
 import { registerWeb } from './commands/web.ts';
 import { HELP_GROUPS, addFooter, bareHelpTarget, configureHelpStyle } from './help.ts';
@@ -83,6 +84,7 @@ export function registerCommands(program: Command, style: Style = plainStyle, io
   registerWeb(program, io, style);
   registerEvents(program, io, style);
   registerStats(program, io, style);
+  registerObservations(program, io, style);
   registerImprovements(program, io, style);
   program.commandsGroup(setup!.heading);
   registerSetup(program, io, style);

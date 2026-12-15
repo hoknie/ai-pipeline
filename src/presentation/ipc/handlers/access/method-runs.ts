@@ -27,6 +27,7 @@ export const runMethods = {
   },
   finished_runs: onProject('project.read'),
   run_patch: onRun('run.read'),
+  run_observations: onRun('run.read'),
   run_lessons: onRun('run.read'),
   run_contrast: onRun('run.start'),
   contrast_show: { action: 'run.read', target: experiment },

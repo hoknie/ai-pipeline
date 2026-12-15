@@ -86,6 +86,14 @@ export type DeliveryResult =
 
 export type Event =
   | {
+      kind: 'attempt_observation';
+      group: string;
+      seq: number;
+      stamp: import('../types/observations/model.ts').ObservationStamp;
+      batch?: import('../types/observations/model.ts').ObservationStamp[];
+      capabilities?: import('../../agents/types/index.ts').ObservationCapabilities;
+    }
+  | {
       kind: 'unit_final_finished';
       finalAttempt?: number;
       group: string;

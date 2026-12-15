@@ -303,6 +303,7 @@ export async function startWithRegistryProject(
   slug: string,
   seq: number,
   startNow: () => Promise<void>,
+  abandoned: () => void = () => {},
 ): Promise<void> {
   const servers = registryServers(state, slug, seq);
   if (servers.length === 0) return startNow();
@@ -310,11 +311,15 @@ export async function startWithRegistryProject(
   void lookupRegistryProject(dependencies, state.run.repository, servers)
     .then((answer) =>
       context.stopping
-        ? undefined
+        ? abandoned()
         : context.serial(async () => {
-            if (!(await waitingToSpawn(context, state, { run: state.run.id, group: slug, seq })))
-              return;
             try {
+              if (
+                !(await waitingToSpawn(context, state, { run: state.run.id, group: slug, seq }))
+              ) {
+                abandoned();
+                return;
+              }
               if (answer !== null) {
                 await context.apply(state, {
                   kind: 'registry_project_resolved',
@@ -325,12 +330,13 @@ export async function startWithRegistryProject(
               }
               await startNow();
             } catch (error) {
+              abandoned();
               const current = findGroup(state, slug)?.attempts.find((item) => item.seq === seq);
               if (current?.status !== 'running') return;
               await failBeforeSpawn(context, state, slug, seq, error);
             }
           }),
     )
-    .catch(() => undefined);
+    .catch(() => abandoned());
   return undefined;
 }

@@ -1,5 +1,8 @@
+import { writerExited } from './unit/runtime-observation.ts';
 import { isRejected, rejected } from '../../../platform/errors/index.ts';
 import { expireUnitPreparation } from './unit/preparation.ts';
+import { interruptObservations, recordObservation } from './observations/record.ts';
+import { observeEvidence } from './observations/evidence.ts';
 import {
   accountUnitElapsed,
   claimUnitSpawn,
@@ -133,6 +136,10 @@ function commitFailedEvent(m: Ctx, event: Extract<Event, { kind: 'commit_failed'
 
 /** The table of the events: one handler for each kind. */
 const HANDLERS: Handlers = {
+  attempt_observation: (m, e) => {
+    for (const stamp of [e.stamp, ...(e.batch ?? []).slice(0, 130)])
+      recordObservation(m, e.group, e.seq, stamp, e.capabilities);
+  },
   unit_final_finished: (m, e) => {
     const group = findGroup(m.state, e.group);
     if (e.finalAttempt !== undefined && e.finalAttempt !== group?.unitPlan?.final?.attempt) return;
@@ -141,29 +148,7 @@ const HANDLERS: Handlers = {
   unit_prepare_expired: (m, e) => expireUnitPreparation(m, e.scope),
   unit_spawn_claimed: (m, e) => claimUnitSpawn(m.state, e.scope),
   unit_elapsed: (m, e) => accountUnitElapsed(m.state, e.scope, e.elapsedMs),
-  unit_writer_exited: (m, e) => {
-    accountUnitElapsed(m.state, e.scope, e.elapsedMs);
-    const group = findGroup(m.state, e.scope.groupId);
-    const attempt = group?.attempts.find((item) => item.seq === e.scope.attemptSeq);
-    if (attempt) delete attempt.awaitingExit;
-    reconcileUnitAdmissions(m.state, {
-      group: e.scope.groupId,
-      seq: e.scope.attemptSeq,
-      treeExited: true,
-    });
-    const pending = group?.singleUnit?.admissions.find(
-      (item) => item.attemptSeq === e.scope.attemptSeq,
-    )?.pendingExit;
-    if (pending)
-      attemptExited(m, e.scope.groupId, e.scope.attemptSeq, {
-        ...pending,
-        // Only a post-stop observation covers descendants' final writes. A
-        // recovered/lost baseline cannot turn the CLI snapshot into proof.
-        outsideChanges: e.outside?.outsideChanges ?? [],
-        outsideChangesUnknown: e.outside?.outsideChangesUnknown ?? true,
-        writerTreeExited: true,
-      });
-  },
+  unit_writer_exited: writerExited,
   attempt_deferred: (m, e) => deferAttempt(m, e.group, e.seq),
   verification_started: (m, e) => verificationStarted(m, e.start),
   verification_interrupted: (m, e) => verificationInterrupted(m, e.id, e.completion),
@@ -232,7 +217,10 @@ const HANDLERS: Handlers = {
   repair_series_ended: (m, e) => repairSeriesEnded(m, e.giveUp),
   skills_pinned: (m, e) => pinSkills(m, e.pins),
   clean: cleanRunMark,
-  interrupted: (m) => interrupted(m),
+  interrupted: (m) => {
+    interruptObservations(m);
+    interrupted(m);
+  },
 };
 
 function apply(m: Ctx, event: Event): void {
@@ -287,6 +275,9 @@ export function transition(
   const wasDone = afterDeliveryDone(state);
   const heldBefore = state.run.hold !== null;
   apply(m, event);
+  observeEvidence(m, event);
+  // Telemetry is deliberately not a scheduler tick or a policy decision.
+  if (event.kind === 'attempt_observation') return [];
   if (event.kind === 'conversation_unavailable')
     refreshUnitPreparation(state, event.group, event.seq);
   reconcileUnitAdmissions(

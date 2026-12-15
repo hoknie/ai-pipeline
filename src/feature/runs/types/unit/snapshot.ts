@@ -3,6 +3,7 @@ import type { NewRun, RunRequest } from '../create.ts';
 import { checkedImplementationContinuation } from './continuation.ts';
 import { checkedSingleUnit } from './validate.ts';
 import { checkedUnitPlan } from '../unit-plan/validate.ts';
+import { checkedProgressObservations } from '../observations/policy.ts';
 
 /** Capture independent opt-ins once, using the effective pipeline, never a refreshed snapshot. */
 export function captureUnitPolicies(
@@ -12,6 +13,7 @@ export function captureUnitPolicies(
         | 'pipeline'
         | 'singleUnit'
         | 'unitPlan'
+        | 'progressObservations'
         | 'implementationContinuation'
         | 'continuationEnvelope'
       >
@@ -34,6 +36,10 @@ export function captureUnitPolicies(
   );
   return {
     singleUnit,
+    progressObservations: checkedProgressObservations(
+      input.progressObservations,
+      !!(singleUnit || unitPlan),
+    ),
     unitPlan,
     continuationEnvelope,
     implementationContinuation: checkedImplementationContinuation(

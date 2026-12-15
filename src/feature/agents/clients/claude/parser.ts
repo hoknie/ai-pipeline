@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withObservations } from '../policy/observations.ts';
 
 import type { Denial, OutputParser, RunOutcome, Usage } from '../../types/index.ts';
 
@@ -241,6 +242,7 @@ class ClaudeParser implements OutputParser {
   }
 }
 
-export function createClaudeParser(): OutputParser {
-  return new ClaudeParser();
+export function createClaudeParser(observationsEnabled = false): OutputParser {
+  const parser = new ClaudeParser();
+  return observationsEnabled ? withObservations(parser, 'claude') : parser;
 }

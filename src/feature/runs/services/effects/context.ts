@@ -51,6 +51,7 @@ export interface EffectTimings {
 }
 
 export interface EffectDependencies {
+  observationClock?: import('../../ports/observations/clock.ts').ObservationClockPort;
   runUnitFinal?: (state: RunState, group: string, seq: number) => Promise<void>;
   /** Read-only, launch-time projection after physical cleanup; never starts a check. */
   continuationFacts?: (

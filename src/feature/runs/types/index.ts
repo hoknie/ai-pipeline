@@ -40,3 +40,5 @@ export {
   type VerificationCheckProjection,
 } from './verification/projection.ts';
 export * from './unit/index.ts';
+export * from './observations/model.ts';
+export * from './observations/policy.ts';

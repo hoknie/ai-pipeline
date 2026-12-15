@@ -99,6 +99,7 @@ interface Action {
   /** Pause between the calls of `usage`. */
   usageGapMs?: number;
   noResult?: boolean;
+  cliEvents?: { event: unknown; waitFor?: string }[];
   /**
    * The final text answer: `claude` puts it in `result.result` (none without it), `opencode` prints
    * it as the text part (`done` without it). Works with `noReport` as well.
@@ -626,6 +627,7 @@ for (const [index, call] of liveUsage.entries()) {
     );
   }
 }
+await observationStream(action.cliEvents ?? []);
 if (action.delayMs) await new Promise((resolve) => setTimeout(resolve, action.delayMs));
 while (action.waitFor && !existsSync(action.waitFor))
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -959,3 +961,4 @@ if (mode === 'claude') {
   );
 }
 process.exit(action.exitCode ?? 0);
+import { observationStream } from './observation-stream.ts';

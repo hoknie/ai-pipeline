@@ -56,6 +56,7 @@ export interface Run {
   unitPlan?: import('./unit-plan/model.ts').UnitPlanPolicy | null;
   /** Explicit creation-only opt-in; absent/null never inherits from refreshed configuration. */
   implementationContinuation?: import('./unit/continuation.ts').ImplementationContinuation | null;
+  progressObservations?: import('./observations/model.ts').ProgressObservations | null;
   singleUnit?: import('./unit/index.ts').SingleUnitDescriptor | null;
   id: string;
   /** Explicit creation provenance; absent in legacy snapshots, never inferred from probeOf. */
