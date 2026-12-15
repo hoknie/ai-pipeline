@@ -1,4 +1,5 @@
 import type { OutputParser, RunOutcome, Usage } from '../../types/index.ts';
+import { withObservations } from '../policy/observations.ts';
 
 import { opencodeErrorText } from './transcript.ts';
 
@@ -25,13 +26,15 @@ function findSession(value: unknown): string | null {
 function findStepFinish(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null) return null;
   const record = value as Record<string, unknown>;
-  if ((record.type === 'step-finish' || record.type === 'step_finish') && 'tokens' in record)
-    return record;
-  for (const nested of Object.values(record)) {
-    const found = findStepFinish(nested);
-    if (found) return found;
+  if (record.type !== 'step-finish' && record.type !== 'step_finish') return null;
+  // Only a step-finish envelope or its direct step-finish part owns usage.
+  const part = record.part;
+  if (typeof part === 'object' && part !== null) {
+    const step = part as Record<string, unknown>;
+    if ((step.type === 'step-finish' || step.type === 'step_finish') && 'tokens' in step)
+      return step;
   }
-  return null;
+  return 'tokens' in record ? record : null;
 }
 
 /** The usage so far plus the tokens of one finished step. */
@@ -105,6 +108,7 @@ class OpencodeParser implements OutputParser {
   }
 }
 
-export function createOpencodeParser(): OutputParser {
-  return new OpencodeParser();
+export function createOpencodeParser(observationsEnabled = false): OutputParser {
+  const parser = new OpencodeParser();
+  return observationsEnabled ? withObservations(parser, 'opencode') : parser;
 }

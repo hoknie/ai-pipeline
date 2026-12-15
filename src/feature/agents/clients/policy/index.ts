@@ -1,13 +1,18 @@
-export { decideToolCall, toolPolicySchema } from './decision.ts';
-export type { ToolCall, ToolDecision, ToolPolicy } from './decision.ts';
-export { gateFiles } from './gate.ts';
-export type { Gate, GateSpec } from './gate.ts';
+export { checkErrorFingerprint } from './check-fingerprint.ts';
+export {
+  decideToolCall,
+  toolPolicySchema,
+  type ToolPolicy,
+  type ToolCall,
+  type ToolDecision,
+} from './decision.ts';
+export { gateFiles, type GateSpec, type Gate } from './gate.ts';
 export {
   attemptServers,
+  toolPolicy,
+  serverNote,
   conversationOf,
   hasSessionHistory,
   sessionHistoryFingerprint,
-  serverNote,
-  toolPolicy,
+  type AttemptServers,
 } from './mcp.ts';
-export type { AttemptServers } from './mcp.ts';

@@ -19,6 +19,8 @@ export type VerificationStatus = 'running' | 'passed' | 'failed' | 'interrupted'
 
 /** Facts missing from an observation stay null, including boolean facts. */
 export interface VerificationCompletion {
+  /** Trusted structured diagnostic only; unknown formats remain absent. No stderr hashing. */
+  failureFingerprint?: { parser: 1; digest: string } | null;
   eventId: string;
   endedAt: number;
   exitCode: number | null;
@@ -60,6 +62,8 @@ export interface VerificationReceiptV1 extends VerificationScope {
   /** Durable claim of the exit event, written BEFORE sampling inputs or sealing logs.
    * A recovered claim cannot authorize a new exit-time sample. */
   observation?: VerificationObservation;
+  /** Canonical P.6 accounting marker, including evidence omitted by retention. */
+  observationAccounted?: boolean;
   status: VerificationStatus;
 }
 
@@ -70,7 +74,7 @@ export interface VerificationObservation {
 
 export type VerificationStart = Omit<
   VerificationReceiptV1,
-  'completion' | 'status' | 'observation'
+  'completion' | 'status' | 'observation' | 'observationAccounted'
 >;
 
 export function sameVerificationScope(a: VerificationScope, b: VerificationScope): boolean {

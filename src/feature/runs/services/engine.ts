@@ -26,6 +26,7 @@ import type { RunStates } from './states.ts';
 import { restoreState, saveScheduled } from './unit/rollback.ts';
 import type { VerificationReportContext } from '../types/verification/reports.ts';
 import { publishDurable } from './engine/publication.ts';
+import { observationRollback, publishObservation } from './engine/observations.ts';
 
 /** Computes per-use facts, never a persisted permission to reuse old evidence. */
 export interface VerificationPreflight {
@@ -131,6 +132,7 @@ export class RunEngine {
       ? await this.dependencies.verification.prepare(state, event)
       : undefined;
     const previousReceipts = state.verificationReceipts;
+    const rollbackObservations = observationRollback(state);
     const previousUnits =
       event.kind.startsWith('unit_') || event.kind === 'attempt_exited'
         ? allGroups(state).map((group) => ({ group, unit: structuredClone(group.singleUnit) }))
@@ -140,19 +142,15 @@ export class RunEngine {
       effects = transition(state, event, this.dependencies.now(), prepared?.context);
       this.dependencies.states.write(state);
     } catch (error) {
+      rollbackObservations();
       if (previousTerminal) restoreState(state, previousTerminal);
       for (const { group, unit } of previousUnits) group.singleUnit = unit;
-      if (
-        event.kind === 'verification_started' ||
-        event.kind === 'verification_observed' ||
-        event.kind === 'verification_finished' ||
-        event.kind === 'verification_interrupted'
-      )
-        state.verificationReceipts = previousReceipts;
+      if (event.kind.startsWith('verification_')) state.verificationReceipts = previousReceipts;
       throw error;
     } finally {
       if (prepared) await prepared.release();
     }
+    if (publishObservation(state, event, this.dependencies.publish)) return;
     // Receipt events carry no scheduling effects. A failed observer cannot strand a
     // durable reservation before its caller transfers it to the physical owner.
     if (

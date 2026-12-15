@@ -4,6 +4,7 @@ import type { DaemonTimings } from '../timings.ts';
 import type { Ports } from '../wiring.ts';
 
 export interface ApplicationContext {
+  observationClock: { epoch: string; now(): number };
   options: ApplicationOptions;
   environment: NodeJS.ProcessEnv;
   timings: DaemonTimings;

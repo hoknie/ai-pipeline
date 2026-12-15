@@ -67,6 +67,8 @@ import { probeQueueOf, queueLimit } from './assembly/queues.ts';
 import { createReads } from './assembly/create.ts';
 
 export interface RunsDependencies {
+  checkFailureFingerprint?: import('./verification/checks.ts').RunChecksDependencies['checkFailureFingerprint'];
+  observationClock?: EffectDependencies['observationClock'];
   continuationFacts?: EffectDependencies['continuationFacts'];
   verificationExecution?: VerificationExecutionPort;
   verificationLogs?: VerificationLogsPort;
@@ -244,6 +246,8 @@ function createVerificationChecks(
   verification: RunVerificationService,
 ) {
   const checks = new RunChecksService({
+    checkFailureFingerprint: deps.checkFailureFingerprint,
+    observationClock: deps.observationClock,
     states,
     engine,
     effects,

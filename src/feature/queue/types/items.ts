@@ -20,6 +20,7 @@ export const QUEUE_SKIPPED_MAX = 10;
 export interface QueueItem {
   unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
+  progressObservations?: import('../../runs/types/index.ts').ProgressObservations | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   id: string;
   /** Integer number of the task within the repository; never reused. */
@@ -117,6 +118,7 @@ export interface Queue {
 export interface ItemFields {
   unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
+  progressObservations?: import('../../runs/types/index.ts').ProgressObservations | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   pipeline: string;
   variant?: string | undefined;

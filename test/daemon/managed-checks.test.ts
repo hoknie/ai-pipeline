@@ -80,7 +80,9 @@ describe('managed checks through worker MCP and the daemon', () => {
         await until('executor lease release', () => fixture.releases === 1);
         expect(fixture.aborts).toBe(1);
         expect(fixture.starts).toBe(1);
-        expect(fixture.reconciled).toEqual([]);
+        // Startup rechecks durable ownership even for a terminal receipt: exit persistence
+        // alone cannot prove a crash-surviving input lease was released. This is not a start.
+        expect(fixture.reconciled).toEqual(mode === 'restart' ? [receiptId] : []);
         for (const [operation, args] of [
           ['request', { checkId: 'gate' }],
           ['status', { receiptId }],
@@ -99,58 +101,96 @@ describe('managed checks through worker MCP and the daemon', () => {
     30_000,
   );
 
-  it('reconciles a durable unlaunched intent on restart without respawn or renewed token authority', async () => {
-    const fixture = await executionFixture();
-    const { h } = fixture;
-    let client: Worker | undefined;
-    try {
-      const { state, group, attempt, token } = await heldImplementation(h);
-      client = await worker(h, token);
-      const begun = await h.running.application.services.runs.verification.begin(
-        {
-          runId: state.run.id,
-          groupId: group.slug,
-          attemptSeq: attempt.seq,
-          generation: attempt.generation,
-          checkId: 'gate',
-          invocationId: 'durable-unlaunched-intent',
-          eventId: 'durable-unlaunched-start',
-        },
-        inputOptions(h, state, group),
-        { secrets: [], redactionSafe: true },
-        {},
-      );
-      expect(state.verificationReceipts![0]).toMatchObject({
-        status: 'running',
-        managed: { ordinal: 1 },
-      });
-      expect(fixture.starts).toBe(0);
-      await h.restart();
-      const reopened = h.running.application.services.runs.states.get(state.run.id);
-      expect(fixture.reconciled).toEqual([begun.id]);
-      expect(fixture.starts).toBe(0);
-      expect(reopened.verificationReceipts).toHaveLength(1);
-      expect(reopened.verificationReceipts![0]).toMatchObject({
-        id: begun.id,
-        status: 'interrupted',
-        managed: { ordinal: 1 },
-        completion: { exitCode: null, cancelled: true, logDigest: null, logComplete: false },
-      });
-      for (const [operation, args] of [
-        ['request', { checkId: 'gate' }],
-        ['status', { receiptId: begun.id }],
-        ['read_output', { receiptId: begun.id, stream: 'stdout', offset: 0, limit: 7 }],
-      ] as const) {
-        expect((await client.call(operation, args)).isError).toBe(true);
+  it.each(['unlaunched', 'observed-failure'] as const)(
+    'reconciles a durable %s intent on restart without respawn or renewed token authority',
+    async (mode) => {
+      const fixture = await executionFixture();
+      const { h } = fixture;
+      let client: Worker | undefined;
+      try {
+        const { state, group, attempt, token } = await heldImplementation(h);
+        client = await worker(h, token);
+        const begun = await h.running.application.services.runs.verification.begin(
+          {
+            runId: state.run.id,
+            groupId: group.slug,
+            attemptSeq: attempt.seq,
+            generation: attempt.generation,
+            checkId: 'gate',
+            invocationId: 'durable-unlaunched-intent',
+            eventId: 'durable-unlaunched-start',
+          },
+          inputOptions(h, state, group),
+          { secrets: [], redactionSafe: true },
+          {},
+        );
+        expect(state.verificationReceipts![0]).toMatchObject({
+          status: 'running',
+          managed: { ordinal: 1 },
+        });
+        expect(fixture.starts).toBe(0);
+        if (mode === 'observed-failure') {
+          const receipt = state.verificationReceipts![0]!;
+          const engine = h.running.application.services.runs.engine;
+          await engine.serial(() =>
+            engine.apply(state, {
+              kind: 'verification_observed',
+              id: begun.id,
+              scope: receipt,
+              observation: {
+                facts: {
+                  eventId: 'physical-failed-exit',
+                  endedAt: Date.now(),
+                  exitCode: 1,
+                  signal: null,
+                  timedOut: false,
+                  cancelled: false,
+                  failureFingerprint: { parser: 1, digest: 'a'.repeat(64) },
+                },
+                losses: [],
+              },
+            }),
+          );
+        }
+        await h.restart();
+        const reopened = h.running.application.services.runs.states.get(state.run.id);
+        expect(fixture.reconciled).toEqual([begun.id]);
+        expect(fixture.starts).toBe(0);
+        expect(reopened.verificationReceipts).toHaveLength(1);
+        expect(reopened.verificationReceipts![0]).toMatchObject({
+          id: begun.id,
+          status: 'interrupted',
+          managed: { ordinal: 1 },
+          completion: {
+            exitCode: mode === 'unlaunched' ? null : 1,
+            cancelled: mode === 'unlaunched',
+            logDigest: null,
+            logComplete: false,
+            ...(mode === 'observed-failure'
+              ? { failureFingerprint: { parser: 1, digest: 'a'.repeat(64) } }
+              : {}),
+          },
+        });
+        for (const [operation, args] of [
+          ['request', { checkId: 'gate' }],
+          ['status', { receiptId: begun.id }],
+          ['read_output', { receiptId: begun.id, stream: 'stdout', offset: 0, limit: 7 }],
+        ] as const) {
+          expect((await client.call(operation, args)).isError).toBe(true);
+        }
+        await h.restart();
+        expect(fixture.reconciled).toEqual([begun.id, begun.id]);
+        expect(
+          h.running.application.services.runs.states.get(state.run.id).verificationReceipts,
+        ).toEqual(reopened.verificationReceipts);
+        expect(fixture.starts).toBe(0);
+      } finally {
+        await client?.close();
+        await h.close();
       }
-      await h.restart();
-      expect(fixture.reconciled).toEqual([begun.id]);
-      expect(fixture.starts).toBe(0);
-    } finally {
-      await client?.close();
-      await h.close();
-    }
-  }, 30_000);
+    },
+    30_000,
+  );
 
   it.each(['unknown-check', 'read-only', 'not-allowlisted', 'runtime-gap'] as const)(
     'rejects %s before starting an executor or reserving budget',

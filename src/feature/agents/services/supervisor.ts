@@ -39,6 +39,8 @@ export interface SupervisedProcess {
 }
 
 export interface LaunchOptions {
+  onObservation?: (fact: import('../types/index.ts').AgentObservation) => void;
+  onLifecycle?: (kind: 'process' | 'output' | 'stop', boundary: 'begin' | 'end' | 'point') => void;
   cwd: string;
   logPath: string;
   parser: OutputParser;
@@ -113,6 +115,7 @@ function readOutput(
   options: LaunchOptions,
   stamp: (lines: number) => void,
 ): Interface {
+  child.stdout!.on('data', () => options.onLifecycle?.('output', 'point'));
   const stdout = createInterface({ input: child.stdout! });
   let reported: Usage | null = null;
   let sessionReported: string | null = null;
@@ -121,6 +124,7 @@ function readOutput(
     log.write(`${line}\n`, grew);
     stamp(1);
     options.parser.push(line);
+    for (const fact of options.parser.observations?.() ?? []) options.onObservation?.(fact);
     if (options.onSession) {
       const session = options.parser.outcome().sessionId;
       if (session && session !== sessionReported) {
@@ -141,6 +145,7 @@ function readOutput(
     }
   });
   child.stderr!.on('data', (chunk: Buffer) => {
+    options.onLifecycle?.('output', 'point');
     log.write(chunk, grew);
     stamp(chunk.filter((byte) => byte === 10).length);
   });
@@ -178,6 +183,7 @@ function exitOf(watched: Watched): Promise<ProcessExit> {
     let started = false;
     child.once('spawn', () => {
       started = true;
+      options.onLifecycle?.('process', 'begin');
     });
     let spawnError: string | null = null;
     const finish = (code: number | null, signal: NodeJS.Signals | null) => {
@@ -210,6 +216,7 @@ function exitOf(watched: Watched): Promise<ProcessExit> {
       finish(null, null);
     });
     child.once('exit', (code, signal) => {
+      options.onLifecycle?.('process', 'end');
       setTimeout(() => finish(code, signal), options.drainMs ?? DRAIN_MS).unref();
     });
     child.once('close', finish);
@@ -304,7 +311,14 @@ export function launchProcess(launch: Launch, options: LaunchOptions): Supervise
     pid: child.pid,
     started,
     treeExited,
-    stop,
+    stop: observedStop(stop, options),
     exited,
+  };
+}
+
+function observedStop(stop: () => void, options: LaunchOptions): () => void {
+  return () => {
+    options.onLifecycle?.('stop', 'point');
+    stop();
   };
 }

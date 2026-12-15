@@ -1,3 +1,5 @@
+import { ensureItemPolicy } from './policy/ensure-item.ts';
+import { stampEnqueue } from './policy/observations.ts';
 import { randomInt } from 'node:crypto';
 
 import type { AttachmentSource } from '../../attachments/types/index.ts';
@@ -6,7 +8,6 @@ import type { AttachmentService } from '../../attachments/services/index.ts';
 import type { RegistryService } from '../../repos/services/index.ts';
 import type { RunsServices } from '../../runs/services/index.ts';
 import {
-  checkSkip,
   isRunFinished,
   type RunState,
   type SingleUnitDescriptor,
@@ -14,14 +15,7 @@ import {
   type UnitPlanPolicy,
 } from '../../runs/types/index.ts';
 import { requireDeliveryMode, type ConfigService } from '../../swarm-config/services/index.ts';
-import {
-  DEFAULT_VARIANT,
-  checkVariant,
-  findPipeline,
-  defaultProviderOf,
-  providerProblem,
-  variantSkip,
-} from '../../swarm-config/types/index.ts';
+import { DEFAULT_VARIANT, defaultProviderOf } from '../../swarm-config/types/index.ts';
 import type { TagCatalogService } from '../../tags/services/index.ts';
 import { mergeTags, resolveManualTags } from '../../tags/types/index.ts';
 import {
@@ -46,9 +40,9 @@ import type { QueueStore } from './store.ts';
 import type { TaskTags } from './task-tags.ts';
 import { ensureDeliveryTarget } from './target/target.ts';
 import { fields } from './target/fields.ts';
-import { checkUnitPolicies } from './policy/unit-plan.ts';
 
 export interface QueueItemsDependencies {
+  observationClock?: { epoch: string; now(): number };
   store: QueueStore;
   advance: QueueAdvance;
   taskTags: TaskTags;
@@ -96,7 +90,9 @@ export class QueueItems {
       params.singleUnit,
       params.implementationContinuation,
       params.unitPlan,
+      params.progressObservations,
     );
+    params = stampEnqueue(params, this.dependencies.observationClock);
     const plan = links.plan(repository, params, params.links);
     const { after } = plan;
     const manual = resolveManualTags(tags.of(repository), params.tags ?? []);
@@ -206,25 +202,20 @@ export class QueueItems {
     singleUnit?: SingleUnitDescriptor,
     implementationContinuation?: ImplementationContinuation,
     unitPlan?: UnitPlanPolicy,
+    progressObservations?: import('../../runs/types/index.ts').ProgressObservations,
   ) {
-    const config = this.dependencies.config.load(repository);
-    if (!findPipeline(config, pipeline)) {
-      const known = config.pipelines.map((candidate) => candidate.id).join(', ') || 'none';
-      throw rejected(`unknown pipeline \`${pipeline}\`; known: ${known}`);
-    }
-    const variantError = checkVariant(config, pipeline, variant);
-    if (variantError !== null) throw rejected(variantError);
-    const skipped = [...variantSkip(config, pipeline, variant), ...skip];
-    const error = checkSkip(config, pipeline, skipped);
-    if (error !== null) throw rejected(error);
-    const providerError =
-      provider === null || provider === undefined ? null : providerProblem(config, provider);
-    if (providerError !== null) throw rejected(providerError);
-    checkUnitPolicies(config, pipeline, variant, skipped, {
+    ensureItemPolicy(
+      this.dependencies.config,
+      repository,
+      pipeline,
+      variant,
+      skip,
+      provider,
       singleUnit,
-      unitPlan,
       implementationContinuation,
-    });
+      unitPlan,
+      progressObservations,
+    );
   }
 
   /** The ids a task waits for: ids of queue items or runs of any project (see `TaskLinks.resolveAfter`). */
@@ -251,6 +242,7 @@ export class QueueItems {
         | 'singleUnit'
         | 'unitPlan'
         | 'implementationContinuation'
+        | 'progressObservations'
       >,
     inherited?: string[],
     specialistRun?: string,
@@ -276,7 +268,9 @@ export class QueueItems {
       params.singleUnit,
       params.implementationContinuation,
       params.unitPlan,
+      params.progressObservations,
     );
+    params = stampEnqueue(params, this.dependencies.observationClock);
     const plan: LinkPlan = links.plan(repository, params, params.links);
     const { after } = plan;
     let own = inherited ?? resolveManualTags(tags.of(repository), params.tags ?? []);

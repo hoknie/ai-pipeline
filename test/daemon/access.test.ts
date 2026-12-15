@@ -424,6 +424,7 @@ rules:
     for (const call of [
       () => as(h, bob, 'status', { runId }),
       () => as(h, bob, 'cancel', { runId }),
+      () => as(h, bob, 'run_observations', { runId, group: created.groups[0]!.slug }),
     ]) {
       const error = await refusal(call());
       expect(error.remoteCode).not.toBe('access.denied');

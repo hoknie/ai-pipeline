@@ -73,6 +73,7 @@ export function verificationStarted(m: Ctx, start: VerificationStart): void {
       completion: _completion,
       status: _status,
       observation: _observation,
+      observationAccounted: _accounted,
       ...original
     } = existing;
     if (!sameVerificationFacts(original, start))
@@ -193,6 +194,9 @@ export function verificationInterrupted(
           signal: completion.signal,
           timedOut: completion.timedOut,
           cancelled: completion.cancelled,
+          ...(completion.failureFingerprint
+            ? { failureFingerprint: completion.failureFingerprint }
+            : {}),
         })
       : completion.exitCode !== null || completion.cancelled !== true)
   )

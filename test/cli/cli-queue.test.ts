@@ -508,98 +508,109 @@ describe('cli', () => {
   it('serves the host MCP tools over stdio', async () => {
     const box = sandbox(MANUAL_CONFIG);
     const client = new Client({ name: 'test-host', version: '0' });
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: [main, 'mcp'],
-        cwd: box.repo,
-        env: box.env as Record<string, string>,
-      }),
-    );
-    const tools = (await client.listTools()).tools.map((tool) => tool.name).sort();
-    expect(tools).toEqual([
-      'swarm_answer',
-      'swarm_apply',
-      'swarm_cancel',
-      'swarm_group',
-      'swarm_improvement_list',
-      'swarm_improvement_settings_get',
-      'swarm_improvement_settings_set',
-      'swarm_improvement_show',
-      'swarm_mark_delivered',
-      'swarm_queue',
-      'swarm_queue_add',
-      'swarm_queue_dismiss',
-      'swarm_queue_edit',
-      'swarm_queue_parallel',
-      'swarm_queue_pause',
-      'swarm_queue_remove',
-      'swarm_queue_return',
-      'swarm_queue_run_now',
-      'swarm_queue_settings',
-      'swarm_queue_start',
-      'swarm_retry',
-      'swarm_run',
-      'swarm_run_pause',
-      'swarm_run_provider',
-      'swarm_run_variant',
-      'swarm_skip_step',
-      'swarm_status',
-      'swarm_task_link',
-      'swarm_task_unlink',
-    ]);
-    const added = await client.callTool({
-      name: 'swarm_queue_add',
-      arguments: { pipeline: 'feature', task: 'From Claude Code', title: 'From the queue' },
-    });
-    expect((added.content as { text: string }[])[0]!.text).toMatch(/Added item q\w+/);
-    const raised = await client.callTool({
-      name: 'swarm_queue_parallel',
-      arguments: { parallel: 3 },
-    });
-    expect((raised.content as { text: string }[])[0]!.text).toContain('parallel 3');
-    const listed = await client.callTool({ name: 'swarm_queue', arguments: {} });
-    expect((listed.content as { text: string }[])[0]!.text).toContain('From the queue');
-    const created = await client.callTool({
-      name: 'swarm_run',
-      arguments: { pipeline: 'feature', task: 'Add sign-in', title: 'Sign-in page' },
-    });
-    const text = (created.content as { text: string }[])[0]!.text;
-    expect(text).toContain('started (refs/aip/');
-    const runId = /Run #\d+ (\w+) started/.exec(text)?.[1] ?? '';
-    const status = await client.callTool({ name: 'swarm_status', arguments: { run_id: runId } });
-    expect((status.content as { text: string }[])[0]!.text).toMatch(
-      new RegExp(`Run #\\d+ ${runId}`),
-    );
-    expect((status.content as { text: string }[])[0]!.text).toContain(
-      'Title: Sign-in page (sign-in-page)',
-    );
-    expect((status.content as { text: string }[])[0]!.text).toContain('"topology"');
-    expect((status.content as { text: string }[])[0]!.text).toContain('"onReject"');
-    const wrong = await client.callTool({
-      name: 'swarm_group',
-      arguments: { run_id: runId, group: 'nope' },
-    });
-    await waitUntil('the run to finish', async () => {
-      const status = await client.callTool({ name: 'swarm_status', arguments: { run_id: runId } });
-      return (status.content as { text: string }[])[0]!.text.includes('· finished ·');
-    });
-    let changes = '';
-    await waitUntil('the changes of the group', async () => {
-      const group = await client.callTool({
-        name: 'swarm_group',
-        arguments: { run_id: runId, group: 'sign-in-page' },
+    try {
+      await client.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [main, 'mcp'],
+          cwd: box.repo,
+          env: box.env as Record<string, string>,
+        }),
+      );
+      const tools = (await client.listTools()).tools.map((tool) => tool.name).sort();
+      expect(tools).toEqual([
+        'swarm_answer',
+        'swarm_apply',
+        'swarm_cancel',
+        'swarm_dashboard',
+        'swarm_group',
+        'swarm_improvement_decision_history',
+        'swarm_improvement_decision_preview',
+        'swarm_improvement_decision_request',
+        'swarm_improvement_list',
+        'swarm_improvement_settings_get',
+        'swarm_improvement_settings_set',
+        'swarm_improvement_show',
+        'swarm_mark_delivered',
+        'swarm_queue',
+        'swarm_queue_add',
+        'swarm_queue_dismiss',
+        'swarm_queue_edit',
+        'swarm_queue_parallel',
+        'swarm_queue_pause',
+        'swarm_queue_remove',
+        'swarm_queue_return',
+        'swarm_queue_run_now',
+        'swarm_queue_settings',
+        'swarm_queue_start',
+        'swarm_retry',
+        'swarm_run',
+        'swarm_run_observations',
+        'swarm_run_pause',
+        'swarm_run_provider',
+        'swarm_run_variant',
+        'swarm_skip_step',
+        'swarm_status',
+        'swarm_task_link',
+        'swarm_task_unlink',
+      ]);
+      const added = await client.callTool({
+        name: 'swarm_queue_add',
+        arguments: { pipeline: 'feature', task: 'From Claude Code', title: 'From the queue' },
       });
-      changes = (group.content as { text: string }[])[0]!.text;
-      return changes.includes('Changes:');
-    });
-    expect(changes).toMatch(/Changes: \d+ files? \+\d+ −\d+/);
-    expect(changes).toContain('"diff"');
-    const apply = await client.callTool({ name: 'swarm_apply', arguments: { run_id: runId } });
-    expect(apply.isError).toBeFalsy();
-    expect((apply.content as { text: string }[])[0]!.text).toContain(': applied');
-    expect(wrong.isError).toBe(true);
-    await client.close();
+      expect((added.content as { text: string }[])[0]!.text).toMatch(/Added item q\w+/);
+      const raised = await client.callTool({
+        name: 'swarm_queue_parallel',
+        arguments: { parallel: 3 },
+      });
+      expect((raised.content as { text: string }[])[0]!.text).toContain('parallel 3');
+      const listed = await client.callTool({ name: 'swarm_queue', arguments: {} });
+      expect((listed.content as { text: string }[])[0]!.text).toContain('From the queue');
+      const created = await client.callTool({
+        name: 'swarm_run',
+        arguments: { pipeline: 'feature', task: 'Add sign-in', title: 'Sign-in page' },
+      });
+      const text = (created.content as { text: string }[])[0]!.text;
+      expect(text).toContain('started (refs/aip/');
+      const runId = /Run #\d+ (\w+) started/.exec(text)?.[1] ?? '';
+      const status = await client.callTool({ name: 'swarm_status', arguments: { run_id: runId } });
+      expect((status.content as { text: string }[])[0]!.text).toMatch(
+        new RegExp(`Run #\\d+ ${runId}`),
+      );
+      expect((status.content as { text: string }[])[0]!.text).toContain(
+        'Title: Sign-in page (sign-in-page)',
+      );
+      expect((status.content as { text: string }[])[0]!.text).toContain('"topology"');
+      expect((status.content as { text: string }[])[0]!.text).toContain('"onReject"');
+      const wrong = await client.callTool({
+        name: 'swarm_group',
+        arguments: { run_id: runId, group: 'nope' },
+      });
+      await waitUntil('the run to finish', async () => {
+        const status = await client.callTool({
+          name: 'swarm_status',
+          arguments: { run_id: runId },
+        });
+        return (status.content as { text: string }[])[0]!.text.includes('· finished ·');
+      });
+      let changes = '';
+      await waitUntil('the changes of the group', async () => {
+        const group = await client.callTool({
+          name: 'swarm_group',
+          arguments: { run_id: runId, group: 'sign-in-page' },
+        });
+        changes = (group.content as { text: string }[])[0]!.text;
+        return changes.includes('Changes:');
+      });
+      expect(changes).toMatch(/Changes: \d+ files? \+\d+ −\d+/);
+      expect(changes).toContain('"diff"');
+      const apply = await client.callTool({ name: 'swarm_apply', arguments: { run_id: runId } });
+      expect(apply.isError).toBeFalsy();
+      expect((apply.content as { text: string }[])[0]!.text).toContain(': applied');
+      expect(wrong.isError).toBe(true);
+    } finally {
+      await client.close();
+    }
   });
 });
 

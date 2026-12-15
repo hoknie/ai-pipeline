@@ -75,3 +75,6 @@ New to `aip`? Install it, read [how it works](getting-started/concepts.md), then
 | Page | What it covers |
 |---|---|
 | [development.md](development.md) | checking and building `aip`, the panel from source, releases |
+## Observations
+
+- [Attempt time and progress observations](attempt-observations.md)

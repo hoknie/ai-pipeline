@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { singleUnitDescriptorSchema, workerUnitFields } from './unit/schemas.ts';
 import { implementationContinuationSchema } from './unit/continuation.ts';
 import { unitPlanPolicySchema } from './unit/plan.ts';
+import { progressObservationsSchema } from './unit/observations.ts';
 
 const repairActionParams = z.discriminatedUnion('action', [
   z.object({
@@ -85,6 +86,7 @@ const runParams = z
     singleUnit: singleUnitDescriptorSchema.optional(),
     unitPlan: unitPlanPolicySchema.optional(),
     implementationContinuation: implementationContinuationSchema.optional(),
+    progressObservations: progressObservationsSchema.optional(),
     pipeline: z.string().min(1),
     variant: variantId.optional(),
     provider: providerId.nullable().optional(),
@@ -122,6 +124,15 @@ const runParams = z
   });
 
 export const runsRequests = [
+  z.object({
+    method: z.literal('run_observations'),
+    params: z
+      .object({
+        ...target,
+        attempt: z.number().int().positive().optional(),
+      })
+      .strict(),
+  }),
   z.object({ method: z.literal('run'), params: runParams }),
   z.object({
     method: z.literal('status'),

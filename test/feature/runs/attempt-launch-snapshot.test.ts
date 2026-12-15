@@ -9,8 +9,17 @@ import { launchProcess } from '../../../src/feature/agents/services/index.ts';
 import type { Runtime } from '../../../src/feature/agents/types/index.ts';
 import type { RuntimeSettings } from '../../../src/feature/swarm-config/types/index.ts';
 import { readyWorkspace } from '../../../src/feature/runs/services/effects/prepare/workspace.ts';
-import { ensureConversation } from '../../../src/feature/runs/services/effects/conversations.ts';
+import {
+  ensureConversation,
+  startWithRegistryProject,
+} from '../../../src/feature/runs/services/effects/conversations.ts';
+import {
+  guardProbeInput,
+  readyToLaunch,
+} from '../../../src/feature/runs/services/effects/prepare/probe-input.ts';
+import { claimWriter } from '../../../src/feature/runs/services/effects/unit/runtime.ts';
 import { run, step, runningAttempt } from './helpers.ts';
+import { transition } from '../../../src/feature/runs/machine/index.ts';
 
 vi.mock('../../../src/feature/agents/services/index.ts', async (original) => ({
   ...(await original<object>()),
@@ -19,13 +28,10 @@ vi.mock('../../../src/feature/agents/services/index.ts', async (original) => ({
 vi.mock('../../../src/feature/runs/services/effects/conversations.ts', async (original) => ({
   ...(await original<object>()),
   ensureConversation: vi.fn(),
-  startWithRegistryProject: (
-    _deps: unknown,
-    _state: unknown,
-    _slug: string,
-    _seq: number,
-    begin: () => Promise<void>,
-  ) => begin(),
+  startWithRegistryProject: vi.fn(
+    (_deps: unknown, _state: unknown, _slug: string, _seq: number, begin: () => Promise<void>) =>
+      begin(),
+  ),
 }));
 vi.mock('../../../src/feature/runs/services/effects/prepare/workspace.ts', () => ({
   readyWorkspace: vi.fn(async () => '/workspace'),
@@ -52,17 +58,25 @@ vi.mock('../../../src/feature/runs/services/effects/skills/index.ts', () => ({
     _lessons: unknown,
     _directory: unknown,
     begin: (skills: unknown) => Promise<void>,
-  ) => begin({ directory: null, warnings: [] }),
+    _fail: unknown,
+    settled: () => void,
+  ) => {
+    try {
+      await begin({ directory: null, warnings: [] });
+    } finally {
+      settled();
+    }
+  },
 }));
 vi.mock('../../../src/feature/runs/services/effects/conversations/observe.ts', () => ({
   observeAttempt: vi.fn(),
 }));
 vi.mock('../../../src/feature/runs/services/effects/prepare/probe-input.ts', () => ({
-  guardProbeInput: async () => true,
-  readyToLaunch: async () => true,
+  guardProbeInput: vi.fn(async () => true),
+  readyToLaunch: vi.fn(async () => true),
 }));
 vi.mock('../../../src/feature/runs/services/effects/unit/runtime.ts', () => ({
-  claimWriter: async () => true,
+  claimWriter: vi.fn(async () => true),
   watchWriter: vi.fn(),
   writerTimeout: () => 10000,
 }));
@@ -96,7 +110,7 @@ function fixture() {
     name: attempt.runtime,
     executable: '/bin/sh',
     buildLaunch,
-    createParser: vi.fn(),
+    createParser: vi.fn(() => ({})),
   };
   const runtimeFor = vi.fn((_name: string, _settings: RuntimeSettings) => runtime);
   const isEnabled = vi.fn(() => true);
@@ -108,7 +122,8 @@ function fixture() {
     agents: { runtimeFor, isEnabled },
     environment,
     network: { proxy },
-    context: { apply, save: vi.fn() },
+    context: { apply, save: vi.fn(), serial: async (job: () => unknown) => job() },
+    remoteMcp: { attemptEnded: vi.fn() },
     lessons: { blockFor: () => null },
     now: () => 1000,
     entry: ['aip'],
@@ -119,7 +134,7 @@ function fixture() {
   const parts = {
     actions: { discardChanges: vi.fn() },
     outside: { begin: vi.fn(), forget: vi.fn() },
-    running: { issueToken: () => 'token', add: vi.fn() },
+    running: { issueToken: () => 'token', add: vi.fn(), dropToken: vi.fn() },
     usage: { report: vi.fn() },
   } as unknown as AttemptParts;
   const starter = new AttemptStarter(deps, parts);
@@ -131,14 +146,158 @@ function fixture() {
     runtimeFor,
     isEnabled,
     apply,
+    stamps: () =>
+      apply.mock.calls.flatMap((call) =>
+        call[1].kind === 'attempt_observation' ? [call[1].stamp, ...(call[1].batch ?? [])] : [],
+      ),
     environment,
     proxy,
     buildLaunch,
+    deps,
+    runtime,
     start: () => starter.start(state, 'group-1', attempt.seq),
   };
 }
 
 describe('attempt launch snapshots', () => {
+  it.each(['spawn', 'cancelled', 'stopping', 'denied'] as const)(
+    'includes delayed registry I/O in preparation and closes it exactly once: %s',
+    async (outcome) => {
+      const f = fixture();
+      f.state.run.progressObservations = { v: 1, enqueued: { epoch: 'registry-clock', at: 10 } };
+      let time = 100;
+      f.deps.observationClock = { epoch: 'registry-clock', now: () => time };
+      const specialist = f.state.run.config.specialists.find(
+        (s) => s.slug === f.attempt.specialist,
+      )!;
+      specialist.mcp = { registry: { connection: 'connection', command: '', args: [], env: {} } };
+      let finish!: (value: null) => void;
+      const lookup = new Promise<null>((resolve) => {
+        finish = resolve;
+      });
+      f.deps.registryProject = { projectFor: vi.fn(() => lookup) };
+      f.deps.timings.registryProjectMs = 10000;
+      const real = await vi.importActual<
+        typeof import('../../../src/feature/runs/services/effects/conversations.ts')
+      >('../../../src/feature/runs/services/effects/conversations.ts');
+      vi.mocked(startWithRegistryProject).mockImplementationOnce(real.startWithRegistryProject);
+      await f.start();
+      await vi.waitFor(() =>
+        expect(f.stamps().filter((s) => s.fact.kind === 'prepare')).toHaveLength(1),
+      );
+      expect(f.stamps().filter((s) => s.fact.kind === 'prepare')[0]).toMatchObject({
+        at: 100,
+        fact: { boundary: 'begin' },
+      });
+      expect(launchProcess).not.toHaveBeenCalled();
+      time = 900;
+      if (outcome === 'cancelled') transition(f.state, { kind: 'cancel', group: 'group-1' }, 1500);
+      if (outcome === 'stopping') f.deps.context.stopping = true;
+      if (outcome === 'denied') vi.mocked(guardProbeInput).mockResolvedValueOnce(false);
+      finish(null);
+      await vi.waitFor(() =>
+        expect(f.stamps().filter((s) => s.fact.kind === 'prepare')).toHaveLength(2),
+      );
+      const stamps = f.stamps();
+      expect(
+        stamps.filter((s) => s.fact.kind === 'prepare').map((s) => [s.fact.boundary, s.at]),
+      ).toEqual([
+        ['begin', 100],
+        ['end', 900],
+      ]);
+      expect(launchProcess).toHaveBeenCalledTimes(outcome === 'spawn' ? 1 : 0);
+      // Replay the captured transport events through the real reducer, not just spy order.
+      for (const [, event] of f.apply.mock.calls)
+        if (event.kind === 'attempt_observation') transition(f.state, event, 2000);
+      expect(f.attempt.observations?.durations).toMatchObject({ queue: 90, prepare: 800 });
+      expect(f.attempt.observations?.open.filter((s) => s.kind === 'prepare')).toEqual([]);
+    },
+  );
+
+  it('captures queue dispatch before registry project preparation', async () => {
+    const f = fixture();
+    f.state.run.progressObservations = {
+      v: 1,
+      enqueued: { epoch: 'dispatch-clock', at: 50 },
+    };
+    let time = 100;
+    f.deps.observationClock = { epoch: 'dispatch-clock', now: () => time };
+    vi.mocked(startWithRegistryProject).mockImplementationOnce(
+      async (_deps, _state, _slug, _seq, begin) => {
+        time = 500;
+        await begin();
+      },
+    );
+    await f.start();
+    await vi.waitFor(() =>
+      expect(f.stamps()).toContainEqual(
+        expect.objectContaining({
+          at: 100,
+          fact: expect.objectContaining({ kind: 'queue', boundary: 'end' }),
+        }),
+      ),
+    );
+  });
+
+  it('does not wire observation parsing or callbacks when observations are off', async () => {
+    const f = fixture();
+    await f.start();
+    expect(f.runtime.createParser).toHaveBeenCalledWith(false);
+    const options = vi.mocked(launchProcess).mock.calls[0]![1];
+    expect(options).not.toHaveProperty('onObservation');
+    expect(options).not.toHaveProperty('onLifecycle');
+  });
+
+  it.each(['initial guard', 'materialized guard', 'ready guard', 'writer claim', 'build launch'])(
+    'closes preparation exactly once after %s denies or throws, and excludes the retry pause',
+    async (path) => {
+      const f = fixture();
+      f.state.run.progressObservations = { v: 1 };
+      let time = 100;
+      f.deps.observationClock = { epoch: 'prepare-clock', now: () => time };
+      const deny = async () => {
+        time = 200;
+        return false;
+      };
+      if (path === 'initial guard') vi.mocked(guardProbeInput).mockImplementationOnce(deny);
+      if (path === 'materialized guard') {
+        vi.mocked(guardProbeInput).mockResolvedValueOnce(true).mockImplementationOnce(deny);
+      }
+      if (path === 'ready guard') vi.mocked(readyToLaunch).mockImplementationOnce(deny);
+      if (path === 'writer claim') vi.mocked(claimWriter).mockImplementationOnce(deny);
+      if (path === 'build launch')
+        f.buildLaunch.mockImplementationOnce(() => {
+          time = 200;
+          throw new Error('launch assembly failed');
+        });
+      await f.start();
+      const boundaries = () =>
+        f
+          .stamps()
+          .filter((stamp) => stamp.fact.kind === 'prepare')
+          .map((stamp) => [stamp.fact.boundary, stamp.at]);
+      await vi.waitFor(() =>
+        expect(boundaries()).toEqual([
+          ['begin', 100],
+          ['end', 200],
+        ]),
+      );
+      expect(launchProcess).not.toHaveBeenCalled();
+      time = 1000;
+      await f.start();
+      await vi.waitFor(() =>
+        expect(boundaries()).toEqual([
+          ['begin', 100],
+          ['end', 200],
+          ['begin', 1000],
+          ['end', 1000],
+        ]),
+      );
+      expect(launchProcess).toHaveBeenCalledTimes(1);
+      expect(f.runtime.createParser).toHaveBeenCalledWith(true);
+    },
+  );
+
   it('does not reread settings that become unreadable after validation', async () => {
     const f = fixture();
     f.runtimeSettings.mockReturnValueOnce(f.settings).mockReturnValue('later parse error');

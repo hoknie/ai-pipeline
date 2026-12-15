@@ -8,6 +8,7 @@ import { rejected } from '../../../platform/errors/index.ts';
 import { visible } from './access/visible.ts';
 import { authorParam } from './access/author.ts';
 import type { HandlerTable, IpcContext } from './types.ts';
+import { readObservations } from './observations/read.ts';
 
 /** Applies an event to the run and answers with its view. */
 async function event(
@@ -20,6 +21,7 @@ async function event(
 
 /** The runs: their status and what a person or a specialist does with them. */
 export const runHandlers = {
+  run_observations: readObservations,
   status: async (params, context) => {
     const { services, snapshots } = context;
     const now = services.now();

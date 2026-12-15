@@ -12,11 +12,19 @@ import { harness, until } from './harness.ts';
 export async function executionFixture(
   config = managedConfig,
   gap: string | null = null,
-  setup: { environment?: NodeJS.ProcessEnv; now?: () => number } = {},
+  setup: {
+    environment?: NodeJS.ProcessEnv;
+    now?: () => number;
+    observationClock?: { epoch: string; now(): number };
+    telemetry?: boolean;
+    exitTelemetry?: boolean;
+    drain?(): Promise<void>;
+    cleanup?(): Promise<void>;
+  } = {},
 ) {
   let h: Harness;
   const executions: {
-    finish(exitCode: number): void;
+    finish(exitCode: number, diagnostic?: unknown): void;
     result: Promise<VerificationExit>;
   }[] = [];
   const reconciled: string[] = [];
@@ -51,30 +59,54 @@ export async function executionFixture(
     },
     async register() {
       let resolve!: (value: VerificationExit) => void;
+      let exited = false;
+      let notifyExit: (() => void) | undefined;
       const result = new Promise<VerificationExit>((done) => {
         resolve = done;
       });
-      const entry = { result, finish: (exitCode: number) => resolve({ exitCode, signal: null }) };
+      const settle = (exit: VerificationExit) => {
+        if (exited) return;
+        exited = true;
+        notifyExit?.();
+        resolve(exit);
+      };
+      const entry = {
+        result,
+        finish: (exitCode: number, diagnostic?: unknown) =>
+          settle({ exitCode, signal: null, diagnostic }),
+      };
       return {
-        async start({ fence, output, signal }) {
+        async start({ fence, output, signal, onStarted, onExited }) {
           await fence();
           if (signal.aborted) return { exitCode: null, signal: 'SIGTERM' };
+          if (setup.exitTelemetry ?? setup.telemetry)
+            notifyExit = () => {
+              onExited?.();
+              onExited?.();
+            };
           executions.push(entry);
+          if (setup.telemetry) {
+            onStarted?.();
+            onStarted?.();
+          }
           const abort = () => {
             aborts += 1;
-            resolve({ exitCode: null, signal: 'SIGTERM' });
+            settle({ exitCode: null, signal: 'SIGTERM' });
           };
           signal.addEventListener('abort', abort, { once: true });
           try {
             await output('stdout', Buffer.from(stdout));
             await output('stderr', Buffer.from(stderr));
-            return await result;
+            const exit = await result;
+            await setup.drain?.();
+            return exit;
           } finally {
             signal.removeEventListener('abort', abort);
           }
         },
         async stop() {
-          resolve({ exitCode: null, signal: 'SIGTERM' });
+          settle({ exitCode: null, signal: 'SIGTERM' });
+          await setup.cleanup?.();
         },
         async release() {
           releases += 1;
@@ -90,6 +122,7 @@ export async function executionFixture(
     verificationInputs: inputs,
     verificationExecution: execution,
     ...(setup.now ? { now: setup.now } : {}),
+    ...(setup.observationClock ? { observationClock: setup.observationClock } : {}),
   };
   h = await harness(config, setup.environment ?? {}, options);
   return {
@@ -108,9 +141,9 @@ export async function executionFixture(
     get starts() {
       return executions.length;
     },
-    async finish(index: number, exitCode: number) {
+    async finish(index: number, exitCode: number, diagnostic?: unknown) {
       await until(`managed executor ${index + 1}`, () => executions.length > index);
-      executions[index]!.finish(exitCode);
+      executions[index]!.finish(exitCode, diagnostic);
     },
   };
 }
