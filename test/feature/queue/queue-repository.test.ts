@@ -237,6 +237,8 @@ describe('queues', () => {
     addItem(queue, { pipeline: 'feature', task: 'a' }, 'q0', 1);
     old.queues.saveQueue(queue);
     old.runs.saveRun(run(1));
+    // Build the historical schema atomically instead of syncing each dropped column.
+    old.database.exec('BEGIN');
     old.database.exec('ALTER TABLE queue_items DROP COLUMN after_json');
     old.database.exec('ALTER TABLE runs DROP COLUMN queue_item');
     old.database.exec('ALTER TABLE queues DROP COLUMN autopilot');
@@ -261,6 +263,7 @@ describe('queues', () => {
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
     old.database.exec('PRAGMA user_version = 11');
+    old.database.exec('COMMIT');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.queues.loadQueue('/repo')?.items[0]?.after).toEqual([]);

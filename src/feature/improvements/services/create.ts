@@ -91,6 +91,8 @@ export interface ImprovementsServices {
   probes?: ProbeAutomationService;
 }
 interface ImprovementsDependencies {
+  /** Composition may retain storage without running experimental recovery. */
+  recoverProbeBackfill?: boolean;
   publish?: import('../ports/index.ts').ImprovementsPublishPort;
   decisionEditor?: ImprovementDecisionEditorPort;
   decisionComparison?: ImprovementDecisionComparisonPort;
@@ -241,10 +243,11 @@ export function createImprovementsServices(
   const analysis = createAnalysis(dependencies, agentBudget);
   const generationCall = createGenerationCall(dependencies, agentBudget);
   const probeIntents = new ProbeIntentsRepository(dependencies.database);
-  new ProbeBackfillService(
-    new ProbeBackfillRepository(dependencies.database),
-    probeIntents,
-  ).recover();
+  if (dependencies.recoverProbeBackfill !== false)
+    new ProbeBackfillService(
+      new ProbeBackfillRepository(dependencies.database),
+      probeIntents,
+    ).recover();
   const probes = createProbes(dependencies, state, probeIntents);
   return {
     ...createDecisions(dependencies, state, probeIntents),

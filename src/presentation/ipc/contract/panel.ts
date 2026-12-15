@@ -55,6 +55,8 @@ export const pingResultSchema = z.object({
   /** The state of the network; absent in a daemon older than the network check. */
   network: networkStatusSchema.optional(),
   attachments: z.object({ s3Credentials: z.boolean() }).optional(),
+  /** Startup opt-in; older daemons omit this field and clients must treat that as disabled. */
+  improvementsEnabled: z.boolean().optional(),
 });
 
 export type PingResult = z.infer<typeof pingResultSchema>;

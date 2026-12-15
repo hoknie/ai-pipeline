@@ -4,6 +4,29 @@ The daemon discovers recurring harness problems from completed ordinary tasks. I
 independent source tasks, not messages, attempts or repeated reviews of one task. Discovery
 does not generate a patch, schedule experiments, apply changes or accept a proposal.
 
+## Availability
+
+Improvements is an opt-in experiment. Wait for active work to finish, then run
+`EXPERIMENTAL_IMPROVEMENTS=1 aip daemon restart` in the daemon's launch environment.
+Keep that variable in your launcher for future daemon starts. This requirement also
+applies to projects configured before upgrading. The flag does not replace the two
+[policy consents](../configuration/improvements.md), access rights or resource limits.
+
+Without the flag, all improvement clients refuse operations, including history and
+settings reads. The panel hides its menu item, both settings groups and source-task
+links. Saved list, card and settings bookmarks show an explanation and a way back
+to the ordinary panel or settings without loading experimental data. While daemon
+availability is loading, no improvement data is requested; a connection failure
+offers retry rather than pretending the selection is empty.
+
+With the flag enabled, an empty selection means no readable research matches the
+selected project and filters, not that the feature is disabled. Choose an available
+project from the selector; no filesystem path or proposal ID needs manual entry.
+To disable the entire experiment, remove its launch variable and restart (or run
+`EXPERIMENTAL_IMPROVEMENTS=0 aip daemon restart`). History, reservations and policy
+remain stored but are unavailable until re-enabled. Ordinary tasks and manual
+contrast probes do not need this flag.
+
 ## Recurring problems
 
 ### Walkthrough: from repeated tasks to a decision
@@ -36,7 +59,7 @@ does not generate a patch, schedule experiments, apply changes or accept a propo
    across restarts until a full fresh independent sample or confirmed **Reset
    suppression** permits a new evaluation. Reset is not acceptance or a budget refund.
 
-If you turn the feature off, history remains readable and already-started work still
+If you turn the YAML policy off while the daemon experiment remains enabled, history remains readable and already-started work still
 counts, but no new research effect is admitted. Pausing one chain has that same admission
 boundary; cancelling it also stops its active probes without stopping ordinary tasks.
 Budgets for analysis, generation and probes are separate: exhausted or unknown remaining
@@ -237,7 +260,7 @@ No proposal or project identifier needs to be copied into a form.
 Use **Pause research** to prevent new work in that chain, or **Cancel research** for a terminal
 stop. Started work and its accepted spending remain accounted for; neither action refunds
 consumed places. After a command, the panel rereads the confirmed daemon state. An error or
-revision conflict remains visible and does not announce success. Turning automation off
+revision conflict remains visible and does not announce success. Turning the YAML policy off
 does not hide saved history. Unknown measurements are explicitly `unknown`; clean checks are
 a limited experimental signal, not code quality or a claim of actual delivery.
 

@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { formatRoute } from '../../shared/lib/nav/route.ts';
 import { LinkTabs } from '../../shared/ui/layout/LinkTabs.tsx';
 import {
-  SETTINGS_GROUPS_BY_SCOPE,
+  settingsGroups,
   SETTINGS_SCOPES,
   errorsByGroup,
   type SettingsGroup,
@@ -18,6 +18,7 @@ import { GroupNav } from './page/GroupNav.tsx';
 import { hrefOf, SYSTEM_LINK } from './page/hrefOf.ts';
 import type { SettingsPageProps } from './page/types.ts';
 import { useSettingsConfig } from './page/useSettingsConfig.ts';
+import { useImprovementAvailability } from '../../shared/lib/improvements/availability.tsx';
 
 /** The directory or file a group edits, shown above the groups. */
 function targetOf(
@@ -43,11 +44,12 @@ function targetOf(
 export default function SettingsPage(props: SettingsPageProps) {
   const { t } = useTranslation();
   const { scope, group, repository, repositories } = props;
+  const improvementsEnabled = useImprovementAvailability().status === 'enabled';
   const settings = useSettingsConfig(props.api, props.dirty);
   const { config, failure, leave } = settings;
   const errors = errorsByGroup(config?.errors ?? []);
   const tabGroup = (target: SettingsScope): SettingsGroup =>
-    (SETTINGS_GROUPS_BY_SCOPE[target] as readonly string[]).includes(group) ? group : 'general';
+    settingsGroups(target, improvementsEnabled).includes(group) ? group : 'general';
   // the tab of the window stays when the settings tab changes; its entry does not
   const tabHref = (target: SettingsScope) =>
     tabGroup(target) === 'swarm'
@@ -84,7 +86,7 @@ export default function SettingsPage(props: SettingsPageProps) {
       {scope === 'project' && repositories.length === 0 ? null : (
         <div className="grid w-full gap-4 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
           <GroupNav
-            groups={SETTINGS_GROUPS_BY_SCOPE[scope]}
+            groups={settingsGroups(scope, improvementsEnabled)}
             scope={scope}
             group={group}
             errors={errors}

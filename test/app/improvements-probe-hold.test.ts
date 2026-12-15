@@ -10,6 +10,7 @@ function setup() {
   const selected = { slug: 'paid' };
   const loaded = { providers: [selected] };
   const services = {
+    improvementsEnabled: true,
     improvements: { probes: { hold: owner } },
     config: { load: vi.fn(() => loaded) },
     providers: { stateOf: vi.fn(() => provider) },
@@ -25,6 +26,15 @@ function setup() {
 }
 
 describe('live automatic probe app policy', () => {
+  it('holds disabled automatic work before reading the owner, models or policy', () => {
+    const f = setup();
+    f.services.improvementsEnabled = false;
+    expect(improvementProbeHold(f.services, '/repo', 'experiment')).toBe(
+      'Improvements are disabled',
+    );
+    expect(f.owner).not.toHaveBeenCalled();
+    expect(f.services.config.load).not.toHaveBeenCalled();
+  });
   it('consults the exact owner on every check and holds paused/off/restricted ownership', () => {
     const f = setup();
     expect(improvementProbeHold(f.services, '/repo', 'experiment')).toBeNull();

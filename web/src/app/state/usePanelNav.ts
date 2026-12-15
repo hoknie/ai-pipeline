@@ -6,17 +6,25 @@ import type { PanelData } from './usePanelData.ts';
 import type { useRepositoryActions } from './useRepositoryActions.ts';
 import { tabRoute } from './tabRoute.ts';
 import { lastSwarmTab, routeOfSwarmTarget, swarmTabOfRoute } from '../../features/swarm/index.ts';
+import { useImprovementAvailability } from '../../shared/lib/improvements/availability.tsx';
 
 /** The properties of the navigation strip: tabs, counters and the repository menu. */
 export function usePanelNav(panel: PanelData, actions: RepositoryActions): NavProps {
   const { route, setRoute, allProjects, chrome } = panel;
   const { runs, selected, queue } = panel.state;
   const { working, waiting } = navRunCounts(runsOf(runs, allProjects ? null : selected));
+  const improvementsEnabled = useImprovementAvailability().status === 'enabled';
+  const destination = (view: View) => {
+    const target = tabRoute(view, route, panel.lastRun.current);
+    return target.view === 'settings' && target.run === 'improvements' && !improvementsEnabled
+      ? { ...target, run: 'general' }
+      : target;
+  };
   return {
     view: route.view,
-    hrefFor: (view: View) => formatRoute(tabRoute(view, route, panel.lastRun.current)),
+    hrefFor: (view: View) => formatRoute(destination(view)),
     onNavigate: (view: View) => {
-      setRoute(tabRoute(view, route, panel.lastRun.current));
+      setRoute(destination(view));
     },
     onRoute: setRoute,
     // the section «Swarm» opens the tab it was left on; inside it a click keeps the open place

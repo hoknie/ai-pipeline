@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { runTitle, taskNumber } from '../../../shared/lib/format.ts';
 import { LANGUAGES, useLanguage, type LanguageChoice } from '../../../shared/i18n/index.ts';
-import { SECTIONS } from '../../sections.ts';
+import { useSections } from '../../sections.ts';
 import { lastSwarmTab, routeOfSwarmTarget, SWARM_TABS } from '../../../features/swarm/index.ts';
 import type { Route } from '../../../shared/lib/nav/route.ts';
 import { runStatusLabel } from '../../../shared/lib/status.ts';
@@ -24,9 +24,10 @@ type To = (view: Route['view'], run?: string | null) => Route;
 
 export function SectionsGroup({ go, to }: { go: Go; to: To }) {
   const { t } = useTranslation();
+  const sections = useSections();
   return (
     <CommandGroup heading={t('palette.sections')}>
-      {SECTIONS.map(({ view, labelKey, icon: Icon }) => {
+      {sections.map(({ view, labelKey, icon: Icon }) => {
         const label = t(`nav.${labelKey}`);
         return (
           <CommandItem

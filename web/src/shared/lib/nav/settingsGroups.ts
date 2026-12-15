@@ -29,6 +29,16 @@ export type SettingsGroup =
 export const DEFAULT_SETTINGS_SCOPE: SettingsScope = 'global';
 export const DEFAULT_SETTINGS_GROUP: SettingsGroup = 'general';
 
+/** Navigation hides experimental groups until the daemon explicitly confirms availability. */
+export function settingsGroups(
+  scope: SettingsScope,
+  improvementsEnabled = false,
+): readonly SettingsGroup[] {
+  return SETTINGS_GROUPS_BY_SCOPE[scope].filter(
+    (group) => group !== 'improvements' || improvementsEnabled,
+  );
+}
+
 /** Where the group keys of earlier versions (`#settings/<group>`) lead now. */
 export const LEGACY_SETTINGS_GROUPS: Record<
   string,

@@ -16,6 +16,7 @@ export const systemHandlers = {
       busy: services.runs.engine.busy(),
       network: services.network.status(),
       attachments: { s3Credentials: services.attachments.hasS3Credentials() },
+      improvementsEnabled: services.improvementsEnabled === true,
     }) satisfies PingResult,
   network_status: async (_params, { services }) => services.network.status(),
   shutdown: async () => ({ stopping: true }),

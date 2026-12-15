@@ -47,6 +47,45 @@ async function launch(name: string, environment?: NodeJS.ProcessEnv) {
 }
 
 describe('daemon feature flag snapshot', () => {
+  it.each([
+    [undefined, false],
+    ['yes', false],
+    ['0', false],
+    ['1', true],
+    [' True ', true],
+  ])('publishes only the improvements opt-in for %j', async (value, enabled) => {
+    const daemon = await launch('improvements', {
+      ...process.env,
+      EXPERIMENTAL_IMPROVEMENTS: value,
+      EXPERIMENTAL_PRIVATE_FLAG: '1',
+      PRIVATE_CREDENTIAL: 'must-not-be-published',
+    });
+    const app = daemon.application;
+    const ping = await app.handle({ method: 'ping', params: {} });
+    expect(ping).toMatchObject({ improvementsEnabled: enabled });
+    expect(JSON.stringify(ping)).not.toMatch(/PRIVATE|EXPERIMENTAL|must-not-be-published/);
+    expect(app.services.improvements.probes !== undefined).toBe(enabled);
+  });
+
+  it('keeps improvements isolated and changes availability only after restart', async () => {
+    const environment = { ...process.env, EXPERIMENTAL_IMPROVEMENTS: '1' };
+    const enabled = await launch('improvements-on', environment);
+    environment.EXPERIMENTAL_IMPROVEMENTS = 'false';
+    const disabled = await launch('improvements-off', environment);
+    expect(await enabled.application.handle({ method: 'ping', params: {} })).toMatchObject({
+      improvementsEnabled: true,
+    });
+    expect(await disabled.application.handle({ method: 'ping', params: {} })).toMatchObject({
+      improvementsEnabled: false,
+    });
+    await enabled.close();
+    running.delete(enabled);
+    const restarted = await launch('improvements-on', environment);
+    expect(await restarted.application.handle({ method: 'ping', params: {} })).toMatchObject({
+      improvementsEnabled: false,
+    });
+  });
+
   it('uses the injected environment, isolates instances and refreshes only after restart', async () => {
     vi.stubEnv('EXPERIMENTAL_PREVIEW', '0');
     const environment: NodeJS.ProcessEnv = {

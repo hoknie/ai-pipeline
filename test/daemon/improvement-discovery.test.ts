@@ -108,7 +108,11 @@ function rows(h: Harness, table: string) {
 describe('daemon recurring-problem discovery', () => {
   it('runs the timer but never calls an analyzer or spends while off, and stops the timer', async () => {
     const fake = analyzer();
-    const h = (current = await harness(PIPELINE_CONFIG, {}, { improvementAnalyzer: fake }));
+    const h = (current = await harness(
+      PIPELINE_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      { improvementAnalyzer: fake },
+    ));
     await policy(h, 'off');
     seed(h);
     const ticks = vi.spyOn(h.running.application.services.improvements.discovery, 'tick');
@@ -127,7 +131,11 @@ describe('daemon recurring-problem discovery', () => {
 
   it('discovers independent history on the timer and saves only a hypothesis in proposals', async () => {
     const fake = analyzer();
-    const h = (current = await harness(PIPELINE_CONFIG, {}, { improvementAnalyzer: fake }));
+    const h = (current = await harness(
+      PIPELINE_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      { improvementAnalyzer: fake },
+    ));
     await policy(h, 'proposals');
     seed(h);
     await until('timer-created hypothesis', () => states(h)[0]?.stage === 'hypothesis');
@@ -156,7 +164,11 @@ describe('daemon recurring-problem discovery', () => {
     // generator the next dispatcher correctly fails immediately instead of staying generating.
     vi.spyOn(GenerationService.prototype, 'dispatch').mockResolvedValue(undefined);
     const fake = analyzer();
-    const h = (current = await harness(PIPELINE_CONFIG, {}, { improvementAnalyzer: fake }));
+    const h = (current = await harness(
+      PIPELINE_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      { improvementAnalyzer: fake },
+    ));
     await policy(h, 'automatic_probes');
     seed(h);
     await until(
@@ -185,7 +197,11 @@ describe('daemon recurring-problem discovery', () => {
 
   it('rechecks a downgrade before transferring an already saved automatic hypothesis', async () => {
     const fake = analyzer();
-    const h = (current = await harness(PIPELINE_CONFIG, {}, { improvementAnalyzer: fake }));
+    const h = (current = await harness(
+      PIPELINE_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      { improvementAnalyzer: fake },
+    ));
     const hold = vi
       .spyOn(h.running.application.services.improvements.handoff, 'dispatch')
       .mockReturnValue(0);
@@ -216,7 +232,11 @@ describe('daemon recurring-problem discovery', () => {
       drained = true;
       return response(input);
     });
-    const h = (current = await harness(PIPELINE_CONFIG, {}, { improvementAnalyzer: fake }));
+    const h = (current = await harness(
+      PIPELINE_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      { improvementAnalyzer: fake },
+    ));
     await policy(h, 'proposals');
     seed(h);
     await until('in-flight bounded analyzer', () => signal !== undefined);

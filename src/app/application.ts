@@ -265,6 +265,7 @@ export function createApplication(options: ApplicationOptions): Application {
     createProtectedArtifacts(context, runs, { ...lower, identity, access }),
   );
   const services: DaemonServices = {
+    improvementsEnabled: featureFlags.isEnabled('IMPROVEMENTS'),
     now: context.now,
     ...lower,
     runs,
@@ -282,6 +283,7 @@ export function createApplication(options: ApplicationOptions): Application {
       access,
       reserveProbe,
       () => services.improvements,
+      featureFlags.isEnabled('IMPROVEMENTS'),
     ),
     improvementAvailability: availability.read,
   };

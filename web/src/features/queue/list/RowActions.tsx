@@ -10,6 +10,7 @@ import { draftOf, type QueueDraft } from '../QueueForm.tsx';
 import { runNowTip } from './itemText.ts';
 import { RowAction } from './RowParts.tsx';
 import type { useQueueActions } from './useQueueActions.ts';
+import { useImprovementAvailability } from '../../../shared/lib/improvements/availability.tsx';
 
 /** The buttons of a row: edit, postpone, run now and remove. */
 export function RowActions({
@@ -34,14 +35,7 @@ export function RowActions({
   const starting = actions.starting?.[item.id] === true;
   return (
     <span className="ml-auto flex shrink-0 gap-1" data-actions="">
-      <a
-        className="self-center px-1 text-xs text-primary underline"
-        href={formatRoute(
-          improvementsRoute({ project: queue.repository, sourceTask: item.id, period: 'all' }),
-        )}
-      >
-        {t('nav.improvements')}
-      </a>
+      <ImprovementLink repository={queue.repository} id={item.id} />
       <RowAction
         label={editing ? t('queue.list.cancel') : t('queue.list.edit')}
         disabled={off}
@@ -90,5 +84,18 @@ export function RowActions({
         <X />
       </RowAction>
     </span>
+  );
+}
+
+function ImprovementLink({ repository, id }: { repository: string; id: string }) {
+  const { t } = useTranslation();
+  if (useImprovementAvailability().status !== 'enabled') return null;
+  return (
+    <a
+      className="self-center px-1 text-xs text-primary underline"
+      href={formatRoute(improvementsRoute({ project: repository, sourceTask: id, period: 'all' }))}
+    >
+      {t('nav.improvements')}
+    </a>
   );
 }

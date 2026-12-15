@@ -32,6 +32,7 @@ import { useAccess } from '../../../shared/lib/access/useAccess.ts';
 import { formatRoute } from '../../../shared/lib/nav/route.ts';
 import { improvementsRoute } from '../../../shared/lib/nav/improvementsRoute.ts';
 import { RunLinks, type RunLinkChoices } from '../links/RunLinks.tsx';
+import { useImprovementAvailability } from '../../../shared/lib/improvements/availability.tsx';
 
 function RunInfo({
   run,
@@ -43,6 +44,7 @@ function RunInfo({
   tags: ReturnType<typeof useRunTags>;
 }) {
   const { t } = useTranslation();
+  const improvementsEnabled = useImprovementAvailability().status === 'enabled';
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -53,14 +55,21 @@ function RunInfo({
         <VariantBadge id={run.variant} name={run.variantName} />
         <ProviderBadge provider={run.provider} name={run.providerName} />
         <AuthorBadge author={run.author} createdBySystem={run.createdBySystem} />
-        <a
-          className="text-xs text-primary underline"
-          href={formatRoute(
-            improvementsRoute({ project: run.repository, sourceRun: run.id, period: 'all' }),
-          )}
-        >
-          {t('nav.improvements')}
-        </a>
+        {improvementsEnabled ? (
+          <a
+            className="text-xs text-primary underline"
+            href={formatRoute(
+              improvementsRoute({
+                project: run.repository,
+                pipeline: run.pipeline,
+                sourceRun: run.id,
+                period: 'all',
+              }),
+            )}
+          >
+            {t('nav.improvements')}
+          </a>
+        ) : null}
       </div>
       {run.name ? <div className="font-mono text-xs text-muted-foreground">{run.name}</div> : null}
       <div className="flex flex-col gap-1">

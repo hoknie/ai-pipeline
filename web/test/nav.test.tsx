@@ -9,6 +9,7 @@ import { MobileNav } from '../src/app/shell/nav/MobileNav.tsx';
 import { AppShell } from '../src/app/shell/AppShell.tsx';
 import { TopNav } from '../src/app/shell/nav/TopNav.tsx';
 import { TooltipProvider } from '../src/shared/ui/feedback/tooltip.tsx';
+import { ImprovementAvailabilityContext } from '../src/shared/lib/improvements/availability.tsx';
 
 import { FakeSocket, configView, fakeApi, openFake, runView } from './fixtures.ts';
 import { editorProvider, providersView, providerView } from './providerFixtures.ts';
@@ -63,10 +64,14 @@ function props(extra: Partial<NavProps> = {}): NavProps {
   };
 }
 
-function mount(extra: Partial<NavProps> = {}) {
+function mount(extra: Partial<NavProps> = {}, improvementsEnabled = false) {
   return render(
     <TooltipProvider>
-      <TopNav {...props(extra)} />
+      <ImprovementAvailabilityContext.Provider
+        value={{ status: improvementsEnabled ? 'enabled' : 'disabled', retry: vi.fn() }}
+      >
+        <TopNav {...props(extra)} />
+      </ImprovementAvailabilityContext.Provider>
     </TooltipProvider>,
   );
 }
@@ -82,7 +87,7 @@ describe('top navigation', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Runs', 'Queue', 'Swarm', 'Statistics', 'Improvements', 'Settings']);
+    ).toEqual(['Runs', 'Queue', 'Swarm', 'Statistics', 'Settings']);
     expect(within(bar!).getByText('web')).toBeTruthy();
     expect(within(bar!).getByRole('button', { name: 'Add repository…' })).toBeTruthy();
     for (const name of [/Command palette/, /^Notifications$/, /^Language/, /^Theme/])
@@ -116,7 +121,7 @@ describe('top navigation', () => {
 
   it('marks and opens the improvements section', () => {
     const onNavigate = vi.fn();
-    mount({ view: 'improvements', onNavigate });
+    mount({ view: 'improvements', onNavigate }, true);
     const nav = screen.getByRole('navigation', { name: 'sections' });
     const link = within(nav).getByRole('link', { name: 'Improvements' });
     expect(link.getAttribute('aria-current')).toBe('page');

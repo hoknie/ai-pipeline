@@ -1160,6 +1160,7 @@ export function fakeApi(overrides: Partial<Api> = {}): Api & { calls: [string, s
     queueReturn: vi.fn(async () => ({ ...queueOf(), item: 'q9' })),
     pauseRun: vi.fn(async () => ({ ...queueOf(), item: 'q9' })),
     queueDismiss: vi.fn(async () => queueOf()),
+    daemonStatus: vi.fn(async () => ({ improvementsEnabled: false })),
     system: vi.fn(async () => systemView()),
     restartWeb: vi.fn(async () => undefined),
     restartDaemon: vi.fn(async () => undefined),
