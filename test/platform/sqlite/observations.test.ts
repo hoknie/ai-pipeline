@@ -20,6 +20,9 @@ it('migrates an active legacy run and waiting item without enabling observations
     storage.queues.saveQueue(queue);
     dropProjectOrganization(storage.database.connection);
     storage.database.exec(
+      'ALTER TABLE runs DROP COLUMN implementation_progress_json; ALTER TABLE queue_items DROP COLUMN implementation_progress_json;',
+    );
+    storage.database.exec(
       'ALTER TABLE runs DROP COLUMN progress_observations_json; ALTER TABLE queue_items DROP COLUMN progress_observations_json;',
     );
     const index = MIGRATIONS.findIndex((sql) =>
@@ -31,6 +34,8 @@ it('migrates an active legacy run and waiting item without enabling observations
     storage = openStorage(path);
     const loaded = storage.runs.loadRun(state.run.id)!;
     expect(loaded.run.progressObservations).toBeNull();
+    expect(loaded.run.implementationProgress).toBeNull();
+    expect(loaded).not.toHaveProperty('snapshot');
     expect(loaded.groups).toEqual(state.groups);
     expect(
       storage.queues.loadQueue(state.run.repository)!.items[0]!.progressObservations,

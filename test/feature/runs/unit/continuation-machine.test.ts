@@ -126,8 +126,7 @@ describe('implementation continuation through the existing machine', () => {
   });
 
   it('preserves the unit agent wallet instead of refilling it at retry', () => {
-    const { state, group: g } = fixture();
-    g.singleUnit!.budgetMs = 2500;
+    const { state, group: g } = fixture({}, true, 2500);
     timeout(state);
     cliExit(state);
     proof(state);
