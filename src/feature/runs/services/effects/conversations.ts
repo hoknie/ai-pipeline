@@ -1,4 +1,5 @@
 import { rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { conversationName } from '../../../agents/types/index.ts';
@@ -22,7 +23,7 @@ import {
 import type { EffectDependencies } from './context.ts';
 import { failBeforeSpawn, waitingToSpawn } from './conversations/before-spawn.ts';
 import { workspaceOf } from './worktrees.ts';
-import { preservedHistory } from './conversations/history.ts';
+export { unavailableConversation, ensureConversation } from './conversations/preflight.ts';
 
 /**
  * The private state of the conversation of an attempt: the folder of its group, then the step, the
@@ -36,7 +37,16 @@ export function conversationFolder(
   if (attempt.generation === null) return null;
   const name = conversationName(attempt.stepId, attempt.generation, attempt.runtime as RuntimeName);
   const anyAttempt = attemptDirectory(workspaceOf(state), state.run.id, group, attempt.seq);
-  return join(anyAttempt, '..', 'conversations', name);
+  const unit = state.run.implementationContinuation ? state.run.singleUnit : null;
+  return unit && unit.stepId === attempt.stepId
+    ? join(
+        anyAttempt,
+        '..',
+        'conversations',
+        createHash('sha256').update(unit.unitId).digest('hex'),
+        name,
+      )
+    : join(anyAttempt, '..', 'conversations', name);
 }
 
 /** Removes every conversation of a merged group. */
@@ -108,46 +118,6 @@ function reachableConversation(state: RunState, group: Group, item: Attempt): bo
     item.status !== 'finished' ||
     !['done', 'rejected'].includes(item.report?.verdict ?? '')
   );
-}
-
-/** A missing private history never receives the compact handoff of a verified continuation. */
-export function unavailableConversation(
-  prepared: Pick<import('./context.ts').Prepared, 'state' | 'group' | 'attempt' | 'runtime'>,
-): boolean {
-  const { state, group, attempt, runtime } = prepared;
-  const folder = conversationFolder(state, group.slug, attempt);
-  return (
-    attempt.input.review !== undefined &&
-    attempt.resumeSession !== null &&
-    attempt.generation !== null &&
-    (!folder ||
-      !preservedHistory(
-        runtime,
-        folder,
-        attempt.resumeSession,
-        group.attempts.findLast(
-          (previous) =>
-            previous.seq < attempt.seq &&
-            previous.stepId === attempt.stepId &&
-            previous.generation === attempt.generation,
-        )?.seq,
-      ))
-  );
-}
-
-export async function ensureConversation(
-  context: EffectDependencies['context'],
-  prepared: Pick<
-    import('./context.ts').Prepared,
-    'state' | 'group' | 'attempt' | 'runtime' | 'key'
-  >,
-): Promise<void> {
-  if (!unavailableConversation(prepared)) return;
-  await context.apply(prepared.state, {
-    kind: 'conversation_unavailable',
-    group: prepared.key.group,
-    seq: prepared.key.seq,
-  });
 }
 
 /** The specialist as the attempt runs it: the runtime, model and variant the chain chose. */

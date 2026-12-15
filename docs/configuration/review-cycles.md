@@ -231,6 +231,59 @@ process-group evidence: rounded process age and a remembered PID alone cannot
 authorize a signal after reparenting. Losing that evidence does not release the
 writer barrier.
 
+### Interrupted implementation controls
+
+The authenticated IPC `run` request can explicitly add `implementationContinuation`
+alongside a valid `singleUnit` assignment and the pipeline's version-1 continuation
+envelope. The [policy fields and request example](../verification-receipts.md#interrupted-implementation-continuation)
+describe this new-snapshot-only contract. This is independent of review recovery,
+receipt catalogs and the existing default attempt timeout; it does not increase the
+ordinary thirty-minute limit for runs without the policy.
+
+| Control in an opted-in run | Session/input | Assignment and consumption |
+| --- | --- | --- |
+| Continue after an eligible interruption | Exact resume with delta only after compatible post-exit history is proved; otherwise new generation with full input | Same unit, `planRevision`, `unitRevision`, `inputRev` and cursor; previous consumption and continuation count remain |
+| Retry failed/cancelled implementation | Fresh generation and full input after exit; never silently restores a revoked conversation | Same accepted assignment and recorded consumption; no new quota |
+| Restart step / new session | Revoke the old attempt, wait for physical exit, then full input in a fresh generation | Does not invent a next unit or change accepted assignment revisions; no budget reset |
+| Retry with refresh-config | Validate replacement specialist/chain definitions atomically; incompatible assignment requires full input | Pipeline policy, opt-in, verification catalog, assignment and prior consumption stay frozen; invalid refresh changes nothing and starts nothing |
+| Daemon restart | Recover saved ownership and intent, not an unconditional new process | Unknown prior owner retains its barrier; replay never replenishes quota |
+
+Every new attempt has a fresh token and exact admission header. Explicit pause,
+stop and cancel never create automatic continuation intent. No second writer is
+authorized during the physical-exit barrier, including by Continue. Minimum window,
+unit and step limits apply to both automatic and explicit continuation; unknown
+token usage is displayed as unknown, not treated as unused quota. Wall time includes
+waiting after first admission, while confirmed agent time stops at CLI exit even
+when descendants have not yet been proved gone.
+
+The minimum useful window is checked against every effective timeout, including
+the specialist's own timeout, before spawning. A continuation never recreates a
+missing interrupted worktree or writes into a replacement worktree: loss of that
+workspace stops preparation rather than treating private history as proof that
+uncommitted work survived. Final runtime usage and physical tree exit are separate
+facts; a replacement waits for both before deciding its remaining token budget.
+
+The group's Continue action is bound to the interrupted attempt shown to the
+user. A stale tab cannot continue a newer interruption: the command is refused
+without a spawn or budget charge and the panel refreshes the current state.
+The authenticated IPC `retry` request expresses this action with
+`{ runId, group, continueImplementation: true, attemptSeq }`, where `attemptSeq`
+is the sequence in the displayed recovery projection. Missing or stale sequence
+numbers are rejected; omitting `continueImplementation` retains ordinary Retry.
+After the implementation hands off to the next step, its historical interruption
+does not hide that step's ordinary Retry control. A budget stop before the first
+implementation is still shown as a stop, not as a question that an answer can reset.
+If the displayed attempt is still current but its wall budget expired while the
+page was idle, Continue records the final budget stop; reloading cannot restore
+the action. A definitive session-identity conflict is likewise shown as a stop
+even while the old writer's exit remains unproved, without an Answer or Continue
+shortcut. A refused automatic resume fallback does not turn an ordinary explicit
+Retry into a hidden resume: Retry prepares fresh input after the exit barrier.
+
+These rules apply only with the separate policy. Without it, existing Continue,
+Retry, Restart and refresh commands retain their previous semantics. Neither a
+refresh nor opening or reloading a run page opts a run in or requests continuation.
+
 ## Sequential handoff and authority
 
 The daemon assigns each review its round and implementation attempt (the revision

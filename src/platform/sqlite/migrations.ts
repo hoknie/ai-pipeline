@@ -268,6 +268,8 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE runs ADD COLUMN single_unit_json TEXT;
    ALTER TABLE groups ADD COLUMN single_unit_json TEXT;
    ALTER TABLE queue_items ADD COLUMN single_unit_json TEXT;`,
+  `ALTER TABLE runs ADD COLUMN implementation_continuation_json TEXT;
+   ALTER TABLE queue_items ADD COLUMN implementation_continuation_json TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

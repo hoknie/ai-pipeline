@@ -10,7 +10,11 @@ const messageBody = z.object({
   text: z.string().trim().min(1).max(MESSAGE_TEXT_LIMIT),
 });
 
-const retryBody = z.object({ refreshConfig: z.boolean().optional() });
+const retryBody = z.object({
+  refreshConfig: z.boolean().optional(),
+  continueImplementation: z.boolean().optional(),
+  attemptSeq: z.number().int().positive().optional(),
+});
 
 export function groupsRoutes({ call }: RouteKit): Route[] {
   return [
@@ -61,11 +65,13 @@ export function groupsRoutes({ call }: RouteKit): Route[] {
       pattern: new RegExp(`^/api/runs/${segment}/groups/${segment}/(cancel|retry)$`),
       handle: ([runId, group, action], body) => {
         if (action !== 'retry') return call('cancel', { runId: runId ?? '', group: group ?? '' });
-        const { refreshConfig } = parseBody(retryBody, body);
+        const { refreshConfig, continueImplementation, attemptSeq } = parseBody(retryBody, body);
         return call('retry', {
           runId: runId ?? '',
           group: group ?? '',
           ...(refreshConfig ? { refreshConfig: true } : {}),
+          ...(continueImplementation !== undefined ? { continueImplementation } : {}),
+          ...(attemptSeq !== undefined ? { attemptSeq } : {}),
         });
       },
     },

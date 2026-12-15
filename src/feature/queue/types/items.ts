@@ -6,6 +6,7 @@ import type {
   ProblemReason,
   RunState,
   SingleUnitDescriptor,
+  ImplementationContinuation,
 } from '../../runs/types/index.ts';
 import type { DeliveryMode } from '../../swarm-config/types/index.ts';
 import { queueItemId } from './ids.ts';
@@ -16,6 +17,7 @@ export const QUEUE_PARALLEL_MAX = 20;
 export const QUEUE_SKIPPED_MAX = 10;
 
 export interface QueueItem {
+  implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   id: string;
   /** Integer number of the task within the repository; never reused. */
@@ -111,6 +113,7 @@ export interface Queue {
 }
 
 export interface ItemFields {
+  implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   pipeline: string;
   variant?: string | undefined;

@@ -6,7 +6,11 @@ export interface RunActionsApi {
   /** Interrupts the running attempt `seq`; the step continues in its session with the text. */
   message(runId: string, group: string, seq: number, text: string): Promise<unknown>;
   /** `refreshConfig` first takes the specialists of the current configuration into the run. */
-  retry(runId: string, group: string, options?: { refreshConfig?: boolean }): Promise<unknown>;
+  retry(
+    runId: string,
+    group: string,
+    options?: { refreshConfig?: boolean; continueImplementation?: boolean; attemptSeq?: number },
+  ): Promise<unknown>;
   /** Skips a step of the run (or brings it back with `skip=false`); returns the run. */
   skipStep(runId: string, step: string, skip: boolean): Promise<unknown>;
   /** Switches an unfinished run to another variant of its pipeline; a running step whose definition changes starts again. */
@@ -36,10 +40,13 @@ export function runActionsApi(): RunActionsApi {
     message: (runId, group, seq, text) =>
       post(`/api/runs/${enc(runId)}/groups/${enc(group)}/message`, { seq, text }),
     retry: (runId, group, options) =>
-      post(
-        `/api/runs/${enc(runId)}/groups/${enc(group)}/retry`,
-        options?.refreshConfig ? { refreshConfig: true } : {},
-      ),
+      post(`/api/runs/${enc(runId)}/groups/${enc(group)}/retry`, {
+        ...(options?.refreshConfig ? { refreshConfig: true } : {}),
+        ...(options?.attemptSeq !== undefined ? { attemptSeq: options.attemptSeq } : {}),
+        ...(options?.continueImplementation !== undefined
+          ? { continueImplementation: options.continueImplementation }
+          : {}),
+      }),
     skipStep: (runId, step, skip) => post(`/api/runs/${enc(runId)}/skip`, { step, skip }),
     setRunVariant: (runId, variant) => post(`/api/runs/${enc(runId)}/variant`, { variant }),
     setRunProvider: (runId, provider) => post(`/api/runs/${enc(runId)}/provider`, { provider }),

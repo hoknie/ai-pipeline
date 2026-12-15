@@ -94,6 +94,78 @@ afterEach(() => {
 });
 
 describe('durable single-unit terminal delivery', () => {
+  it.each(['before-exit', 'before-serial'] as const)(
+    'persists final exit and usage when shutdown starts %s without admitting work',
+    async (when) => {
+      vi.useFakeTimers();
+      const f = fixture();
+      const key = { run: f.state.run.id, group: f.group.slug, seq: f.attempt.seq };
+      const parts = {
+        running: { remove: vi.fn() },
+        usage: { drop: vi.fn() },
+        actions: { discardChanges: vi.fn() },
+        outside: { finish: vi.fn().mockResolvedValue([]) },
+      } as unknown as AttemptParts;
+      const checkNow = vi.fn();
+      const context = {
+        get stopping() {
+          return f.engine.stopping;
+        },
+        apply: f.engine.apply.bind(f.engine),
+        serial: (work: () => Promise<void>) => {
+          f.engine.halt();
+          return f.engine.serial(work);
+        },
+      };
+      const deps = {
+        context,
+        timings: { usageIntervalMs: 100 },
+        network: { checkNow },
+        queue: { onLimitOf: () => 'wait' },
+        agentExit: { agentGone: vi.fn() },
+      } as unknown as EffectDependencies;
+      const exit: ProcessExit = {
+        code: null,
+        signal: 'SIGTERM',
+        spawnError: null,
+        started: true,
+        treeExited: false,
+        writerElapsedMs: 2500,
+        outcome: {
+          sessionId: 'shutdown-session',
+          usage: { inputTokens: 321, outputTokens: 45 },
+          error: null,
+          denials: [],
+        },
+      };
+      if (when === 'before-exit') f.engine.halt();
+      const release = vi.fn();
+      observeAttempt(
+        deps,
+        parts,
+        { ...f, key, runtime: {} } as unknown as Prepared,
+        { pid: 123, exited: Promise.resolve(exit), stop() {} },
+        setTimeout(() => {}, 10000),
+        release,
+      );
+      try {
+        await vi.advanceTimersByTimeAsync(0);
+        expect(f.group.singleUnit!.admissions[0]!.pendingExit).toMatchObject({
+          sessionId: 'shutdown-session',
+          usage: { inputTokens: 321, outputTokens: 45 },
+        });
+        expect(f.group.singleUnit!.spentMs).toBe(2500);
+        expect(f.write).toHaveBeenCalled();
+        expect(f.group.singleUnit!.admissions).toHaveLength(1);
+        expect(f.effects.some((effect) => effect.kind === 'start_attempt')).toBe(false);
+        expect(checkNow).not.toHaveBeenCalled();
+        expect(release).toHaveBeenCalledOnce();
+      } finally {
+        f.engine.halt();
+      }
+    },
+  );
+
   it('redelivers the original CLI outcome and watermark after the first write fails', async () => {
     vi.useFakeTimers();
     const f = fixture();

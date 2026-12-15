@@ -20,6 +20,7 @@ import { verdictOf } from './exits.ts';
 import { resumeVerdict } from './review/handoff.ts';
 import { groupOf, runningAttempt } from './steps.ts';
 import { questionsText } from './texts.ts';
+import { continuationApplies, stopContinuation } from './unit/budget.ts';
 
 export function wrongStatus(group: Group, action: string, expected: string): AppError {
   return rejected(`group \`${group.slug}\` is ${group.status}; ${action} needs ${expected}`);
@@ -81,11 +82,32 @@ export function answerQuestion(
   resumeVerdict(m, group, verdictOf);
 }
 
-/** The first session of the active attempt wins; late output cannot revive a stopped attempt. */
+/** Revocation ends authority, not identity evidence from the same still-retiring admission. */
 export function recordSession(m: Ctx, slug: string, seq: number, sessionId: string): void {
   const group = findGroup(m.state, slug);
   const attempt = group?.attempts.at(-1);
-  if (!attempt || attempt.seq !== seq || attempt.status !== 'running' || !sessionId) return;
+  if (!attempt || attempt.seq !== seq || !sessionId) return;
+  if (group && continuationApplies(m.state, group, attempt.stepId)) {
+    const admission = group.singleUnit?.admissions.find((a) => a.attemptSeq === seq);
+    if (admission) {
+      if (!admission.spawned || (admission.exited && admission.runtimeExited)) return;
+      admission.observedSessionId ??= sessionId;
+      if (
+        (attempt.sessionId && sessionId !== attempt.sessionId) ||
+        (attempt.resumeSession && sessionId !== attempt.resumeSession) ||
+        admission.observedSessionId !== sessionId
+      ) {
+        admission.sessionMismatch = true;
+        if (!admission.revoked) {
+          admission.revoked = true;
+          m.effects.push({ kind: 'stop_attempt', run: m.state.run.id, group: slug, seq });
+        }
+        if (group.status !== 'cancelled') stopContinuation(group, 'session_mismatch');
+      }
+      if (admission.revoked || admission.exited || attempt.reason) return;
+    }
+  }
+  if (attempt.status !== 'running') return;
   attempt.sessionId ??= sessionId;
 }
 
@@ -118,6 +140,14 @@ export function reportAttempt(m: Ctx, slug: string, seq: number, report: Report)
   const group = groupOf(m, slug);
   const attempt = runningAttempt(group, seq);
   if (!attempt) throw rejected(`attempt ${seq} is not running`);
+  if (continuationApplies(m.state, group, attempt.stepId)) {
+    const admission = group.singleUnit?.admissions.find((a) => a.attemptSeq === seq);
+    const expected = attempt.resumeSession ?? attempt.sessionId;
+    if (!expected || admission?.sessionMismatch || admission?.observedSessionId !== expected)
+      throw rejected(
+        `attempt ${seq} has not confirmed the exact ${attempt.resumeSession ? 'resumed ' : ''}session`,
+      );
+  }
   if (attempt.reason?.kind === 'message') {
     throw rejected(`attempt ${seq} was interrupted by a message`);
   }

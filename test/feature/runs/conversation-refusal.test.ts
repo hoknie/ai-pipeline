@@ -75,7 +75,7 @@ describe('CLI resume refusals', () => {
     parser.push(JSON.stringify({ type: 'session.start', data: { sessionId: 'foreign' } }));
     parser.push(JSON.stringify({ type: 'session.error', data: { message: 'Session not found' } }));
     const exit = { ...refusal(), outcome: parser.outcome() };
-    expect(exit.outcome.sessionId).toBeNull();
+    expect(exit.outcome.sessionId).toBe('foreign');
     expect(preTaskResumeRefusal(attempt, exit)).toBe(false);
     expect(conversationFailure(attempt, exit, null)).toMatchObject({ kind: 'spawn' });
   });

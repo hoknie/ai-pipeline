@@ -25,6 +25,7 @@ import type { Harness } from './probe/harness.ts';
 import type { DeliveryBranch } from './delivery/target.ts';
 import type { VerificationReceiptV1 } from './verification/receipt.ts';
 import type { FrozenVerificationPolicy } from './verification/policy.ts';
+import { hasPendingImplementationRecovery } from './unit/recovery.ts';
 
 /** The branch of a delivery sent to a remote repository. */
 export interface RemoteBranch {
@@ -52,6 +53,8 @@ export interface PinnedSkill {
 }
 
 export interface Run {
+  /** Explicit creation-only opt-in; absent/null never inherits from refreshed configuration. */
+  implementationContinuation?: import('./unit/continuation.ts').ImplementationContinuation | null;
   singleUnit?: import('./unit/index.ts').SingleUnitDescriptor | null;
   id: string;
   /** Explicit creation provenance; absent in legacy snapshots, never inferred from probeOf. */
@@ -269,7 +272,11 @@ function groupsSettled(state: RunState, units: Group[]): boolean {
 
 /** A run with an incident under repair is not finished, even before the repair group exists. */
 export function isRunFinished(state: RunState): boolean {
-  return state.run.repair.incident === null && groupsSettled(state, allGroups(state));
+  return (
+    state.run.repair.incident === null &&
+    !hasPendingImplementationRecovery(state) &&
+    groupsSettled(state, allGroups(state))
+  );
 }
 
 /**

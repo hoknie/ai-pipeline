@@ -48,27 +48,11 @@ import { finishRecovery } from './review/cycle.ts';
 import { acceptHandoff, askFromReport, lateUsage, stageHandoff } from './review/handoff.ts';
 import { recordExitEvidence } from './review/handoff.ts';
 import { deferUnitExit } from './unit/exits.ts';
-import { exitFailure } from './review/exit-failure.ts';
-
-function isFailoverError(kind: FailReason['kind']): boolean {
-  return (
-    kind === 'usage_limit' ||
-    kind === 'runtime_not_found' ||
-    kind === 'runtime_disabled' ||
-    kind === 'spawn' ||
-    kind === 'no_report'
-  );
-}
-
-/** Network failures at the end of the attempts of the step, the last attempt included. */
-function networkFailuresInRow(group: Group, stepIndex: number): number {
-  let count = 0;
-  for (const attempt of [...group.attempts].reverse()) {
-    if (attempt.stepIndex !== stepIndex || attempt.reason?.kind !== 'network') break;
-    count += 1;
-  }
-  return count;
-}
+import { exitFailure, isFailoverError, networkFailuresInRow } from './review/exit-failure.ts';
+import { conversationRefused } from './conversations/fallback.ts';
+import { continuationApplies } from './unit/budget.ts';
+import { finishSessionConflict } from './unit/conversation.ts';
+import { recoverableUnitFailure } from './unit/continuation.ts';
 
 function failAttempt(
   m: Ctx,
@@ -79,6 +63,18 @@ function failAttempt(
 ): void {
   attempt.status = 'failed';
   attempt.reason = failure;
+  if (
+    failure.kind !== 'network' ||
+    networkFailuresInRow(group, attempt.stepIndex) < NETWORK_FAILURE_LIMIT
+  ) {
+    if (recoverableUnitFailure(m, group, attempt, failure)) return;
+  }
+  // A resumed task may already have written. Only the separately proven
+  // pre-task refusal path may authorize a hidden replacement process.
+  if (attempt.resumeSession && continuationApplies(m.state, group, attempt.stepId)) {
+    failGroup(m, group, failure);
+    return;
+  }
   const step = stepsOf(m.state.run, group)[attempt.stepIndex];
   const specialist = specialistOfStep(
     m.state.run,
@@ -145,6 +141,7 @@ export function attemptExited(m: Ctx, slug: string, seq: number, exit: AttemptEx
   }
   attempt.usage = exit.usage ?? attempt.usage;
   recordExitEvidence(attempt, exit);
+  if (finishSessionConflict(m, group, attempt)) return;
   if (attempt.reason?.kind === 'message') {
     continueAfterMessage(m, group, attempt, attempt.reason);
     return;
@@ -158,6 +155,10 @@ export function attemptExited(m: Ctx, slug: string, seq: number, exit: AttemptEx
     // The report came before the stop: the exit failure is the stop itself.
     attempt.reason = null;
     current = { ...exit, failure: null };
+  }
+  if (current.resumeRefusedBeforeTask) {
+    conversationRefused(m, slug, seq);
+    return;
   }
   const failure = exitFailure(attempt, current);
   if (failure !== null) {

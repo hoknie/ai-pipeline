@@ -74,6 +74,8 @@ interface Action {
   waitFor?: string;
   exitWaitFor?: string;
   noReport?: boolean;
+  /** Additional CLI identity observations, including duplicates and conflicts. */
+  sessionIds?: string[];
   hang?: boolean;
   child?: boolean;
   /** A child that ignores SIGTERM, so it outlives the agent's process group signal. */
@@ -557,8 +559,22 @@ if (action.stubbornChild) {
   appendFileSync(join(state, 'children'), `${child.pid}\n`);
 }
 if (mode === 'opencode')
-  console.log(JSON.stringify({ type: 'step_start', sessionID: option('-s') ?? 'ses_fake' }));
+  console.log(
+    JSON.stringify({
+      type: 'step_start',
+      sessionID: conversation?.sessionId ?? option('-s') ?? 'ses_fake',
+    }),
+  );
 const liveUsage = action.usage ?? [];
+for (const sessionId of action.sessionIds ?? []) {
+  console.log(
+    JSON.stringify(
+      mode === 'claude'
+        ? { type: 'system', subtype: 'init', session_id: sessionId }
+        : { type: 'step_start', sessionID: sessionId },
+    ),
+  );
+}
 for (const [index, call] of liveUsage.entries()) {
   if (index > 0 && action.usageGapMs) {
     await new Promise((resolve) => setTimeout(resolve, action.usageGapMs));

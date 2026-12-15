@@ -21,15 +21,33 @@ export interface UnitAdmission {
   revoked: boolean;
   exited: boolean;
   spawned: boolean;
+  /** Observed CLI initialization, distinct from the ID requested in buildLaunch. */
+  observedSessionId?: string;
+  sessionMismatch?: boolean;
   pendingExit?: AttemptExit;
+  reservedMs?: number;
+  deadlineAt?: number;
+  runtimeExited?: boolean;
+  tokenUsageKnown?: boolean;
+  finalTokens?: number;
 }
 
 export interface SingleUnitState extends SingleUnitDescriptor {
+  /** A proven pre-task refusal may change generation once, never grant a new wallet. */
+  resumeFallbackUsed?: boolean;
   spentMs: number;
   admissions: UnitAdmission[];
+  continuation?: {
+    firstAdmittedAt: number;
+    continuations: number;
+    intentSeq?: number;
+    reason?: string;
+    stopReason?: string;
+  };
 }
 
 export interface SingleUnitView extends SingleUnitDescriptor {
+  continuation?: SingleUnitState['continuation'];
   owner: Omit<UnitAdmission, 'elapsedMs' | 'pendingExit'> | null;
   limitMs: number;
   spentMs: number;
