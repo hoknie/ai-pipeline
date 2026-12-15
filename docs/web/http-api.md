@@ -101,7 +101,7 @@ All paths start with `/api/runs/<id>/groups/<group>`.
 `GET …/artifacts/<artifact>` downloads an artifact as an attachment (`Content-Disposition` with an ASCII `filename` and a UTF-8 `filename*`).
 
 - `Content-Type` is `text/markdown` for `.md`, `text/plain` for `.log` and `application/octet-stream` for everything else. Every answer has `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`, so an HTML or SVG artifact is never run in the page of the panel.
-- With `?inline=1` the answer is `text/plain; charset=utf-8` without `attachment`, for `.md` and `.log` only; any other file comes back with code 400.
+- With `?inline=1` the answer is `text/plain; charset=utf-8` for `.md` and `.log`, or the image MIME type for PNG, JPEG (`.jpg` or `.jpeg`), GIF and WebP, without `attachment`. Any other file, including HTML and SVG, comes back with code 400. Extensions are case-insensitive.
 - An unknown run, group or artifact comes back with code 404, an artifact whose bytes are no longer available with code 409, any method but `GET` with code 405.
 - The bytes lie in `artifacts/<run id>/<artifact id>` of the state directory, and the database keeps their URI (`file:`). They live as long as the run record. Files the database does not know are removed when the daemon starts.
 

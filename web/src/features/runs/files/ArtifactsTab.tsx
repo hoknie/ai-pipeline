@@ -1,113 +1,15 @@
 import { Download, Eye } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../../../shared/api/api.ts';
 import { dateTime, formatBytes, when } from '../../../shared/lib/format.ts';
-import { useMediaQuery } from '../../../shared/lib/browser/media.ts';
 import type { ArtifactView } from '../../../shared/api/types.ts';
 import { Button } from '../../../shared/ui/forms/button.tsx';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '../../../shared/ui/overlays/dialog.tsx';
 import { Empty } from '../../../shared/ui/feedback/empty.tsx';
-import { Markdown } from '../../../shared/ui/layout/Markdown.tsx';
-
-/** The biggest artifact the panel loads for a preview; bigger ones are only downloaded. */
-export const ARTIFACT_PREVIEW_LIMIT = 1024 * 1024;
+import { ArtifactDialog, type PreviewProps } from './ArtifactPreview.tsx';
 
 const head = 'px-2 py-1.5 font-medium';
-
-/** Text of the opened artifact, or why there is none. */
-function Preview({ api, runId, group, artifact }: PreviewProps) {
-  const { t, i18n } = useTranslation();
-  const tooLarge = artifact.size > ARTIFACT_PREVIEW_LIMIT;
-  const [state, setState] = useState<
-    { id: string; text: string } | { id: string; error: string } | null
-  >(null);
-  useEffect(() => {
-    if (tooLarge) return;
-    let stopped = false;
-    api.artifactText(runId, group, artifact.id).then(
-      (text) => !stopped && setState({ id: artifact.id, text }),
-      (failure: Error) => !stopped && setState({ id: artifact.id, error: failure.message }),
-    );
-    return () => {
-      stopped = true;
-    };
-  }, [api, runId, group, artifact.id, artifact.createdAt, artifact.size, tooLarge]);
-  if (tooLarge) {
-    return (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-sm text-muted-foreground">
-          {t('runs.group.artifactTooLarge', {
-            limit: formatBytes(ARTIFACT_PREVIEW_LIMIT, t, i18n.language),
-          })}
-        </p>
-        <DownloadLink api={api} runId={runId} group={group} artifact={artifact} />
-      </div>
-    );
-  }
-  if (state === null || state.id !== artifact.id) {
-    return <p className="text-sm text-muted-foreground">{t('runs.group.artifactLoading')}</p>;
-  }
-  if ('error' in state) {
-    return (
-      <p role="alert" className="text-sm text-destructive">
-        {t('runs.group.artifactFailed', { message: state.error })}
-      </p>
-    );
-  }
-  return artifact.preview === 'markdown' ? (
-    <Markdown text={state.text} />
-  ) : (
-    <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap">{state.text}</pre>
-  );
-}
-
-function DownloadLink({ api, runId, group, artifact }: PreviewProps) {
-  const { t } = useTranslation();
-  return (
-    <Button variant="outline" size="sm" asChild>
-      <a
-        href={api.artifactUrl(runId, group, artifact.id)}
-        download={artifact.fileName}
-        aria-label={`${t('runs.group.artifactDownload')} ${artifact.fileName}`}
-      >
-        <Download />
-        {t('runs.group.artifactDownload')}
-      </a>
-    </Button>
-  );
-}
-
-interface PreviewProps {
-  api: Api;
-  runId: string;
-  group: string;
-  artifact: ArtifactView;
-}
-
-function PreviewHeader({ onClose, ...props }: PreviewProps & { onClose: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-start justify-between gap-2">
-      <div className="min-w-0">
-        <h3 className="truncate text-sm font-medium">{props.artifact.title}</h3>
-        <p className="font-mono text-xs text-muted-foreground">{props.artifact.fileName}</p>
-      </div>
-      <div className="flex gap-1">
-        <DownloadLink {...props} />
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          {t('runs.group.artifactClose')}
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 function ArtifactsHead() {
   const { t } = useTranslation();
@@ -195,18 +97,22 @@ function useGroupArtifacts(args: {
   onError: (message: string) => void;
 }) {
   const { api, runId, group, count, revision, onError } = args;
-  const [artifacts, setArtifacts] = useState<ArtifactView[] | null>(null);
+  const [result, setResult] = useState<{
+    runId: string;
+    group: string;
+    artifacts: ArtifactView[];
+  } | null>(null);
   useEffect(() => {
     let stopped = false;
     api.groupArtifacts(runId, group).then(
-      (next) => !stopped && setArtifacts(next),
+      (artifacts) => !stopped && setResult({ runId, group, artifacts }),
       (failure: Error) => !stopped && onError(failure.message),
     );
     return () => {
       stopped = true;
     };
   }, [api, runId, group, count, revision, onError]);
-  return artifacts;
+  return result?.runId === runId && result.group === group ? result.artifacts : null;
 }
 
 export function ArtifactsTab({
@@ -227,9 +133,10 @@ export function ArtifactsTab({
   onError: (message: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const wide = useMediaQuery('(min-width: 768px)');
   const artifacts = useGroupArtifacts({ api, runId, group, count, revision, onError });
   const [opened, setOpened] = useState<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => setOpened(null), [runId, group]);
 
   if (artifacts === null) {
     return <p className="text-sm text-muted-foreground">{t('runs.group.artifactLoading')}</p>;
@@ -239,21 +146,6 @@ export function ArtifactsTab({
   }
   const now = Date.now();
   const current = artifacts.find((artifact) => artifact.id === opened) ?? null;
-  const preview = current ? (
-    <section
-      aria-label={t('runs.group.artifactPreview', { file: current.fileName })}
-      className="flex flex-col gap-3 rounded-md border bg-card p-4 text-card-foreground"
-    >
-      <PreviewHeader
-        api={api}
-        runId={runId}
-        group={group}
-        artifact={current}
-        onClose={() => setOpened(null)}
-      />
-      <Preview api={api} runId={runId} group={group} artifact={current} />
-    </section>
-  ) : null;
   return (
     <div className="flex flex-col gap-3">
       <table aria-label={t('runs.group.artifactsList')} className="w-full text-left text-sm">
@@ -268,26 +160,24 @@ export function ArtifactsTab({
               artifact={artifact}
               now={now}
               opened={opened}
-              onOpen={setOpened}
+              onOpen={(id) => {
+                opener.current = document.activeElement as HTMLElement | null;
+                setOpened(id);
+              }}
             />
           ))}
         </tbody>
       </table>
-      {wide ? (
-        preview
-      ) : current ? (
-        <Dialog open onOpenChange={(open) => !open && setOpened(null)}>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>{current.title}</DialogTitle>
-              <p className="font-mono text-xs text-muted-foreground">{current.fileName}</p>
-            </DialogHeader>
-            <div className="flex">
-              <DownloadLink api={api} runId={runId} group={group} artifact={current} />
-            </div>
-            <Preview api={api} runId={runId} group={group} artifact={current} />
-          </DialogContent>
-        </Dialog>
+      {current ? (
+        <ArtifactDialog
+          api={api}
+          runId={runId}
+          group={group}
+          artifact={current}
+          revision={revision}
+          onClose={() => setOpened(null)}
+          onReturnFocus={() => opener.current?.focus()}
+        />
       ) : null}
     </div>
   );

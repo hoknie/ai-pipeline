@@ -852,6 +852,7 @@ export const zh: Dictionary = {
       artifactLoading: '加载中…',
       artifactTooLarge: '文件超过 {{limit}}：请下载后阅读。',
       artifactFailed: '无法加载产物：{{message}}',
+      artifactImageFailed: '无法显示图像。请下载原始文件查看。',
       artifactPreview: '{{file}} 的预览',
       log: '日志',
       changes: '变更',
