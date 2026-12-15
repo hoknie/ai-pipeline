@@ -8,10 +8,12 @@ import type { RunsServices } from '../../runs/services/index.ts';
 import {
   applySkip,
   checkedSingleUnit,
+  checkedImplementationContinuation,
   checkSkip,
   isRunFinished,
   type RunState,
   type SingleUnitDescriptor,
+  type ImplementationContinuation,
 } from '../../runs/types/index.ts';
 import { requireDeliveryMode, type ConfigService } from '../../swarm-config/services/index.ts';
 import {
@@ -94,6 +96,7 @@ export class QueueItems {
       params.skip,
       params.provider,
       params.singleUnit,
+      params.implementationContinuation,
     );
     const plan = links.plan(repository, params, params.links);
     const { after } = plan;
@@ -202,6 +205,7 @@ export class QueueItems {
     skip: readonly string[] = [],
     provider: string | null | undefined = null,
     singleUnit?: SingleUnitDescriptor,
+    implementationContinuation?: ImplementationContinuation,
   ) {
     const config = this.dependencies.config.load(repository);
     if (!findPipeline(config, pipeline)) {
@@ -210,20 +214,20 @@ export class QueueItems {
     }
     const variantError = checkVariant(config, pipeline, variant);
     if (variantError !== null) throw rejected(variantError);
-    const error = checkSkip(config, pipeline, [...variantSkip(config, pipeline, variant), ...skip]);
+    const skipped = [...variantSkip(config, pipeline, variant), ...skip];
+    const error = checkSkip(config, pipeline, skipped);
     if (error !== null) throw rejected(error);
     const providerError =
       provider === null || provider === undefined ? null : providerProblem(config, provider);
     if (providerError !== null) throw rejected(providerError);
-    if (singleUnit !== undefined)
-      checkedSingleUnit(
-        singleUnit,
-        applySkip(applyVariant(config, pipeline, variant), pipeline, [
-          ...variantSkip(config, pipeline, variant),
-          ...skip,
-        ]),
-        pipeline,
+    if (singleUnit !== undefined || implementationContinuation !== undefined) {
+      const effective = applySkip(applyVariant(config, pipeline, variant), pipeline, skipped);
+      checkedImplementationContinuation(
+        implementationContinuation,
+        checkedSingleUnit(singleUnit, effective, pipeline),
+        findPipeline(effective, pipeline)?.continuationEnvelope,
       );
+    }
   }
 
   /** The ids a task waits for: ids of queue items or runs of any project (see `TaskLinks.resolveAfter`). */
@@ -248,6 +252,7 @@ export class QueueItems {
         | 'createdBySystem'
         | 'allowDuplicate'
         | 'singleUnit'
+        | 'implementationContinuation'
       >,
     inherited?: string[],
     specialistRun?: string,
@@ -271,6 +276,7 @@ export class QueueItems {
       params.skip,
       params.provider,
       params.singleUnit,
+      params.implementationContinuation,
     );
     const plan: LinkPlan = links.plan(repository, params, params.links);
     const { after } = plan;

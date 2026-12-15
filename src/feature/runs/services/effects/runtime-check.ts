@@ -6,6 +6,21 @@ import { findGroup, type FailReason, type RunState } from '../../types/index.ts'
 
 import type { AttemptKey, EffectDependencies } from './context.ts';
 
+/** Validation and adapter construction share the same frozen settings. */
+export function runtimeSnapshot(deps: EffectDependencies, state: RunState, name: string) {
+  const settings = structuredClone(
+    state.run.origin === 'experiment'
+      ? state.run.config.runtimes
+      : deps.config.runtimeSettings(state.run.repository),
+  );
+  if (typeof settings === 'string')
+    return { failure: { kind: 'spawn' as const, message: settings } };
+  const failure = runtimeProblem(deps, state.run.repository, name, settings);
+  return failure
+    ? { failure }
+    : { settings, runtime: deps.agents.runtimeFor(name as RuntimeName, settings) };
+}
+
 /**
  * Why a runtime cannot start an agent in a repository by its current settings, or null when it
  * can: the settings are unreadable (`spawn`), the runtime is off (`runtime_disabled`) or its
@@ -15,19 +30,14 @@ export function runtimeProblem(
   dependencies: Pick<EffectDependencies, 'config' | 'agents' | 'environment'>,
   repository: string,
   name: string,
-  launchSettings?: RuntimeSettings,
+  launchSettings?: RuntimeSettings | string,
 ): FailReason | null {
   const runtime = name as RuntimeName;
   const { config, agents, environment } = dependencies;
-  const settings = config.runtimeSettings(repository);
+  const settings = launchSettings ?? config.runtimeSettings(repository);
   if (typeof settings === 'string') return { kind: 'spawn', message: settings };
   if (!agents.isEnabled(runtime, settings)) return { kind: 'runtime_disabled', runtime };
-  if (
-    !findExecutable(
-      agents.runtimeFor(runtime, launchSettings ?? settings).executable,
-      environment.PATH,
-    )
-  ) {
+  if (!findExecutable(agents.runtimeFor(runtime, settings).executable, environment.PATH)) {
     return { kind: 'runtime_not_found', runtime };
   }
   return null;

@@ -123,6 +123,10 @@ export interface Prepared {
   attempt: Attempt;
   key: AttemptKey;
   runtime: Runtime;
+  /** Exact settings used to construct this adapter, captured before asynchronous preparation. */
+  runtimeSettings?: RunState['run']['config']['runtimes'];
+  /** One launch environment, including the effective proxy, shared by preflight and spawn. */
+  environment?: NodeJS.ProcessEnv;
   worktree: string;
   specialist: Specialist;
   /** The folder the attachments of the run are laid out in; null without attachments. */

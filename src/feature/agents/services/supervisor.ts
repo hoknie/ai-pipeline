@@ -115,16 +115,16 @@ function readOutput(
 ): Interface {
   const stdout = createInterface({ input: child.stdout! });
   let reported: Usage | null = null;
-  let sessionReported = false;
+  let sessionReported: string | null = null;
   const grew = () => options.onLog?.();
   stdout.on('line', (line) => {
     log.write(`${line}\n`, grew);
     stamp(1);
     options.parser.push(line);
-    if (!sessionReported && options.onSession) {
+    if (options.onSession) {
       const session = options.parser.outcome().sessionId;
-      if (session) {
-        sessionReported = true;
+      if (session && session !== sessionReported) {
+        sessionReported = session;
         options.onSession(session);
       }
     }

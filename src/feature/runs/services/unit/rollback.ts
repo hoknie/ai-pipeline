@@ -17,3 +17,26 @@ export function restoreState(target: object, snapshot: object): void {
   }
   if (Array.isArray(target) && Array.isArray(snapshot)) target.length = snapshot.length;
 }
+import type { RunState } from '../../types/index.ts';
+
+/** Roll back unacknowledged mutations, retaining effects owed to durable runs. */
+export function saveScheduled(
+  before: Map<RunState, RunState>,
+  hasEffects: boolean,
+  save: (state: RunState) => void,
+): { saved: Set<RunState>; failure?: { error: unknown } } {
+  const saved = new Set<RunState>();
+  try {
+    for (const [state, snapshot] of before) {
+      if (hasEffects || JSON.stringify(snapshot) !== JSON.stringify(state)) {
+        save(state);
+        saved.add(state);
+      }
+      before.delete(state);
+    }
+  } catch (error) {
+    for (const [state, snapshot] of before) restoreState(state, snapshot);
+    return { saved, failure: { error } };
+  }
+  return { saved };
+}

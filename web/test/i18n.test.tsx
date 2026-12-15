@@ -63,6 +63,23 @@ afterEach(() => cleanup());
 
 describe('language of the browser', () => {
   it.each([
+    ['en', en],
+    ['ru', ru],
+    ['es', es],
+    ['zh', zh],
+  ] as const)(
+    '%s distinguishes the runtime telemetry barrier from the process-tree barrier',
+    (_language, dictionary) => {
+      const recovery = dictionary.runs.implementationContinuation;
+      expect(recovery.runtimeBarrier.length).toBeGreaterThan(0);
+      expect(recovery.runtimeBarrier).not.toBe(recovery.barrier);
+      expect(recovery.reasons.waiting_for_runtime_exit).not.toBe(
+        recovery.reasons.waiting_for_writer_exit,
+      );
+    },
+  );
+
+  it.each([
     [['es-MX', 'en-US'], 'es'],
     [['de-DE', 'fr-FR'], 'en'],
     [['de-DE', 'ru-RU'], 'ru'],

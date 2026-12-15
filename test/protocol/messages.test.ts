@@ -54,6 +54,26 @@ describe('requests', () => {
     expect(parse({ ...target, refreshConfig: 'yes' })).toBe(false);
   });
 
+  it('preserves explicit implementation continuation separately from ordinary retry', () => {
+    const target = { runId: 'r', group: 'g' };
+    const parse = (params: object) => requestSchema.safeParse({ method: 'retry', params });
+    expect(parse(target).data?.params).not.toHaveProperty('continueImplementation');
+    expect(
+      parse({ ...target, continueImplementation: true, attemptSeq: 7 }).data?.params,
+    ).toMatchObject({ attemptSeq: 7 });
+    for (const attemptSeq of [0, -1, 1.5, '7', null]) {
+      expect(parse({ ...target, continueImplementation: true, attemptSeq }).success).toBe(false);
+    }
+    for (const continueImplementation of [true, false]) {
+      expect(parse({ ...target, continueImplementation }).data?.params).toMatchObject({
+        continueImplementation,
+      });
+    }
+    for (const continueImplementation of ['yes', 1, null]) {
+      expect(parse({ ...target, continueImplementation }).success).toBe(false);
+    }
+  });
+
   it('parses the file diff and run patch requests', () => {
     const parse = (method: string, params: object) =>
       requestSchema.safeParse({ method, params }).success;

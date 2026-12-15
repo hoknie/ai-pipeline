@@ -22,9 +22,11 @@ export function useGroupCtx(props: GroupScreenProps, section: HTMLElement | null
   const { t } = useTranslation();
   const version = `${row.status}/${row.step}/${row.round}/${row.diff?.added ?? ''}/${row.diffRevision ?? ''}/${row.delivery}/${row.usage?.inputTokens ?? ''}/${row.usage?.outputTokens ?? ''}/${run?.delivery.inProgress ?? ''}/${run?.delivery.finishedAt ?? ''}/${row.artifacts}/${row.artifactsRevision}`;
   const delivering = run?.delivery.inProgress ?? false;
+  const { view, refresh } = useGroupView(api, runId, row.slug, onError);
   const caps = capabilities(row, deliverable, delivering);
-  const view = useGroupView(api, runId, row.slug, onError);
-  const { busy, act } = useGroupAct(onError);
+  // P4 continuation uses the daemon-authorized Continue action, not a force/retry shortcut.
+  if (!view || view.implementationContinuation) caps.retry = false;
+  const { busy, act } = useGroupAct(onError, refresh);
   const tabs = useGroupTabs({
     api,
     runId,

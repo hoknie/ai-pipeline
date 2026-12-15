@@ -11,17 +11,14 @@ import {
   REPAIR_GROUP,
   actionGroupsOf,
   allGroups,
-  attemptVerdict,
   isActionGroup,
   isMessageGroup,
   isRepairGroup,
   isResolveGroup,
-  isServiceGroup,
   isTerminal,
   lastUnskipped,
   pointClosed,
   pointStalled,
-  stepsOf,
 } from '../types/index.ts';
 import { refreshPermissionsOf, wrongStatus } from './answers.ts';
 import { cancelDelivery, requestDelivery } from './delivery-flow.ts';
@@ -29,12 +26,18 @@ import type { Ctx, MergeOutcome } from './events.ts';
 import { closeRepair, stopRepair } from './repair.ts';
 import { interruptHandoff } from './review/handoff.ts';
 import {
+  assertUnitRetry,
+  prepareUnitRetry,
+  requestUnitContinuation,
+  revokeContinuationIntent,
+} from './unit/continuation.ts';
+import { retryCancelled } from './issuance/retry-cancelled.ts';
+import {
   continueAfterMessage,
   continueAfterPause,
   enqueueMerge,
   failGroup,
   groupOf,
-  restorePending,
   runningAttempt,
 } from './steps.ts';
 
@@ -69,6 +72,7 @@ export function holdRun(m: Ctx, hold: RunHold | null): void {
     throw rejected('a finished run cannot be held');
   }
   const pausing = hold === 'paused' && m.state.run.hold !== 'paused';
+  if (hold !== null) for (const group of allGroups(m.state)) revokeContinuationIntent(group);
   m.state.run.hold = hold;
   if (!pausing) return;
   // A pause stops the running agents; their steps go on in the same session after it.
@@ -101,6 +105,7 @@ export function cancelGroups(m: Ctx, only: string | null, reason?: string): void
   }
   const groups = only === null ? allGroups(m.state) : [groupOf(m, only)];
   for (const group of groups) {
+    revokeContinuationIntent(group);
     // A failed action can be cancelled by name: that releases the pipeline held by it.
     const failedAction = only !== null && isActionGroup(group) && group.status === 'failed';
     if (isTerminal(group.status) && !failedAction) continue;
@@ -143,7 +148,12 @@ function interruptGroup(m: Ctx, group: Group): void {
     wasRunning = true;
   }
   group.mergeInFlight = false;
-  if (wasRunning) failGroup(m, group, { kind: 'interrupted' });
+  if (wasRunning) {
+    failGroup(m, group, { kind: 'interrupted' });
+    const last = group.attempts.at(-1);
+    if (last?.reason?.kind === 'interrupted')
+      requestUnitContinuation(m, group, last.seq, 'interrupted');
+  }
 }
 
 /** A repair delivery is not resumed: the incident is taken again, and the attempt is spent. */
@@ -266,6 +276,7 @@ export function timedOut(m: Ctx, slug: string, seq: number): void {
   attempt.finishedAt = m.now;
   m.effects.push({ kind: 'stop_attempt', run: m.state.run.id, group: slug, seq });
   failGroup(m, group, { kind: 'timeout' });
+  requestUnitContinuation(m, group, seq);
 }
 
 function rejectDeliveryRetry(group: Group): void {
@@ -279,34 +290,16 @@ function rejectDeliveryRetry(group: Group): void {
   }
 }
 
-function retryCancelled(m: Ctx, group: Group): void {
-  group.reason = null;
-  if (group.question !== null) {
-    group.status = 'needs_human';
-    return;
-  }
-  const last = group.attempts.at(-1);
-  if (
-    group.pending === null &&
-    last &&
-    !isServiceGroup(group) &&
-    attemptVerdict(last) === 'done' &&
-    last.stepIndex + 1 >= stepsOf(m.state.run, group).length
-  ) {
-    enqueueMerge(m, group, false);
-    return;
-  }
-  restorePending(group);
-  group.status = 'queued';
-}
-
 export function retryGroup(
   m: Ctx,
   slug: string,
   permissions?: PermissionsRefresh,
   specialists?: SpecialistsRefresh,
+  continueImplementation = false,
+  attemptSeq?: number,
 ): void {
   const group = groupOf(m, slug);
+  const continuing = assertUnitRetry(m, group, continueImplementation, attemptSeq);
   if (group.status === 'failed' || group.status === 'cancelled') rejectDeliveryRetry(group);
   if (group.status === 'failed') {
     group.status = 'queued';
@@ -327,6 +320,7 @@ export function retryGroup(
   } else {
     refreshPermissionsOf(m, group, permissions);
   }
+  prepareUnitRetry(m.state, group, continuing);
 }
 
 /** The result of the split is in the ref of the run: its commit describes the change of the group. */

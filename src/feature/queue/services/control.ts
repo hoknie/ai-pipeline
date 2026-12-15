@@ -232,7 +232,13 @@ export class QueueControl {
   }
 
   /** `retry`: a direct retry works at once, and the revived run holds a place in the queue. */
-  retry(params: { runId: string; group: string; refreshConfig?: boolean | undefined }) {
+  retry(params: {
+    runId: string;
+    group: string;
+    refreshConfig?: boolean | undefined;
+    continueImplementation?: boolean | undefined;
+    attemptSeq?: number | undefined;
+  }) {
     const { runs } = this.dependencies;
     return runs.engine.serial(() => this.retryNow(runs.states.get(params.runId), params));
   }
@@ -243,6 +249,8 @@ export class QueueControl {
     params: {
       group: string;
       refreshConfig?: boolean | undefined;
+      continueImplementation?: boolean | undefined;
+      attemptSeq?: number | undefined;
       /** `observer`: not a priority action; with no free place the run waits frozen. */
       by?: 'user' | 'observer';
     },
@@ -255,6 +263,11 @@ export class QueueControl {
       params.refreshConfig === true
         ? { specialists: currentSpecialists(config, state) }
         : { permissions: currentPermissions(config, state) };
+    const continuation =
+      params.continueImplementation === undefined
+        ? {}
+        : { continueImplementation: params.continueImplementation };
+    const attempt = params.attemptSeq === undefined ? {} : { attemptSeq: params.attemptSeq };
     // A rejected retry leaves the hold in place; the hold is released only after it succeeds.
     const queue = store.lines.line(state.run.repository);
     const moment = now();
@@ -268,6 +281,8 @@ export class QueueControl {
           kind: 'retry',
           group: params.group,
           ...refresh,
+          ...continuation,
+          ...attempt,
           hold: 'frozen',
         });
         deferRun(queue, state, keys, itemId, moment);
@@ -276,7 +291,13 @@ export class QueueControl {
         return state;
       }
     }
-    await runs.engine.apply(state, { kind: 'retry', group: params.group, ...refresh });
+    await runs.engine.apply(state, {
+      kind: 'retry',
+      group: params.group,
+      ...refresh,
+      ...continuation,
+      ...attempt,
+    });
     if (state.run.hold !== null) await runs.engine.apply(state, { kind: 'hold', hold: null });
     const claim = { states: this.statesOf(queue), itemId };
     const adopted = adoptRun(

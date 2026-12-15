@@ -16,7 +16,16 @@ export function useRunNavigation(args: {
   const [screen, setScreen] = useState<'list' | 'detail'>(route.run ? 'detail' : 'list');
   const select = (runId: string, slug: string | null) => {
     setScreen('detail');
-    onRoute({ view: 'runs', run: runId, group: slug, step: null, tab: null });
+    // A row click must produce a reloadable detail route, not just local screen state.
+    const selected =
+      shown.find((candidate) => candidate.id === runId) ?? (run?.id === runId ? run : null);
+    onRoute({
+      view: 'runs',
+      run: runId,
+      group: slug ?? selected?.groups[0]?.slug ?? null,
+      step: null,
+      tab: null,
+    });
   };
   const step = (delta: number) => {
     if (shown.length === 0) return;

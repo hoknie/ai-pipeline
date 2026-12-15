@@ -21,11 +21,12 @@ export function copyTemplateRepo(
   repo: string,
   config: string,
   files: Record<string, string> = {},
+  temporaryDirectory = tmpdir(),
 ): void {
-  const key = JSON.stringify([config, files]);
+  const key = JSON.stringify([config, files, temporaryDirectory]);
   let template = templates.get(key);
   if (template === undefined) {
-    template = join(realpathSync(mkdtempSync(join(tmpdir(), 'aip-template-'))), 'repo');
+    template = join(realpathSync(mkdtempSync(join(temporaryDirectory, 'aip-template-'))), 'repo');
     execFileSync('git', ['init', '-q', '-b', 'main', template]);
     git(template, 'config', 'user.name', 'Test');
     git(template, 'config', 'user.email', 'test@example.com');

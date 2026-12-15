@@ -56,6 +56,9 @@ function itemRequest(repository: string, item: QueueItem): RunRequest {
     repository,
     pipeline: item.pipeline,
     ...(item.singleUnit ? { singleUnit: item.singleUnit } : {}),
+    ...(item.implementationContinuation
+      ? { implementationContinuation: item.implementationContinuation }
+      : {}),
     variant: item.variant,
     ...(item.provider !== null ? { provider: item.provider } : {}),
     ...(item.author !== null ? { author: item.author } : {}),

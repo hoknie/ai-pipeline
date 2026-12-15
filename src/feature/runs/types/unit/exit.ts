@@ -3,6 +3,7 @@ import type { FailReason, OnLimit } from '../index.ts';
 
 /** Durable CLI outcome, held until the writer's physical-exit fence is released. */
 export interface AttemptExit {
+  resumeRefusedBeforeTask?: boolean;
   writerTreeExited?: boolean;
   writerElapsedMs?: number;
   sessionId: string | null;

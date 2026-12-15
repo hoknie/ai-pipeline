@@ -6,6 +6,7 @@ import { DELIVERY_MODES } from '../../../feature/swarm-config/types/index.ts';
 import { TAG_NAME_LIMIT } from '../../../feature/tags/types/index.ts';
 import { z } from 'zod';
 import { singleUnitDescriptorSchema, workerUnitFields } from './unit/schemas.ts';
+import { implementationContinuationSchema } from './unit/continuation.ts';
 
 const repairActionParams = z.discriminatedUnion('action', [
   z.object({
@@ -81,6 +82,7 @@ const runParams = z
   .object({
     repository: z.string().min(1),
     singleUnit: singleUnitDescriptorSchema.optional(),
+    implementationContinuation: implementationContinuationSchema.optional(),
     pipeline: z.string().min(1),
     variant: variantId.optional(),
     provider: providerId.nullable().optional(),
@@ -101,6 +103,10 @@ const runParams = z
   })
   .refine((params) => (params.task === undefined) !== (params.groups === undefined), {
     message: 'pass either task or groups',
+  })
+  .refine((params) => !params.implementationContinuation || params.singleUnit !== undefined, {
+    path: ['implementationContinuation', 'singleUnit'],
+    message: 'singleUnit is required',
   });
 
 export const runsRequests = [
@@ -140,7 +146,12 @@ export const runsRequests = [
   }),
   z.object({
     method: z.literal('retry'),
-    params: z.object({ ...target, refreshConfig: z.boolean().optional() }),
+    params: z.object({
+      ...target,
+      refreshConfig: z.boolean().optional(),
+      continueImplementation: z.boolean().optional(),
+      attemptSeq: z.number().int().positive().optional(),
+    }),
   }),
   z.object({
     method: z.literal('run_skip'),

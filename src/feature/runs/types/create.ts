@@ -1,6 +1,7 @@
 import { invalid, rejected } from '../../../platform/errors/index.ts';
 import { captureVerificationPolicy } from './verification/policy.ts';
-import { checkedSingleUnit, type SingleUnitDescriptor } from './unit/index.ts';
+import type { SingleUnitDescriptor, ImplementationContinuation } from './unit/index.ts';
+import { captureUnitPolicies } from './unit/snapshot.ts';
 import { RUN_NAME_LIMIT } from '../../agents/types/index.ts';
 import {
   type DeliveryMode,
@@ -29,6 +30,7 @@ export interface NewGroup {
 
 /** The task a run is created from: what a queue item stands for. */
 export interface RunRequest {
+  implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   repository: string;
   pipeline: string;
@@ -81,6 +83,7 @@ export function runCreated(state: RunState, warnings: string[] = []): RunCreated
 }
 
 export interface NewRun {
+  implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   id: string;
   /** Creation provenance; omitted callers remain unknown rather than becoming ordinary. */
@@ -220,8 +223,7 @@ export function createRun(input: NewRun): RunState {
       finishedAt: null,
       config,
       verificationPolicy: captureVerificationPolicy(config),
-      singleUnit: checkedSingleUnit(input.singleUnit, config, input.pipeline),
-      continuationEnvelope: frozenContinuation(input, pipeline.continuationEnvelope),
+      ...captureUnitPolicies(input, config),
       deliveryBranch: input.deliveryBranch ? { ...input.deliveryBranch } : null,
       sourceCommit: input.sourceCommit ?? null,
       sourceBranch: input.sourceBranch ?? null,
@@ -255,15 +257,6 @@ export function createRun(input: NewRun): RunState {
   // The actions before the split exist from the start; the split waits for them.
   if (state.split) enterPoint(state, 'before_split');
   return state;
-}
-
-function frozenContinuation(
-  input: NewRun,
-  configured: RunState['run']['continuationEnvelope'],
-): RunState['run']['continuationEnvelope'] {
-  return structuredClone(
-    input.continuationEnvelope !== undefined ? input.continuationEnvelope : (configured ?? null),
-  );
 }
 
 /** One group of a task: its title is the title of the run, else the first line of the task. */

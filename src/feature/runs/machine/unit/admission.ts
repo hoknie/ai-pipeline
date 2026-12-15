@@ -8,6 +8,8 @@ import {
   type RunState,
 } from '../../types/index.ts';
 import { sameUnitScope, singleUnitScope, type UnitScope } from '../../types/unit/index.ts';
+import { continuationApplies, continuationBudget } from './budget.ts';
+import { continuationForAttempt } from '../../types/continuation/delivery.ts';
 
 /** The persisted intent is the fence, not a bearer credential. */
 export function admitUnit(state: RunState, group: Group, attempt: Attempt): void {
@@ -16,7 +18,28 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
   const unit = group.singleUnit ?? { ...descriptor, spentMs: 0, admissions: [] };
   const previous = unit.admissions.at(-1);
   if (previous?.attemptSeq === attempt.seq) return;
-  if (previous && !previous.exited) throw rejected('singleUnit previous writer exit is unknown');
+  if (unit.admissions.some((item) => !item.exited))
+    throw rejected('singleUnit previous writer exit is unknown');
+  if (
+    state.run.implementationContinuation &&
+    unit.admissions.some((item) => item.spawned && !item.runtimeExited)
+  )
+    throw rejected('singleUnit previous runtime exit telemetry is pending');
+  let reservation: { reservedMs: number; deadlineAt: number } | undefined;
+  if (continuationApplies(state, group, attempt.stepId)) {
+    const budget = continuationBudget(state, group, attempt.startedAt);
+    if (budget.reason !== null || unit.continuation?.stopReason)
+      throw rejected(
+        `implementation continuation budget: ${unit.continuation?.stopReason ?? budget.reason}`,
+      );
+    unit.continuation ??= { firstAdmittedAt: attempt.startedAt, continuations: 0 };
+    if (unit.admissions.length > 0) unit.continuation.continuations += 1;
+    delete unit.continuation.intentSeq;
+    reservation = {
+      reservedMs: budget.reserveMs,
+      deadlineAt: attempt.startedAt + budget.reserveMs,
+    };
+  }
   unit.admissions.push({
     admissionId: `${state.run.id}/${group.slug}/${attempt.seq}`,
     attemptSeq: attempt.seq,
@@ -25,9 +48,19 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
     revoked: false,
     exited: false,
     spawned: false,
+    ...reservation,
   });
   group.singleUnit = unit;
+  refreshUnitInput(state, group, attempt);
+}
+
+/** Admission owns the exact issued header and cursor, including a refreshed generation. */
+function refreshUnitInput(state: RunState, group: Group, attempt: Attempt): void {
   attempt.input.singleUnit = singleUnitScope(state, group, attempt)!;
+  if (attempt.input.continuationEnvelope) {
+    delete attempt.input.continuationEnvelope.provenance.cursor;
+    attempt.input.continuationEnvelope = continuationForAttempt(state, group, attempt)!;
+  }
 }
 
 /** Logical retirement revokes immediately; only a physical exit releases the fence. */
@@ -88,7 +121,7 @@ export function refreshUnitPreparation(state: RunState, slug: string, seq: numbe
   if (!group || !attempt || !owner || owner.attemptSeq !== seq || owner.spawned || owner.revoked)
     return;
   owner.generation = attempt.generation;
-  attempt.input.singleUnit = singleUnitScope(state, group, attempt)!;
+  refreshUnitInput(state, group, attempt);
 }
 
 /** Absolute measurements may be replayed even after retirement; worker tokens cannot send them. */

@@ -279,23 +279,23 @@ describe('closing the message', () => {
     expect(h.notifications.journal.list({ state: 'closed' })).toHaveLength(1);
   });
 
-  it('says who closed it: autopilot, observer and a cancel', async () => {
-    for (const [by, text] of [
-      ['autopilot', 'the autopilot'],
-      ['observer', 'an observer'],
-    ] as const) {
-      const { h, connection } = await subscribed();
-      const state = asking(QUESTIONS);
-      await h.save(state);
-      const asked = state.groups[0]!;
-      asked.decisions.push({ stepId: 'plan', question: '', answer: 'x', by });
-      asked.status = 'queued';
-      asked.question = null;
-      asked.questions = null;
-      await h.save(state);
-      expect(h.channels.of(connection).updates.at(-1)?.message.status).toContain(text);
-      await h.close();
-    }
+  it.each([
+    ['autopilot', 'the autopilot'],
+    ['observer', 'an observer'],
+  ] as const)('says the question was closed by %s', async (by, text) => {
+    const { h, connection } = await subscribed();
+    const state = asking(QUESTIONS);
+    await h.save(state);
+    const asked = state.groups[0]!;
+    asked.decisions.push({ stepId: 'plan', question: '', answer: 'x', by });
+    asked.status = 'queued';
+    asked.question = null;
+    asked.questions = null;
+    await h.save(state);
+    expect(h.channels.of(connection).updates.at(-1)?.message.status).toContain(text);
+  });
+
+  it('says the question was closed by a cancel', async () => {
     const { h, connection } = await subscribed();
     const state = asking(QUESTIONS);
     await h.save(state);

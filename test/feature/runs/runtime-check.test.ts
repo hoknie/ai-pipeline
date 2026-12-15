@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { runtimeProblem } from '../../../src/feature/runs/services/effects/runtime-check.ts';
 
@@ -20,6 +20,28 @@ function dependencies(settings: unknown, enabled: boolean, executable: string) {
 }
 
 describe('runtimeProblem', () => {
+  it('validates the supplied snapshot without rereading runtime settings', () => {
+    const settings = { claude: { enabled: true, env: {}, args: [] } };
+    const runtimeSettings = vi.fn(() => 'changed configuration');
+    const isEnabled = vi.fn(() => true);
+    const runtimeFor = vi.fn(() => ({ executable: command }));
+    expect(
+      runtimeProblem(
+        {
+          config: { runtimeSettings },
+          agents: { isEnabled, runtimeFor },
+          environment: { PATH: directory },
+        } as never,
+        '/repo',
+        'claude',
+        settings as never,
+      ),
+    ).toBeNull();
+    expect(runtimeSettings).not.toHaveBeenCalled();
+    expect(isEnabled).toHaveBeenCalledWith('claude', settings);
+    expect(runtimeFor).toHaveBeenCalledWith('claude', settings);
+  });
+
   it('is null for an enabled runtime with a command', () => {
     expect(runtimeProblem(dependencies({}, true, command), '/repo', 'claude')).toBeNull();
   });

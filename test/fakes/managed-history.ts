@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -19,7 +19,13 @@ export function managedHistory(
   if (!claude && !databasePath) return null;
   const home = claude ? environment.CLAUDE_CONFIG_DIR! : dirname(databasePath!);
   const resume = option(claude ? '--resume' : '-s') ?? null;
-  const sessionId = resume ?? (claude ? option('--session-id')! : `ses_${randomUUID()}`);
+  const marker = environment.AIP_FAKE_STATE
+    ? join(environment.AIP_FAKE_STATE, 'first-managed-session')
+    : null;
+  const first =
+    !claude && marker && !existsSync(marker) ? environment.AIP_FAKE_FIRST_SESSION_ID : undefined;
+  if (first && marker) writeFileSync(marker, first);
+  const sessionId = resume ?? (claude ? option('--session-id')! : (first ?? `ses_${randomUUID()}`));
   const historyFile = claude
     ? join(home, 'projects', 'fake-worktree', `${sessionId}.jsonl`)
     : join(home, 'fake-history', `${sessionId}.jsonl`);

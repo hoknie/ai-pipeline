@@ -23,7 +23,7 @@ import {
 } from '../types/index.ts';
 
 import type { RunStates } from './states.ts';
-import { restoreState } from './unit/rollback.ts';
+import { restoreState, saveScheduled } from './unit/rollback.ts';
 import type { VerificationReportContext } from '../types/verification/reports.ts';
 
 /** Computes per-use facts, never a persisted permission to reuse old evidence. */
@@ -196,6 +196,10 @@ export class RunEngine {
     try {
       const all = states.all();
       const active = all.filter((state) => state.run.finishedAt === null);
+      // Dispatch can make a terminal policy decision without starting a process.
+      // Preserve those machine changes too, without publishing unchanged runs on
+      // every wake (publication itself can request another scheduling pass).
+      const before = new Map(active.map((state) => [state, structuredClone(state)]));
       // Finished runs too: a usage limit of a failed run still holds its runtime.
       const effects = dispatch(
         all,
@@ -204,13 +208,15 @@ export class RunEngine {
         this.dependencies.limit?.(),
         this.probeHolds(all),
       );
+      const { saved, failure } = saveScheduled(before, effects.length > 0, this.save.bind(this));
       this.armWake();
-      if (effects.length === 0) return;
-      for (const state of active) this.save(state);
+      // A later run's failed write cannot strand an already durable admission.
+      // Unacknowledged runs were rolled back and must not execute their effects.
       for (const effect of effects) {
         const state = all.find((candidate) => candidate.run.id === effect.run);
-        if (state) await this.runner().perform(state, [effect]);
+        if (state && saved.has(state)) await this.runner().perform(state, [effect]);
       }
+      if (failure) throw failure.error;
     } finally {
       this.refreshWaits();
     }

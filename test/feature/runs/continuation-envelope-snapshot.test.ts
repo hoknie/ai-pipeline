@@ -101,11 +101,13 @@ describe('creation-only continuation envelope snapshot', () => {
       step(state);
       state.run.config.pipelines[0]!.continuationEnvelope = { version: 1 };
       store.runs.saveRun(state);
+      store.database.exec('ALTER TABLE runs DROP COLUMN implementation_continuation_json');
+      store.database.exec('ALTER TABLE queue_items DROP COLUMN implementation_continuation_json');
       store.database.exec('ALTER TABLE runs DROP COLUMN continuation_envelope_json');
       store.database.exec('ALTER TABLE runs DROP COLUMN single_unit_json');
       store.database.exec('ALTER TABLE groups DROP COLUMN single_unit_json');
       store.database.exec('ALTER TABLE queue_items DROP COLUMN single_unit_json');
-      store.database.exec(`PRAGMA user_version = ${MIGRATIONS.length - 2}`);
+      store.database.exec(`PRAGMA user_version = ${MIGRATIONS.length - 3}`);
       store.database.close();
       store = openStorage(path);
       const loaded = store.runs.loadRun(state.run.id)!;

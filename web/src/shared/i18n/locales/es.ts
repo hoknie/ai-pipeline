@@ -952,6 +952,47 @@ export const es: Dictionary = {
       autopilot: 'piloto automático',
       observer: 'observador',
     },
+    implementationContinuation: {
+      label: 'Recuperación de la implementación',
+      reasons: {
+        cancelled: 'El grupo se ha cancelado. No se iniciará ninguna continuación automática.',
+        paused: 'La ejecución está en pausa. No se iniciará ninguna continuación automática.',
+        frozen: 'La ejecución está congelada. No se iniciará ninguna continuación automática.',
+        timeout:
+          'El intento anterior alcanzó su límite de tiempo. Los cambios del worktree se conservan.',
+        interrupted: 'El intento anterior se interrumpió. Los cambios del worktree se conservan.',
+        network: 'El intento anterior perdió la conexión. Los cambios del worktree se conservan.',
+        waiting_for_writer_exit: 'Aún no se ha confirmado la parada del proceso que escribía.',
+        waiting_for_runtime_exit:
+          'Esperando la salida del runtime anterior y su medición final de uso.',
+        ready_to_continue:
+          'El árbol de procesos anterior ha terminado; se puede continuar con el presupuesto restante.',
+        max_continuations: 'Se ha alcanzado el número máximo de continuaciones.',
+        tokens_unknown:
+          'Se desconoce el uso de tokens. No se puede autorizar la continuación automática.',
+        session_mismatch:
+          'El runtime informó de otro ID de sesión. No se permite la repetición automática.',
+        unit_tokens: 'Se ha alcanzado el presupuesto de tokens de la unidad.',
+        step_tokens: 'Se ha alcanzado el presupuesto de tokens del paso.',
+        unit_wall: 'No queda suficiente tiempo total de la unidad para otro intento.',
+        step_wall: 'No queda suficiente tiempo total del paso para otro intento.',
+        unit_agent: 'No queda suficiente tiempo de agente de la unidad para otro intento.',
+        step_agent: 'No queda suficiente tiempo de agente del paso para otro intento.',
+        attempt_timeout: 'La ventana permitida del intento es demasiado corta para continuar.',
+      },
+      waiting_exit: 'Intento {{seq}} interrumpido · esperando la salida',
+      ready: 'Intento {{seq}} interrumpido · listo para continuar',
+      recovering: 'La implementación continúa tras el intento {{seq}}',
+      stopped: 'Recuperación de la implementación detenida',
+      barrier:
+        'Esperando la salida confirmada del árbol de procesos anterior. Aún no puede iniciarse otro intento.',
+      runtimeBarrier:
+        'El árbol de procesos anterior ya terminó. Se espera la salida del runtime y la medición final del consumo antes de iniciar otro intento.',
+      automatic:
+        'La continuación automática está activada. El daemon autorizará el siguiente intento.',
+      budget:
+        'Tiempo del agente: {{spent}} de {{limit}} usado · quedan {{remaining}}. La espera no cuenta como trabajo del agente.',
+    },
     humanOnly: {
       review_cycle: 'El ciclo de revisión requiere tu decisión',
       review: 'Revisión humana',

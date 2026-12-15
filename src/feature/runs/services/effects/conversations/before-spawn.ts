@@ -16,12 +16,19 @@ export async function waitingToSpawn(
   const attempt = group?.attempts.find((item) => item.seq === key.seq);
   if (!attempt) return false;
   if (attempt.status === 'running' && attempt.reason === null) return true;
-  if (attempt.awaitingExit || attempt.status === 'running') {
+  const owner = group?.singleUnit?.admissions.find((item) => item.attemptSeq === key.seq);
+  if (attempt.awaitingExit || attempt.status === 'running' || (owner && !owner.exited)) {
     await context.apply(state, {
       kind: 'attempt_exited',
       group: key.group,
       seq: key.seq,
-      exit: { sessionId: null, usage: null, failure: null, outsideChanges: [] },
+      exit: {
+        writerTreeExited: true,
+        sessionId: null,
+        usage: null,
+        failure: null,
+        outsideChanges: [],
+      },
     });
   }
   return false;

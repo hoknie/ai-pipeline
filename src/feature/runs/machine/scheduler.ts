@@ -19,7 +19,8 @@ import { OFF_NETWORK, type NetworkSnapshot } from '../../network/types/index.ts'
 import type { Ctx, Effect } from './events.ts';
 import { isCommandAction, planDispatch } from './issuance/plan.ts';
 import { admitUnit } from './unit/admission.ts';
-import { continuationForAttempt } from '../types/continuation/delivery.ts';
+import { checkContinuationBudget, continuationApplies, unitExitPending } from './unit/budget.ts';
+import { explainFreshUnitConversation } from './unit/conversation.ts';
 
 export function dispatch(
   states: RunState[],
@@ -29,10 +30,15 @@ export function dispatch(
   blockedRuns: ReadonlySet<string> = new Set(),
 ): Effect[] {
   for (const state of states) {
-    for (const group of allGroups(state)) repairReviewTarget(state, group);
+    for (const group of allGroups(state)) {
+      repairReviewTarget(state, group);
+      if (state.run.hold === null && group.status === 'queued' && group.pending)
+        checkContinuationBudget(state, group, now);
+    }
   }
   const plan = planDispatch(states, now, network, limit, blockedRuns);
-  const started = plan.start.map(({ state, group, selected }) => {
+  const ready = plan.start.filter(({ state, group }) => !unitExitPending(state, group));
+  const started = ready.map(({ state, group, selected }) => {
     const attempt = isCommandAction(state, group)
       ? startCommand(state, group, now)
       : startAttempt(state, group, now, selected);
@@ -43,12 +49,14 @@ export function dispatch(
       seq: attempt.seq,
     } as const;
   });
-  const failed = plan.fail.map(({ state, group, reason }) => ({
-    kind: 'provider_unavailable' as const,
-    run: state.run.id,
-    group: group.slug,
-    reason,
-  }));
+  const failed = plan.fail
+    .filter(({ state, group }) => !unitExitPending(state, group))
+    .map(({ state, group, reason }) => ({
+      kind: 'provider_unavailable' as const,
+      run: state.run.id,
+      group: group.slug,
+      reason,
+    }));
   return [...started, ...failed];
 }
 
@@ -136,7 +144,16 @@ function startAttempt(
     selected,
     seq,
     specialist.slug,
-    reviewAssignment(state.run, group, pending) !== undefined,
+    reviewAssignment(state.run, group, pending) !== undefined || continuationApplies(state, group),
+  );
+  explainFreshUnitConversation(
+    state,
+    group,
+    previousOfStep.at(-1),
+    selected,
+    specialist.slug,
+    pending.resume || pending.managedResume === true,
+    resumeSession,
   );
   const input = buildInput(
     state.run,
@@ -179,11 +196,6 @@ function startAttempt(
     outsideChanges: [],
   };
   admitUnit(state, group, attempt);
-  if (attempt.input.continuationEnvelope && attempt.input.singleUnit) {
-    // Admission owns the cursor issued to this worker, not the pre-owner input projection.
-    delete attempt.input.continuationEnvelope.provenance.cursor;
-    attempt.input.continuationEnvelope = continuationForAttempt(state, group, attempt)!;
-  }
   group.attempts.push(attempt);
   group.status = 'running';
   group.pending = null;

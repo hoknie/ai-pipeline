@@ -19,6 +19,7 @@ import {
 } from '../../../feature/runs/types/index.ts';
 import type { AttemptDecision, AttemptView, GroupView } from '../contract/responses/groups.ts';
 import type { DiffStat, WaitLookup } from '../contract/responses/runs.ts';
+import { implementationContinuationView } from './recovery/implementation.ts';
 import {
   NO_WAITS,
   displayStatus,
@@ -166,6 +167,7 @@ export function groupView(
   const wait = group.status === 'queued' ? waits(state.run.id, group.slug) : null;
   const legacy = legacyOutsideChanges(group);
   const singleUnit = unitVisible ? singleUnitView(group) : undefined;
+  const continuation = unitVisible ? implementationContinuationView(state, group) : undefined;
   const attempts = group.attempts.map((attempt) => {
     const view = attemptView(
       state,
@@ -180,6 +182,7 @@ export function groupView(
   return {
     runId: state.run.id,
     ...(singleUnit ? { singleUnit } : {}),
+    ...(continuation ? { implementationContinuation: continuation } : {}),
     slug: group.slug,
     title: group.title,
     task: group.task,
