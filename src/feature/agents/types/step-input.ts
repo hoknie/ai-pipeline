@@ -40,6 +40,8 @@ export interface RegistryProjectRef {
 }
 
 export interface StepInput {
+  /** Derived at spawn. Kept out of persisted prompts and conversation history fingerprints. */
+  workerCheckGuidance?: string;
   singleUnit?: {
     runId: string;
     groupId: string;

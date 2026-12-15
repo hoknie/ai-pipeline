@@ -638,6 +638,22 @@ describe('claude adapter', () => {
 describe('opencode adapter', () => {
   const runtime = createOpencodeRuntime('/bin/opencode');
 
+  it('denies broad checks after the worker allowlist and delivers the reporting cutoff', () => {
+    const ctx = context({
+      input: { ...input, workerCheckGuidance: 'Report by 11:00 UTC' },
+      specialist: specialist({ permissions: 'edit', allowCommands: ['npm *', 'npx vitest*'] }),
+    });
+    const config = JSON.parse(runtime.buildLaunch(ctx).files[0]!.content);
+    const agent = config.agent['aip-' + ctx.specialist.slug];
+    expect(agent.prompt).toContain('Report by 11:00 UTC');
+    expect(agent.permission.bash).toMatchObject({
+      'npm run check*': 'deny',
+      'npm test*': 'deny',
+      'just check*': 'deny',
+      'npx vitest*': 'allow',
+    });
+  });
+
   it('replaces owned agent and worker nodes while keeping other overrides', () => {
     const input = context({
       overrides: {

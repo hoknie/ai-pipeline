@@ -5,6 +5,35 @@ still applies to the current inputs. The opt-in protocol includes a managed chec
 path; it never turns text in an agent report into proof of success or intercepts arbitrary shell.
 Existing runs without the policy retain their previous reporting behavior.
 
+## Targeted Vitest checks in worker shells
+
+This repository enables `"aip": { "workerChecks": "affected" }` in its root
+`package.json`. Other Vitest projects can enable this setting. This setting applies
+to specialist launches in that worktree. It leaves developer shells, CI, pipeline
+actions and the managed receipt protocol below unchanged.
+
+After editing, use `npx vitest run test/path/example.test.ts` with one to eight exact
+test paths relative to the worktree root. Optional `--project` and `-t` narrow the
+selection. A Node preload in the worker environment blocks full npm checks, unfiltered
+Vitest and project-wide type checks. It limits Vitest to one worker and intersects
+the requested files with Vitest's `--changed` selection from the run base. A missing
+match fails. Dynamic loading and browser routes may escape dependency analysis.
+Record unverified scenarios explicitly. Never report a targeted result as a full pass.
+
+The last fifth of an attempt, capped at four minutes, is reserved for handoff.
+The prompt supplies both deadlines. Targeted Vitest stops at the earlier deadline.
+Normal exits, including failures, are recorded atomically in the group's
+`worker-checks` log directory before the specialist reports. Further requests for
+the same selection and unchanged inputs reuse the exit code across attempts.
+Task notes, checkpoints and local worker artifacts do not invalidate results.
+Input changes during execution, interrupted checks and budget cutoffs cannot produce
+a reusable success. The next specialist sees recent historical exits with its prompt.
+
+These local records are advisory. They do not establish immutable inputs, cover
+external services or replace authenticated verification receipts. Enforcement
+depends on Node inheriting the worker environment. It is not a sandbox for arbitrary
+scripts, custom test runners or programs that remove the preload.
+
 ## Explicit single-unit assignment
 
 The authenticated IPC `run` request can separately opt in to one accepted implementation unit:

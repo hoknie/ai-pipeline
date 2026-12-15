@@ -34,6 +34,15 @@ export function opencodePermission(
 
 function specialistPermission(context: LaunchContext): Record<string, Rule | Record<string, Rule>> {
   const { permissions, allowCommands } = context.specialist;
+  const checks: Record<string, Rule> = context.input.workerCheckGuidance
+    ? {
+        'npm run check*': 'deny',
+        'npm test*': 'deny',
+        'npm run test*': 'deny',
+        'just check*': 'deny',
+        'just test*': 'deny',
+      }
+    : {};
   const protectedRules = Object.fromEntries(
     PROTECTED_GIT_COMMANDS.map((command) => [`${command}*`, 'deny' as Rule]),
   );
@@ -45,11 +54,16 @@ function specialistPermission(context: LaunchContext): Record<string, Rule | Rec
         '*': 'deny',
         ...Object.fromEntries(allowCommands.map((pattern) => [pattern, 'allow' as Rule])),
         ...protectedRules,
+        ...checks,
       },
       webfetch: 'allow',
     };
   }
-  return { edit: 'allow', bash: { '*': 'allow', 'git push*': 'deny' }, webfetch: 'allow' };
+  return {
+    edit: 'allow',
+    bash: { '*': 'allow', 'git push*': 'deny', ...checks },
+    webfetch: 'allow',
+  };
 }
 
 export function opencodeAgentName(slug: string): string {
