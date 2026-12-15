@@ -17,10 +17,8 @@ function findSession(value: unknown): string | null {
   for (const key of ['sessionID', 'sessionId', 'session_id']) {
     if (typeof record[key] === 'string') return record[key];
   }
-  for (const nested of Object.values(record)) {
-    const found = findSession(nested);
-    if (found) return found;
-  }
+  // Only the JSONL event envelope owns this process's conversation identity.
+  // Tool arguments/results and subagent parts may legitimately name other sessions.
   return null;
 }
 
@@ -75,7 +73,9 @@ class OpencodeParser implements OutputParser {
     } catch {
       return;
     }
-    this.sessionId ??= findSession(value);
+    // Keep observations visible to the supervisor: a later ID is not evidence
+    // that the first one was correct, and the owning machine must fence conflicts.
+    this.sessionId = findSession(value) ?? this.sessionId;
     const step = findStepFinish(value);
     if (step) this.current = addStep(this.current, step);
     const text = textPart(value);

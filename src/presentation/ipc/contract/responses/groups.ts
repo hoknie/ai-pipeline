@@ -73,9 +73,21 @@ export interface DenialView {
   suggestions: Suggestion[];
 }
 
+/** Group-scoped explanation after an opted-in implementation was interrupted. */
+export interface ImplementationContinuationView {
+  state: 'waiting_exit' | 'ready' | 'recovering' | 'stopped';
+  /** Absent when the saved budget stop precedes the first attempt. */
+  attemptSeq?: number;
+  reason: string;
+  automatic: boolean;
+  /** Authoritative daemon decision, never inferred from the displayed budget. */
+  canContinue: boolean;
+}
+
 export interface GroupView {
   /** Accepted assignment and accounted budget; no worker token or verification secret. */
   singleUnit?: SingleUnitView;
+  implementationContinuation?: ImplementationContinuationView;
   runId: string;
   slug: string;
   title: string;

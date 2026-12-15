@@ -1,13 +1,23 @@
 import type { SupervisedProcess } from '../../../../agents/services/index.ts';
-import {
-  isServiceGroup,
-  singleUnitScope,
-  type RunState,
-  type UnitScope,
-} from '../../../types/index.ts';
+import { isServiceGroup, singleUnitScope, type UnitScope } from '../../../types/index.ts';
 import type { EffectDependencies, Prepared } from '../context.ts';
 import type { AttemptParts } from '../attempts.ts';
 import { finishWriterOutside } from '../conversations/outcome.ts';
+import { conversationFolder } from '../conversations.ts';
+import { checkpointHistory } from '../conversations/history.ts';
+import { verifyWorkspaceIdentity } from '../prepare/workspace-identity.ts';
+
+/** The specialist timeout never extends the persisted admission deadline. */
+export function writerTimeout(deps: EffectDependencies, prepared: Prepared): number {
+  const { group, attempt, specialist } = prepared;
+  const deadline = group.singleUnit?.admissions.find(
+    (item) => item.attemptSeq === attempt.seq,
+  )?.deadlineAt;
+  return Math.min(
+    specialist.timeoutSeconds * deps.timings.timeoutUnitMs,
+    Math.max(0, (deadline ?? Infinity) - deps.now()),
+  );
+}
 
 /** Invoked in serial immediately before launch: replayed effects cannot spawn twice. */
 export async function claimWriter(deps: EffectDependencies, prepared: Prepared): Promise<boolean> {
@@ -25,6 +35,13 @@ export async function claimWriter(deps: EffectDependencies, prepared: Prepared):
     attempt.reason !== null
   )
     return false;
+  await verifyWorkspaceIdentity(state, group);
+  if (deps.context.stopping) return false;
+  const policy = state.run.implementationContinuation;
+  if (policy && writerTimeout(deps, prepared) < policy.minAttemptMs) {
+    await deps.context.apply(state, { kind: 'unit_prepare_expired', scope });
+    return false;
+  }
   await deps.context.apply(state, { kind: 'unit_spawn_claimed', scope });
   return true;
 }
@@ -62,7 +79,7 @@ export function watchWriter(
         const isFinal = confirmedExit;
         const elapsedMs = finalElapsed ?? elapsed();
         if (!isFinal && savedElapsed === elapsedMs) return;
-        await observeWriter(deps, prepared.state, scope, elapsedMs, isFinal, parts);
+        await observeWriter(deps, prepared, scope, elapsedMs, isFinal, parts);
         savedElapsed = elapsedMs;
         if (isFinal) exitApplied = true;
       });
@@ -101,14 +118,26 @@ export function watchWriter(
 
 function observeWriter(
   deps: EffectDependencies,
-  state: RunState,
+  prepared: Prepared,
   scope: UnitScope,
   elapsedMs: number,
   exited: boolean,
   parts?: Pick<AttemptParts, 'outside'>,
 ): Promise<void> {
   return deps.context.serial(async () => {
+    const { state, group, attempt, runtime } = prepared;
     if (!exited) return deps.context.apply(state, { kind: 'unit_elapsed', scope, elapsedMs });
+    const folder = conversationFolder(state, group.slug, attempt);
+    const session = attempt.sessionId ?? attempt.resumeSession;
+    const owner = group.singleUnit?.admissions.find((a) => a.attemptSeq === attempt.seq);
+    if (
+      state.run.implementationContinuation &&
+      folder &&
+      session &&
+      !owner?.sessionMismatch &&
+      owner?.observedSessionId === session
+    )
+      checkpointHistory(runtime, folder, session, scope.attemptSeq);
     const outside = parts
       ? await finishWriterOutside(parts, state, {
           run: state.run.id,

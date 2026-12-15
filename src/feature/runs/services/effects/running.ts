@@ -11,6 +11,21 @@ interface Running {
   key: AttemptKey;
 }
 
+const observations = new WeakMap<RunningAgents, Set<Promise<void>>>();
+
+/** Exit persistence can outlive the physical process (for example, a network probe). */
+export function trackExitObservation(running: RunningAgents, observation: Promise<void>): void {
+  const pending = observations.get(running) ?? new Set<Promise<void>>();
+  pending.add(observation);
+  observations.set(running, pending);
+  // Keep failures until drain can report them, including failures settled before
+  // shutdown starts. Attach a rejection handler immediately to avoid unhandled exits.
+  void observation.then(
+    () => pending.delete(observation),
+    () => undefined,
+  );
+}
+
 /** The agents that run now: attempts by their key, the naming of runs, the report tokens. */
 export class RunningAgents {
   private readonly running = new Map<string, Running>();
@@ -91,6 +106,13 @@ export class RunningAgents {
       process.stop();
       exits.push(process.exited);
     }
-    await Promise.allSettled(exits);
+    const results = [
+      ...(await Promise.allSettled(exits)),
+      ...(await Promise.allSettled(observations.get(this) ?? [])),
+    ];
+    const errors = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : [],
+    );
+    if (errors.length > 0) throw new AggregateError(errors, 'Agent shutdown failed');
   }
 }

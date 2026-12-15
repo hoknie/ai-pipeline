@@ -1,4 +1,5 @@
 import { isRejected, rejected } from '../../../platform/errors/index.ts';
+import { expireUnitPreparation } from './unit/preparation.ts';
 import {
   accountUnitElapsed,
   claimUnitSpawn,
@@ -6,6 +7,11 @@ import {
   refreshUnitPreparation,
 } from './unit/admission.ts';
 import type { VerificationReportContext } from '../types/verification/reports.ts';
+import {
+  recordUnitRuntimeExit,
+  recoverUnitContinuations,
+  stopExpiredUnitContinuation,
+} from './unit/continuation.ts';
 import { conversationRefused, conversationUnavailable } from './conversations/fallback.ts';
 import { addUsage } from '../../agents/types/index.ts';
 import {
@@ -51,7 +57,7 @@ import {
   timedOut,
 } from './run-control.ts';
 import { startNextMerge } from './scheduler.ts';
-import { actionFinished, providerUnavailable, skipAhead, stepSkip } from './steps.ts';
+import { actionFinished, groupOf, providerUnavailable, skipAhead, stepSkip } from './steps.ts';
 import { commitFailed } from './review/handoff.ts';
 import { setProvider } from './provider/index.ts';
 import { setVariant } from './variant/index.ts';
@@ -125,6 +131,7 @@ function commitFailedEvent(m: Ctx, event: Extract<Event, { kind: 'commit_failed'
 
 /** The table of the events: one handler for each kind. */
 const HANDLERS: Handlers = {
+  unit_prepare_expired: (m, e) => expireUnitPreparation(m, e.scope),
   unit_spawn_claimed: (m, e) => claimUnitSpawn(m.state, e.scope),
   unit_elapsed: (m, e) => accountUnitElapsed(m.state, e.scope, e.elapsedMs),
   unit_writer_exited: (m, e) => {
@@ -156,15 +163,18 @@ const HANDLERS: Handlers = {
   verification_observed: (m, e) => verificationObserved(m, e.id, e.scope, e.observation),
   verification_finished: (m, e) => verificationFinished(m, e.id, e.scope, e.completion),
   conversation_refused: (m, e) => conversationRefused(m, e.group, e.seq),
-  conversation_unavailable: (m, e) => conversationUnavailable(m, e.group, e.seq),
+  conversation_unavailable: (m, e) => conversationUnavailable(m, e.group, e.seq, e.reason),
   report: (m, e) => reportAttempt(m, e.group, e.seq, e.report),
   split_proposed: (m, e) => proposeSplit(m, e.seq, e.groups),
   attempt_exited: (m, e) => {
     const group = findGroup(m.state, e.group);
     const attempt = group?.attempts.find((item) => item.seq === e.seq);
+    if (group) recordUnitRuntimeExit(m.state, group, e.seq, e.exit.usage);
     const scope = group && attempt ? singleUnitScope(m.state, group, attempt) : undefined;
     if (scope && e.exit.writerElapsedMs !== undefined)
       accountUnitElapsed(m.state, scope, e.exit.writerElapsedMs);
+    if (e.exit.writerTreeExited === true)
+      reconcileUnitAdmissions(m.state, { group: e.group, seq: e.seq, treeExited: true });
     replyAsMessage(m.state, e.group, e.seq, e.exit);
     attemptExited(m, e.group, e.seq, e.exit);
   },
@@ -179,7 +189,12 @@ const HANDLERS: Handlers = {
   cancel: (m, e) => cancelGroups(m, e.group, e.reason),
   retry: (m, e) => {
     rejectCleaned(m, 'retry');
-    retryGroup(m, e.group, e.permissions, e.specialists);
+    if (
+      e.continueImplementation &&
+      stopExpiredUnitContinuation(m, groupOf(m, e.group), e.attemptSeq)
+    )
+      return;
+    retryGroup(m, e.group, e.permissions, e.specialists, e.continueImplementation, e.attemptSeq);
     if (e.hold !== undefined) m.state.run.hold = e.hold;
   },
   answer: (m, e) => answerQuestion(m, e.group, e.answer, e.by ?? 'human', e.permissions),
@@ -272,6 +287,7 @@ export function transition(
         : undefined,
     event.kind === 'interrupted',
   );
+  recoverUnitContinuations(m);
   if (event.kind.startsWith('unit_') && event.kind !== 'unit_writer_exited') return m.effects;
   movePipeline(m, wasDone);
   skipAhead(m);

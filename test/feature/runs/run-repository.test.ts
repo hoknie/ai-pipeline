@@ -115,6 +115,8 @@ describe('hold of a run and priority runs', () => {
     const state = run(1);
     old.runs.saveRun(state);
     old.queues.saveQueue(emptyQueue('/repo', 1));
+    // Build the old-schema fixture atomically instead of fsyncing every DDL.
+    old.database.exec('BEGIN');
     old.database.exec('ALTER TABLE runs DROP COLUMN hold');
     old.database.exec('ALTER TABLE queues DROP COLUMN auto_answer');
     old.database.exec('ALTER TABLE queues DROP COLUMN priority_json');
@@ -124,10 +126,12 @@ describe('hold of a run and priority runs', () => {
     old.database.exec('DROP TABLE observers');
     renameBack(old.database.connection);
     old.database.exec('PRAGMA user_version = 19');
+    old.database.exec('COMMIT');
     old.database.close();
     const store = openStorage(databasePath(directory));
     expect(store.runs.loadRun(state.run.id)?.run.hold).toBeNull();
     expect(store.queues.loadQueue('/repo')?.priority).toEqual([]);
+    store.database.close();
   });
 });
 

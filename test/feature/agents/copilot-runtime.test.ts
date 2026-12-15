@@ -231,7 +231,7 @@ describe('Copilot output', () => {
     const other = createCopilotParser('s-2');
     other.push(start);
     expect(other.outcome().conversationError).toMatch(/not the stored conversation s-2/);
-    expect(other.outcome().sessionId).toBeNull();
+    expect(other.outcome().sessionId).toBe('s-1');
     expect(createCopilotParser('s-2').outcome().conversationError).toMatch(/no session start/);
   });
 

@@ -17,7 +17,7 @@ class ClineParser implements OutputParser {
     const parsed = clineEvent.safeParse(value);
     if (!parsed.success) return;
     const event = parsed.data;
-    this.sessionId ??= sessionOf(event);
+    this.sessionId = sessionOf(event) ?? this.sessionId;
     const used = requestTokens(event);
     if (used) {
       this.total = {

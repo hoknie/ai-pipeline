@@ -17,7 +17,6 @@ import {
   type Attempt,
   type RunState,
 } from '../../types/index.ts';
-import { NETWORK_FRESH_MS } from '../../../network/types/index.ts';
 
 import type { ActionRunner } from './actions.ts';
 import type { AttemptKey, EffectDependencies, Prepared } from './context.ts';
@@ -30,16 +29,18 @@ import {
   workerCommand,
 } from './conversations.ts';
 import { logSkillWarnings, startWithSkills, type AttemptSkills } from './skills/index.ts';
-import { runtimeProblem, withProxy } from './runtime-check.ts';
+import { runtimeSnapshot, withProxy } from './runtime-check.ts';
 import { withServers, loadCheckpoint, saveSession } from './prepare/index.ts';
 import type { OutsideChanges } from './outside.ts';
 import type { RunningAgents } from './running.ts';
 import type { UsageBuffers } from './usage.ts';
-import { ensureGroupWorktree, logPath, workspaceOf } from './worktrees.ts';
+import { logPath, workspaceOf } from './worktrees.ts';
 import { observeAttempt } from './conversations/observe.ts';
 import { guardProbeInput, readyToLaunch } from './prepare/probe-input.ts';
 import { loadContinuationFacts, launchInput } from './prepare/continuation.ts';
-import { claimWriter, watchWriter } from './unit/runtime.ts';
+import { claimWriter, watchWriter, writerTimeout } from './unit/runtime.ts';
+import { saveProvenance } from './conversations/provenance.ts';
+import { readyWorkspace } from './prepare/workspace.ts';
 
 /** The parts of the effects an attempt of a specialist uses. */
 export interface AttemptParts {
@@ -102,8 +103,8 @@ export class AttemptStarter {
     log: string,
     skills: AttemptSkills,
   ): Promise<void> {
-    const { state, group, key, specialist, runtime, worktree } = prepared;
-    await ensureConversation(this.dependencies.context, prepared);
+    const { state, key, specialist, runtime, worktree } = prepared;
+    await ensureConversation(this.dependencies.context, prepared, this.dependencies);
     logSkillWarnings(log, specialist, runtime, worktree, skills);
     const token = this.parts.running.issueToken(key);
     await this.parts.outside.begin(state, key);
@@ -126,13 +127,16 @@ export class AttemptStarter {
       await this.fail(state, key, { kind: 'spawn', message: (error as Error).message }, true);
       return;
     }
-    const timer = setTimeout(() => {
-      if (this.dependencies.context.stopping) return;
-      const { context } = this.dependencies;
-      void context.serial(() =>
-        context.apply(state, { kind: 'timed_out', group: key.group, seq: key.seq }),
-      );
-    }, specialist.timeoutSeconds * this.dependencies.timings.timeoutUnitMs);
+    const timer = setTimeout(
+      () => {
+        if (this.dependencies.context.stopping) return;
+        const { context } = this.dependencies;
+        void context.serial(() =>
+          context.apply(state, { kind: 'timed_out', group: key.group, seq: key.seq }),
+        );
+      },
+      writerTimeout(this.dependencies, prepared),
+    );
     this.parts.running.add(key, process, timer);
     observeAttempt(this.dependencies, this.parts, prepared, process, timer, () =>
       this.release(token),
@@ -153,39 +157,16 @@ export class AttemptStarter {
       });
       return null;
     }
-    const problem = runtimeProblem(
-      this.dependencies,
-      state.run.repository,
-      attempt.runtime,
-      state.run.origin === 'experiment' ? state.run.config.runtimes : undefined,
+    const snapshot = runtimeSnapshot(this.dependencies, state, attempt.runtime);
+    if (snapshot.failure) {
+      await this.fail(state, key, snapshot.failure);
+      return null;
+    }
+    const { runtime, settings } = snapshot;
+    const worktree = await readyWorkspace(this.dependencies, state, group, (failure) =>
+      this.fail(state, key, failure),
     );
-    if (problem) {
-      await this.fail(state, key, problem);
-      return null;
-    }
-    const { config, agents } = this.dependencies;
-    const settings =
-      state.run.origin === 'experiment'
-        ? state.run.config.runtimes
-        : config.runtimeSettings(state.run.repository);
-    if (typeof settings === 'string') return null;
-    const runtime = agents.runtimeFor(attempt.runtime, settings);
-    let worktree: string;
-    try {
-      worktree = await ensureGroupWorktree(state, group);
-    } catch (error) {
-      await this.fail(state, key, { kind: 'git', message: (error as Error).message });
-      return null;
-    }
-    // Not into a network that is known to be down: the attempt waits and starts again later.
-    const network = await this.dependencies.network.ensureFresh(NETWORK_FRESH_MS);
-    if (network.state === 'down') {
-      await this.fail(state, key, {
-        kind: 'network',
-        problem: network.problem ?? 'network is down',
-      });
-      return null;
-    }
+    if (worktree === null) return null;
     // Leftovers of an interrupted check must not reach this one.
     await this.parts.actions.discardChanges(state, group);
     // The observer works from the snapshot of its profile, which is not in the configuration.
@@ -220,7 +201,20 @@ export class AttemptStarter {
       settings,
     );
     if (resolved === null) return null;
-    return { state, group, attempt, key, runtime, worktree, specialist: resolved, attachments };
+    return {
+      state,
+      group,
+      attempt,
+      key,
+      runtime,
+      runtimeSettings: settings,
+      environment: {
+        ...withProxy(this.dependencies.environment, this.dependencies.network.proxy()),
+      },
+      worktree,
+      specialist: resolved,
+      attachments,
+    };
   }
 
   /** The token of an attempt stops being valid; so does whatever was kept open for it. */
@@ -237,7 +231,10 @@ export class AttemptStarter {
     lessons: boolean,
   ): SupervisedProcess {
     const { state, group, attempt, key, runtime, worktree, specialist } = prepared;
-    const { context, entry, socket, environment, graceMs, timings } = this.dependencies;
+    const { context, entry, socket, graceMs, timings } = this.dependencies;
+    const environment = prepared.environment!;
+    const folder = conversationFolder(state, group.slug, attempt);
+    if (folder) saveProvenance(this.dependencies, prepared, folder);
     const launch = runtime.buildLaunch({
       specialist: effectiveSpecialist(
         withBridges(specialist, entry, token, socket, attempt.input.singleUnit),
@@ -278,7 +275,7 @@ export class AttemptStarter {
       cwd: worktree,
       logPath: log,
       parser: runtime.createParser(),
-      environment: withProxy(environment, this.dependencies.network.proxy()),
+      environment,
       graceMs,
       drainMs: timings.drainMs,
       timesPath: timesPath(log),

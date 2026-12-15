@@ -10,6 +10,7 @@ import { type Run, runPipeline, specialistOfStep } from './run.ts';
 import { findingsText, reviewAssignment } from './review/history.ts';
 import type { Attempt } from './attempt.ts';
 import { projectContinuation } from './continuation/project.ts';
+import { continuationOf, inputDecisions } from './continuation/selection.ts';
 
 export function buildInput(
   run: Run,
@@ -23,13 +24,18 @@ export function buildInput(
   const specialist = specialistOfStep(run, group, step);
   if (!specialist) throw new Error(`specialist ${step.specialist} does not exist`);
   const review = context?.review ?? reviewAssignment(run, group, pending);
-  const continuation = continuationOf(group, step.id, review, resumedFrom);
+  const continuation = continuationOf(
+    group,
+    step.id,
+    review,
+    resumedFrom,
+    run.implementationContinuation != null && run.singleUnit?.stepId === step.id,
+  );
   const reports = group.attempts.filter(
     (attempt) => attempt.status === 'finished' && attempt.report,
   );
   const latest = new Map(reports.map((attempt) => [attempt.stepId, attempt]));
   const attempts = review ? latestOutcomes(reports) : reports;
-  const previous = previousSteps(group, continuation ? [] : attempts, latest, !!review);
   const input: StepInput = {
     ...(review ? { review: structuredClone(review) } : {}),
     ...(review ? { decisionCount: group.decisions.length } : {}),
@@ -42,7 +48,7 @@ export function buildInput(
     stepId: step.id,
     specialistName: specialist.name,
     skills: [...specialist.skills],
-    previous,
+    previous: previousSteps(group, continuation ? [] : attempts, latest, !!review),
     feedback: review
       ? reviewFeedback(pending.feedback, review, reports, run.continuationEnvelope?.version === 1)
       : pending.feedback,
@@ -51,17 +57,9 @@ export function buildInput(
         ? null
         : pending.humanAnswer,
     ...(pending.message ? { message: { ...pending.message } } : {}),
-    decisions: group.decisions
-      .filter(
-        (decision, index) =>
-          !continuation ||
-          decision.by === 'human' ||
-          index >= resumedFrom!.input.decisionDelivery!.count,
-      )
-      .map((decision) => ({
-        ...decision,
-        question: review ? decisionQuestion(group, decision) : decision.question,
-      })),
+    decisions: inputDecisions(group, resumedFrom, !!continuation, (decision) =>
+      review ? decisionQuestion(group, decision) : decision.question,
+    ),
     ...(step.humanReview ? { humanReview: true } : {}),
     ...(pending.reviewed ? { reviewed: true } : {}),
     ...(!continuation && run.attachments.length > 0
@@ -130,34 +128,6 @@ function latestOutcomes(reports: Attempt[]): Attempt[] {
       latest.set(attempt.stepId, attempt);
   }
   return [...latest.values()];
-}
-
-/** Compatibility and CLI-state availability are proved by the caller, not inferred from resume. */
-function continuationOf(
-  group: Group,
-  stepId: string,
-  review: ReviewAssignment | undefined,
-  from: Attempt | undefined,
-): StepInput['continuation'] {
-  if (
-    !review ||
-    !from ||
-    !group.attempts.includes(from) ||
-    from.stepId !== stepId ||
-    from.generation === null ||
-    !from.sessionId ||
-    from.input.decisionDelivery?.generation !== from.generation ||
-    !Number.isInteger(from.input.decisionDelivery.count) ||
-    from.input.decisionDelivery.count < 0 ||
-    from.input.decisionDelivery.count > group.decisions.length
-  )
-    return undefined;
-  return {
-    generation: from.generation,
-    afterSeq: from.seq,
-    strategyChanged:
-      JSON.stringify(review.strategy) !== JSON.stringify(from.input.review?.strategy),
-  };
 }
 
 /** Keep the latest useful outcome, but do not replay details already carried by the ledger. */

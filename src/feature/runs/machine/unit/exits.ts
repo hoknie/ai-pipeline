@@ -6,7 +6,7 @@ export function deferUnitExit(group: Group, seq: number, exit: AttemptExit): boo
   const admission = group.singleUnit?.admissions.find((item) => item.attemptSeq === seq);
   if (admission?.spawned && !admission.exited && exit.writerTreeExited !== true) {
     admission.revoked = true;
-    admission.pendingExit = exit;
+    admission.pendingExit ??= exit;
     return true;
   }
   if (admission) delete admission.pendingExit;

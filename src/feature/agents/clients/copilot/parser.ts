@@ -33,7 +33,7 @@ class CopilotParser implements OutputParser {
       event.type === 'tool.execution_complete'
     )
       this.taskStarted = true;
-    if (event.type === 'session.start') this.sessionId ??= event.data.sessionId;
+    if (event.type === 'session.start') this.sessionId = event.data.sessionId;
     else if (event.type === 'assistant.usage') {
       this.total = {
         inputTokens: (this.total?.inputTokens ?? 0) + (event.data.inputTokens ?? 0),
@@ -50,16 +50,14 @@ class CopilotParser implements OutputParser {
 
   outcome(): RunOutcome {
     let conversationError: string | null = null;
-    let sessionId = this.sessionId;
     if (this.expected !== null && this.sessionId !== this.expected) {
       conversationError =
         this.sessionId === null
           ? `copilot: the stream has no session start; expected session ${this.expected}`
           : `copilot: resumed session ${this.sessionId} is not the stored conversation ${this.expected}`;
-      sessionId = null;
     }
     return {
-      sessionId,
+      sessionId: this.sessionId,
       sessionStarted: this.sessionId !== null,
       taskStarted: this.taskStarted,
       usage: this.usage(),

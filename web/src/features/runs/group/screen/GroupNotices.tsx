@@ -13,12 +13,18 @@ import { QuestionCard } from '../QuestionCard.tsx';
 import { QuestionsForm } from '../QuestionsForm.tsx';
 import { groupNotices, latestNotice, useDismissedNotice } from '../groupNotices.ts';
 import type { GroupCtx } from './useGroupCtx.ts';
+import { ImplementationContinuation } from './ImplementationContinuation.tsx';
 
 /** A group that only a person can move on: the kind of the wait and, for a review, «Accept». */
 function HumanOnly({ ctx }: { ctx: GroupCtx }) {
   const { t } = useTranslation();
   const { api, runId, row, busy, act } = ctx;
-  if (row.status !== 'needs_human' || !row.humanOnly) return null;
+  if (
+    row.status !== 'needs_human' ||
+    !row.humanOnly ||
+    ctx.view?.implementationContinuation?.state === 'stopped'
+  )
+    return null;
   return (
     <section
       aria-label={t(`runs.humanOnly.${row.humanOnly}`)}
@@ -49,7 +55,8 @@ function HumanOnly({ ctx }: { ctx: GroupCtx }) {
 /** The questions of the specialist and the form to answer them. */
 function Questions({ ctx }: { ctx: GroupCtx }) {
   const { api, runId, row, busy, act, drafts, draftKey, onDraft } = ctx;
-  if (row.status !== 'needs_human') return null;
+  if (row.status !== 'needs_human' || ctx.view?.implementationContinuation?.state === 'stopped')
+    return null;
   const send = (answer: string, done?: () => void) =>
     void act(() => api.answer(runId, row.slug, answer), done);
   const allowed = ctx.access.can('run.answer', ctx.run?.author?.id);
@@ -137,6 +144,18 @@ function Notice({ ctx }: { ctx: GroupCtx }) {
 export function GroupNotices({ ctx }: { ctx: GroupCtx }) {
   return (
     <>
+      {ctx.view?.runId === ctx.runId && ctx.view.slug === ctx.row.slug ? (
+        <ImplementationContinuation
+          view={ctx.view}
+          busy={ctx.busy}
+          allowed={ctx.access.can('run.retry', ctx.run?.author?.id)}
+          onContinue={(attemptSeq) =>
+            void ctx.act(() =>
+              ctx.api.retry(ctx.runId, ctx.row.slug, { continueImplementation: true, attemptSeq }),
+            )
+          }
+        />
+      ) : null}
       <HumanOnly ctx={ctx} />
       <Questions ctx={ctx} />
       <Notice ctx={ctx} />

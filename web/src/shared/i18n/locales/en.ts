@@ -936,6 +936,44 @@ export const en = {
       autopilot: 'autopilot',
       observer: 'observer',
     },
+    implementationContinuation: {
+      label: 'Implementation recovery',
+      reasons: {
+        cancelled: 'The group was cancelled. No automatic continuation will be started.',
+        paused: 'The run is paused. No automatic continuation will be started.',
+        frozen: 'The run is frozen. No automatic continuation will be started.',
+        timeout: 'The previous attempt reached its time limit. Worktree changes are preserved.',
+        interrupted: 'The previous attempt was interrupted. Worktree changes are preserved.',
+        network: 'The previous attempt lost its connection. Worktree changes are preserved.',
+        waiting_for_writer_exit: 'The previous writer has not yet been confirmed stopped.',
+        waiting_for_runtime_exit:
+          'Waiting for the previous runtime exit and its final usage measurement.',
+        ready_to_continue:
+          'The previous process tree has exited; continuation is available within the remaining budget.',
+        max_continuations: 'The maximum number of continuations has been reached.',
+        tokens_unknown: 'Token usage is unknown. Automatic continuation cannot be authorized.',
+        session_mismatch:
+          'The runtime reported a different session ID. No automatic replay is allowed.',
+        unit_tokens: 'The unit token budget has been reached.',
+        step_tokens: 'The step token budget has been reached.',
+        unit_wall: 'The unit wall-time budget has too little time left for another attempt.',
+        step_wall: 'The step wall-time budget has too little time left for another attempt.',
+        unit_agent: 'The unit agent-time budget has too little time left for another attempt.',
+        step_agent: 'The step agent-time budget has too little time left for another attempt.',
+        attempt_timeout: 'The allowed attempt window is too short to continue.',
+      },
+      waiting_exit: 'Attempt {{seq}} interrupted · waiting for exit',
+      ready: 'Attempt {{seq}} interrupted · ready to continue',
+      recovering: 'Implementation continuing after attempt {{seq}}',
+      stopped: 'Implementation recovery stopped',
+      barrier:
+        'Waiting for confirmed exit of the previous process tree. A new attempt cannot start yet.',
+      runtimeBarrier:
+        'The previous process tree has exited. Waiting for the runtime exit and final usage measurement before a new attempt can start.',
+      automatic: 'Automatic continuation is enabled. The daemon will authorize the next attempt.',
+      budget:
+        'Agent time: {{spent}} of {{limit}} used · {{remaining}} remaining. Waiting is not agent time.',
+    },
     humanOnly: {
       review_cycle: 'Review cycle needs your decision',
       review: 'Human review',

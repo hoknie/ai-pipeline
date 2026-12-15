@@ -84,6 +84,7 @@ export type DeliveryResult =
   | { kind: 'failed'; message: string };
 
 export type Event =
+  | { kind: 'unit_prepare_expired'; scope: import('../types/index.ts').UnitScope }
   | { kind: 'unit_spawn_claimed'; scope: UnitScope }
   | { kind: 'unit_elapsed'; scope: UnitScope; elapsedMs: number }
   | {
@@ -108,7 +109,7 @@ export type Event =
       completion: VerificationCompletion;
     }
   | { kind: 'conversation_refused'; group: string; seq: number }
-  | { kind: 'conversation_unavailable'; group: string; seq: number }
+  | { kind: 'conversation_unavailable'; group: string; seq: number; reason?: string }
   | { kind: 'report'; group: string; seq: number; report: Report }
   | { kind: 'split_proposed'; seq: number; groups: ProposedGroup[] }
   | { kind: 'attempt_exited'; group: string; seq: number; exit: AttemptExit }
@@ -131,6 +132,9 @@ export type Event =
   | {
       kind: 'retry';
       group: string;
+      /** Explicit continuation of a saved implementation timeout, not a fresh Retry. */
+      continueImplementation?: boolean;
+      attemptSeq?: number;
       permissions?: PermissionsRefresh;
       /** The whole specialists of the current configuration; replaces `permissions` when set. */
       specialists?: SpecialistsRefresh;

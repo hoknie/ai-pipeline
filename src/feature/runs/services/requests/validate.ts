@@ -7,7 +7,13 @@ import {
   variantSkip,
   type ResolvedConfig,
 } from '../../../swarm-config/types/index.ts';
-import { applySkip, checkedSingleUnit, checkSkip, type RunRequest } from '../../types/index.ts';
+import {
+  applySkip,
+  checkedSingleUnit,
+  checkedImplementationContinuation,
+  checkSkip,
+  type RunRequest,
+} from '../../types/index.ts';
 
 /** Refuse invalid input against the effective pipeline before writing any run refs. */
 export function validateRunInput(config: ResolvedConfig, params: RunRequest): void {
@@ -17,16 +23,18 @@ export function validateRunInput(config: ResolvedConfig, params: RunRequest): vo
   }
   const skipError = checkSkip(config, params.pipeline, params.skip ?? []);
   if (skipError !== null) throw rejected(skipError);
-  if (params.singleUnit === undefined) return;
+  if (params.singleUnit === undefined && params.implementationContinuation === undefined) return;
   const variant = params.variant ?? DEFAULT_VARIANT;
   const variantError = checkVariant(config, params.pipeline, variant);
   if (variantError !== null) throw rejected(variantError);
-  checkedSingleUnit(
-    params.singleUnit,
-    applySkip(applyVariant(config, params.pipeline, variant), params.pipeline, [
-      ...variantSkip(config, params.pipeline, variant),
-      ...(params.skip ?? []),
-    ]),
-    params.pipeline,
+  const effective = applySkip(applyVariant(config, params.pipeline, variant), params.pipeline, [
+    ...variantSkip(config, params.pipeline, variant),
+    ...(params.skip ?? []),
+  ]);
+  const singleUnit = checkedSingleUnit(params.singleUnit, effective, params.pipeline);
+  checkedImplementationContinuation(
+    params.implementationContinuation,
+    singleUnit,
+    findPipeline(effective, params.pipeline)?.continuationEnvelope,
   );
 }

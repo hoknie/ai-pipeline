@@ -134,13 +134,16 @@ export async function harness(
     | 'improvementGenerator'
     | 'verificationInputs'
   > = {},
+  runtime?: { startDaemon: typeof startDaemon; entry: string[]; temporaryDirectory?: string },
 ): Promise<Harness> {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'aip-daemon-')));
+  const temporaryDirectory = runtime?.temporaryDirectory ?? tmpdir();
+  mkdirSync(temporaryDirectory, { recursive: true });
+  const base = realpathSync(mkdtempSync(join(temporaryDirectory, 'aip-daemon-')));
   const repo = join(base, 'repo');
   const state = join(base, 'state');
   const fakeState = join(base, 'fake');
   mkdirSync(join(base, 'xdg'), { recursive: true });
-  copyTemplateRepo(repo, config, { 'lib.ts': 'export const value = 1;\n' });
+  copyTemplateRepo(repo, config, { 'lib.ts': 'export const value = 1;\n' }, temporaryDirectory);
   const gates = join(base, 'gates');
   mkdirSync(gates);
   const scriptPath = join(base, 'script.json');
@@ -165,9 +168,9 @@ export async function harness(
     ...environment,
   };
   const start = () =>
-    startDaemon({
+    (runtime?.startDaemon ?? startDaemon)({
       stateDirectory: state,
-      entry: [process.execPath, join(root, 'src', 'cli', 'main.ts')],
+      entry: runtime?.entry ?? [process.execPath, join(root, 'src', 'cli', 'main.ts')],
       environment: env,
       ...options,
       timings: { ...TEST_TIMINGS, ...options.timings },

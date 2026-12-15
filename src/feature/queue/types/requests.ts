@@ -4,6 +4,7 @@ import type {
   NewGroup,
   RunCreated,
   SingleUnitDescriptor,
+  ImplementationContinuation,
   UnitScope,
 } from '../../runs/types/index.ts';
 import type { DeliveryMode } from '../../swarm-config/types/index.ts';
@@ -36,6 +37,7 @@ export interface TaskFields {
 
 /** `run` and `queue_add`: a task for the queue of a repository. */
 export interface QueueAddRequest extends TaskFields {
+  implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   repository: string;
   /** Tag names of the catalog. */

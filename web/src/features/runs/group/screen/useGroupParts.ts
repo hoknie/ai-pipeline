@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../../../../shared/api/api.ts';
@@ -19,17 +19,31 @@ export function useGroupView(
   runId: string,
   slug: string,
   onError: (message: string) => void,
-): GroupView | null {
-  const [view, setView] = useState<GroupView | null>(null);
-  useEffect(
-    () => liveTopics.watch(api, { kind: 'group', runId, group: slug }, setView, onError),
-    [api, runId, slug, onError],
+) {
+  const [loaded, setLoaded] = useState<{ runId: string; slug: string; view: GroupView } | null>(
+    null,
   );
-  return view;
+  const watcher = useRef<ReturnType<typeof liveTopics.watch> | null>(null);
+  useEffect(() => {
+    const stop = liveTopics.watch(
+      api,
+      { kind: 'group', runId, group: slug },
+      (view) => setLoaded({ runId, slug, view }),
+      onError,
+    );
+    watcher.current = stop;
+    return () => {
+      watcher.current = null;
+      stop();
+    };
+  }, [api, runId, slug, onError]);
+  const refresh = useCallback(() => watcher.current?.refresh(), []);
+  const view = loaded?.runId === runId && loaded.slug === slug ? loaded.view : null;
+  return { view, refresh };
 }
 
 /** A request on the group: the buttons wait for it, a failure goes to the page. */
-export function useGroupAct(onError: (message: string) => void) {
+export function useGroupAct(onError: (message: string) => void, refresh?: () => void) {
   const [busy, setBusy] = useState(false);
   const act = async (work: () => Promise<unknown>, after?: () => void) => {
     setBusy(true);
@@ -37,6 +51,7 @@ export function useGroupAct(onError: (message: string) => void) {
       await work();
       after?.();
     } catch (error) {
+      refresh?.();
       onError((error as Error).message);
     } finally {
       setBusy(false);

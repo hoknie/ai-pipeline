@@ -76,6 +76,66 @@ without changing remote tool arguments or JSON-RPC messages. The daemon-generate
 command supplies it automatically. Repair observers remain service-group workers, not owners
 of the implementation unit, and keep their separate repair authorization.
 
+## Interrupted implementation continuation
+
+Continuation is a separate **creation-only** opt-in on the authenticated IPC `run`
+request. Add the following beside `singleUnit` in the example above, using a pipeline
+with `continuation_envelope: { version: 1 }`:
+
+```json
+{
+  "implementationContinuation": {
+    "v": 1,
+    "automatic": true,
+    "attemptTimeoutMs": 2000,
+    "maxContinuations": 1,
+    "minAttemptMs": 1000,
+    "unitWallMs": 20000,
+    "unitTokens": 10000,
+    "stepWallMs": 30000,
+    "stepAgentMs": 8000,
+    "stepTokens": 20000
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `v` | Policy version; exactly `1` |
+| `automatic` | Whether an eligible interrupted implementation may continue without a person issuing Continue |
+| `attemptTimeoutMs` | Maximum reserved runtime window for one attempt, in milliseconds |
+| `maxContinuations` | Maximum number of continuations after the initial attempt |
+| `minAttemptMs` | Minimum useful attempt window; positive and no greater than `attemptTimeoutMs` |
+| `unitWallMs` | Wall-time limit for the accepted unit, starting at first admission, including waits and pauses |
+| `unitTokens` | Soft cumulative token limit for the unit; unknown usage is not zero |
+| `stepWallMs` | Wall-time limit for the implementation step |
+| `stepAgentMs` | Cumulative confirmed runtime limit for the step; unit runtime also remains bounded by `singleUnit.budgetMs` |
+| `stepTokens` | Soft cumulative token limit for the step |
+
+All numeric limits are finite nonnegative safe integers; zero prohibits the corresponding
+action or consumption. The positive minimum window rules out a zero attempt timeout.
+The version and boolean have their own exact types; unknown policy fields are refused.
+Before enqueueing or creating run refs the daemon validates the entire policy, the
+explicit `singleUnit` assignment, the effective non-skipped managed implementation
+step, and the pipeline's version-1 continuation envelope. Errors include the field
+path. `automatic: false` still opts into the bounded continuation contract; omitting
+the whole policy does not.
+
+The saved run policy is copied at creation and persisted separately from mutable
+configuration. Existing snapshots with a missing or null policy stay off. A check
+catalog, continuation envelope or single-unit assignment alone does not enable it;
+configuration refresh and probes do not inherit or introduce it. There is no installed
+YAML flag or global form for this policy.
+
+Timeout revokes the old worker lease and token, not the accepted assignment. Another
+writer must wait for proof that the complete previous process tree exited, or a
+serialized proof that it cannot spawn. CLI exit alone is insufficient. Continuation
+keeps tracked and untracked work in the same worktree without reset, commit or
+delivery. Resume requires exact compatible post-exit history; otherwise full current
+input is supplied in a new session. An exhausted budget or unknown required usage
+does not authorize an automatic retry. See [continuation controls](configuration/review-cycles.md#interrupted-implementation-controls)
+for the distinction between Continue, Retry and Restart.
+
 ## Managed worker checks
 
 `swarm_check_request({checkId})` resolves an approved ID from the frozen pipeline catalog.
