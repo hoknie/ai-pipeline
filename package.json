@@ -3,6 +3,9 @@
   "version": "0.6.0",
   "description": "aip: local orchestrator for a swarm of AI agents (Claude Code, OpenCode)",
   "type": "module",
+  "aip": {
+    "workerChecks": "affected"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
