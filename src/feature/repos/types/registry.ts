@@ -10,6 +10,8 @@ export interface KnownRepository {
   slug: string | null;
   enabled: boolean;
   color: ProjectColor | null;
+  folder?: string | null;
+  tags?: string[];
 }
 
 /** The attributes a request may change; an absent one stays. */
@@ -18,4 +20,6 @@ export interface ProjectChanges {
   slug?: string;
   enabled?: boolean;
   color?: string | null;
+  folder?: string | null;
+  tags?: string[];
 }

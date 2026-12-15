@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { RowActions } from '../src/features/queue/list/RowActions.tsx';
+import { QueueList } from '../src/features/queue/QueueList.tsx';
 import { RunHeader } from '../src/features/runs/header/RunHeader.tsx';
 import type { AccessMe, AuthorView } from '../src/shared/api/types.ts';
 import { allows } from '../src/shared/lib/access/access.ts';
-import { cleanup, render, screen, waitFor } from './render.tsx';
+import { cleanup, fireEvent, render, screen, waitFor } from './render.tsx';
 import { fakeApi, queueItem, queueOf, runView } from './fixtures.ts';
 
 afterEach(cleanup);
@@ -96,16 +96,17 @@ describe('the buttons of the run header', () => {
 });
 
 describe('the buttons of a task in the queue', () => {
-  const show = (me: AccessMe, author: AuthorView | null) => {
+  const show = (me: AccessMe, author: AuthorView | null, onDraft = vi.fn()) => {
     const api = fakeApi({ accessMe: vi.fn(async () => me) });
     render(
-      <RowActions
-        item={{ ...queueItem('q1', 'A', 1), author }}
-        queue={queueOf()}
-        editing={undefined}
-        postponed={false}
-        actions={{ apiOf: () => api } as never}
-        onDraft={vi.fn()}
+      <QueueList
+        api={api}
+        queue={queueOf({ items: [{ ...queueItem('q1', 'A', 1), author }] })}
+        pipelines={null}
+        drafts={{}}
+        now={0}
+        onDraft={onDraft}
+        onQueue={vi.fn()}
       />,
     );
     return api;
@@ -113,9 +114,14 @@ describe('the buttons of a task in the queue', () => {
   const remove = () => screen.getByRole('button', { name: 'Remove' }) as HTMLButtonElement;
 
   it('turns edit, postpone, run now and remove off for a task of another user', async () => {
-    const api = show({ ...ME, conditional: ['queue.edit'] }, BOB);
+    const onDraft = vi.fn();
+    const api = show({ ...ME, conditional: ['queue.edit'] }, BOB, onDraft);
     await waitFor(() => expect(remove().disabled).toBe(true));
     expect(api.accessMe).toHaveBeenCalledWith('/repo');
+    const task = screen.getByRole('listitem');
+    expect(task.draggable).toBe(false);
+    fireEvent.click(task);
+    expect(onDraft).not.toHaveBeenCalled();
     for (const name of ['Edit', 'Remove']) {
       expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
     }

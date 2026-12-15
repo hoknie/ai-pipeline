@@ -204,10 +204,24 @@ export function dropVerificationTables(database: import('node:sqlite').DatabaseS
 
 /** Remove additive assignment fields when constructing a pre-assignment database fixture. */
 export function dropSingleUnitColumns(database: import('node:sqlite').DatabaseSync): void {
+  dropUnitPlanColumns(database);
   for (const table of ['runs', 'queue_items'])
     dropColumn(database, table, 'implementation_continuation_json');
   for (const table of ['runs', 'groups', 'queue_items'])
     dropColumn(database, table, 'single_unit_json');
+}
+
+export function dropUnitPlanColumns(database: import('node:sqlite').DatabaseSync): void {
+  dropProjectOrganization(database);
+  for (const table of ['runs', 'queue_items'])
+    dropColumn(database, table, 'progress_observations_json');
+  for (const table of ['runs', 'groups', 'queue_items'])
+    dropColumn(database, table, 'unit_plan_json');
+}
+
+export function dropProjectOrganization(database: import('node:sqlite').DatabaseSync): void {
+  dropColumn(database, 'repositories', 'tags_json');
+  dropColumn(database, 'repositories', 'folder');
 }
 
 function dropColumn(database: import('node:sqlite').DatabaseSync, table: string, name: string) {

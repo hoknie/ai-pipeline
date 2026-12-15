@@ -5,6 +5,11 @@ const projectName = z.string().trim().min(1).max(80);
 const projectSlug = z.string().min(1);
 const projectColor = z.string().min(1);
 
+const organization = {
+  folder: z.string().trim().min(1).max(512).nullable().optional(),
+  tags: z.array(z.string().trim().min(1).max(64)).max(64).optional(),
+};
+
 export const repositoriesRequests = [
   z.object({ method: z.literal('repositories'), params: z.object({}).default({}) }),
   z.object({
@@ -23,6 +28,7 @@ export const repositoriesRequests = [
     method: z.literal('repository_add'),
     params: z.object({
       path: queueRepository,
+      ...organization,
       name: projectName.optional(),
       slug: projectSlug.optional(),
       color: projectColor.optional(),
@@ -32,6 +38,7 @@ export const repositoriesRequests = [
     method: z.literal('repository_update'),
     params: z.object({
       path: queueRepository,
+      ...organization,
       name: projectName.nullable().optional(),
       slug: projectSlug.optional(),
       enabled: z.boolean().optional(),

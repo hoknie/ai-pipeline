@@ -17,17 +17,22 @@ function refs(h: Harness): string {
   });
 }
 
-function request(h: Harness): RunRequest {
+function request(h: Harness) {
   return {
     repository: h.repo,
     pipeline: 'feature',
     task: 'Three independently verified implementation parts',
     unitPlan: { v: 1, stepId: 'code' },
     implementationContinuation: input().implementationContinuation,
-  };
+  } satisfies RunRequest;
 }
 
-const invalid: { name: string; patch: Partial<RunRequest> }[] = [
+type PlanPatch = Pick<
+  RunRequest,
+  'unitPlan' | 'singleUnit' | 'skip' | 'implementationContinuation'
+>;
+
+const invalid: { name: string; patch: PlanPatch }[] = [
   {
     name: 'unknown version',
     patch: { unitPlan: { v: 2, stepId: 'code' } as unknown as RunRequest['unitPlan'] },

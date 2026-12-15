@@ -63,6 +63,19 @@ function useParallelValue(
   return { shown, change };
 }
 
+type StepperProps = {
+  /** The id of the field; one per queue on the page. */
+  id?: string;
+  compact?: boolean;
+  api: Api;
+  queue: QueueView;
+  /** What is typed in the field; null while it is not edited. */
+  text: string | null;
+  onText: (text: string | null) => void;
+  onQueue: (queue: QueueView) => void;
+  onError: (message: string) => void;
+};
+
 /**
  * Parallelism of the queue: the buttons save every press. The shown value changes at once,
  * at most one request is in flight and the last value is the one that stays on the server.
@@ -74,18 +87,9 @@ export function ParallelStepper({
   onText,
   onQueue,
   onError,
+  compact = false,
   id = 'queue-parallel',
-}: {
-  /** The id of the field; one per queue on the page. */
-  id?: string;
-  api: Api;
-  queue: QueueView;
-  /** What is typed in the field; null while it is not edited. */
-  text: string | null;
-  onText: (text: string | null) => void;
-  onQueue: (queue: QueueView) => void;
-  onError: (message: string) => void;
-}) {
+}: StepperProps) {
   const { t } = useTranslation();
   const { shown, change } = useParallelValue(api, queue, onQueue, onError);
   const fieldText = text ?? String(shown);
@@ -100,8 +104,16 @@ export function ParallelStepper({
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        <Label htmlFor={id}>{t('queue.parallel')}</Label>
+      <div
+        className={compact ? 'flex items-center gap-1' : 'flex items-center gap-2'}
+        title={compact ? t('queue.parallel') : undefined}
+      >
+        <Label
+          htmlFor={id}
+          className={compact ? 'sr-only mr-1 text-muted-foreground @3xl:not-sr-only' : undefined}
+        >
+          {t('queue.parallel')}
+        </Label>
         <Button
           type="button"
           variant="outline"
@@ -116,7 +128,7 @@ export function ParallelStepper({
           id={id}
           type="text"
           inputMode="numeric"
-          className="w-16 text-center"
+          className={compact ? 'h-8 w-11 px-1 text-center' : 'w-16 text-center'}
           value={fieldText}
           aria-invalid={invalid}
           onChange={(event) => onText(event.target.value)}

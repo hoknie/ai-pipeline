@@ -79,6 +79,8 @@ export function repositoryMatches(path: string, shown: string, query: string): b
     repositoryLabel(path),
     directoryLabel(path),
     projects.get(path)?.slug ?? '',
+    projects.get(path)?.folder ?? '',
+    ...(projects.get(path)?.tags ?? []),
     path,
     shown,
   ].some((text) => text.toLowerCase().includes(needle));

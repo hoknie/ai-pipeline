@@ -52,9 +52,7 @@ try {
       await page.getByRole('button', { name: 'Open screen.PNG', exact: true }).click();
       const image = dialog.getByRole('img');
       await expect(image).toBeVisible();
-      await expect
-        .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
-        .toBe(480);
+      await expect(image).toHaveJSProperty('naturalWidth', 480);
       await expect(dialog.getByRole('status')).toHaveCount(0);
       const bounds = await dialog.boundingBox();
       assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width);

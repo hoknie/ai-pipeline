@@ -1,10 +1,14 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import type { RepositoryView } from '../../../shared/api/types.ts';
+import { projectOptions } from '../../../shared/lib/catalog/projectOrganization.ts';
 import { Input } from '../../../shared/ui/forms/input.tsx';
-import { Label } from '../../../shared/ui/forms/label.tsx';
 import { Switch } from '../../../shared/ui/forms/switch.tsx';
+import { Label } from '../../../shared/ui/forms/label.tsx';
+
 import { ColorField } from './ColorField.tsx';
+import { ProjectTags } from './organization/ProjectTags.tsx';
 import type { ProjectDraft, ProjectField } from './projectDraft.ts';
 
 export type FieldErrors = Partial<Record<ProjectField, string>>;
@@ -39,12 +43,14 @@ export function Field({
 
 /** Name, slug and color of a project; `enabled` only for a project that exists. */
 export function ProjectFields({
+  registry,
   draft,
   onDraft,
   errors,
   namePlaceholder,
   withEnabled,
 }: {
+  registry: RepositoryView[];
   draft: ProjectDraft;
   onDraft: (draft: ProjectDraft) => void;
   errors: FieldErrors;
@@ -83,6 +89,13 @@ export function ProjectFields({
           maxLength={40}
           aria-invalid={errors.slug !== undefined}
           onChange={(event) => set({ slug: event.target.value })}
+        />
+      </Field>
+      <Field id="project-tags" label={t('projects.tags')} error={errors.tags}>
+        <ProjectTags
+          values={draft.tags}
+          choices={projectOptions(registry).tags}
+          onChange={(tags) => set({ tags })}
         />
       </Field>
       {withEnabled ? (

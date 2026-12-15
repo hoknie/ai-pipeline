@@ -135,7 +135,7 @@ describe('return to the queue', () => {
     );
     const list = await screen.findByRole('list', { name: 'tasks in the queue' });
     fireEvent.click(within(list).getByRole('button', { name: 'Edit' }));
-    const item = within(within(list).getAllByRole('listitem')[0]!);
+    const item = within(await screen.findByRole('dialog'));
     const text = await item.findByRole('textbox', { name: 'Task text' });
     expect(text.getAttribute('contenteditable')).toBe('false');
     expect(item.getByRole('textbox', { name: 'Name' }).matches(':disabled')).toBe(true);

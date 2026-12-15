@@ -63,7 +63,11 @@ it.each(
 it('restores an equal direct final after real downstream buffer loss with serial held (R27)', async () => {
   const { state, attempt, parser, legacy, apply } = fixture(createClaudeParser);
   let tail: Promise<unknown> = Promise.resolve();
-  const serial = (job: () => Promise<unknown>) => (tail = tail.then(job));
+  const serial = <T>(job: () => Promise<T>) => {
+    const next = tail.then(job);
+    tail = next;
+    return next;
+  };
   const batches: Event[] = [];
   const enqueue = observationBuffer(
     {

@@ -4,15 +4,16 @@ The "Queue" section adds, orders and runs tasks. How the queue behaves is descri
 
 ## Layout
 
-- The "Queue controls" block on the left holds the state, the buttons "New task", "Start" and "Pause", the parallelism and the link "Queue settings".
+- The top bar shows the queue state and parallelism. Use the buttons on the right to add a task, start or pause the queue, or open "Queue controls" for slot usage, task counts and the "Queue settings" link. Expand "Take filter" below the bar to choose which tasks the queue takes. Use the filter buttons to search and select values, then remove individual selections with × or reset all filters.
 - Below the controls are the running runs and the waiting tasks. A running run's card shows its duration and tokens.
 - Runs the queue skipped because of a problem are in the "Skipped with a problem" block. They do not count as taken places.
 
 ## Task rows
 
-Drag a task by its handle to reorder it, or use `Alt+↑` / `Alt+↓`. The row actions are:
+Drag a task by its handle to reorder it, or use `Alt+↑` / `Alt+↓`. A task cannot move above a queued parent or blocker, and neither can move below the task. This also applies when a filter hides a row.
 
-- "Edit" (while the form is open it is "Cancel");
+Click a row or press Enter on it to edit the task in the right panel. The panel fills narrow screens. Long descriptions scroll inside the editor in both visual and Markdown modes. Escape and the close button keep unsaved changes for the next time you open that task. "Cancel" discards them. The row buttons work independently.
+
 - ["Postpone"](../usage/queue.md#postponed-tasks): it stays pressed while the task is postponed, and pressing it again puts the task back;
 - "Remove". For the task of a finished run the confirmation says that the worktrees and internal refs of the run will be [deleted](../usage/runs.md#cleaning-up) and the run cannot be retried afterwards;
 - "Run now" ("Continue" on a paused or frozen task). Its tooltip carries the warning about [freezing](../usage/queue.md#freezing).
@@ -112,10 +113,11 @@ The text of a task and of each group opens in a visual Markdown editor with its 
 
 With the [global queue mode](../usage/queue.md#global-queue) the section "Queue" shows one queue of all projects instead of the queue of the selected project.
 
-- The badge "Global queue" and the limit "At most N agents" (`queue.max`) are on top.
+- The top bar shows "Global queue". Open "Queue controls" to see the limit "At most N agents" (`queue.max`).
 - Every task and every run carries the label of its project. Waiting tasks stand in the global order; drag a task by its handle (or `Alt+↑` / `Alt+↓`) to a place among the tasks of all projects.
 - "New task" and "+" work in the global mode: "Waits for" offers the tasks of all projects, and the delivery defaults follow the configuration.
 - In server mode a "Mine" button and an author list hide the tasks, running and skipped runs of the others (address `author=<id|me>`). The filter only hides: dragging then reorders the visible tasks and the hidden ones keep their places.
+- Under "Projects" in the take filter, pick individual projects or switch to "Folders" and "Tags". Select any folders (including subfolders) and project tags, then use "Select projects" to replace the selection with the matching enabled projects. The queue saves the current list of projects. Later changes to folder membership or project tags require a new selection.
 - The take filter selects projects, pipelines and tag names across projects; it changes only while the queue is stopped. A task matches the tag filter when it has every selected name. Tasks of a disabled project are not taken.
 - With no projects selected, pipeline and tag choices come from all enabled projects; selecting projects limits both lists to those projects.
 - "Start", "Pause", the parallelism and the reason for stopping are those of the global queue.

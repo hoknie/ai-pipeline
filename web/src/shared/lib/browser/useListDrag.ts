@@ -11,15 +11,24 @@ type Drop = { index: number; after: boolean } | null;
 export function useListDrag(
   keys: readonly string[],
   move: (key: string, position: number) => void | Promise<void>,
+  canMove?: (key: string, position: number) => boolean,
 ) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop>(null);
 
   const onDragOver = (event: DragEvent<HTMLLIElement>, index: number) => {
     if (dragging === null) return;
-    event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();
     const after = event.clientY > box.top + box.height / 2;
+    if (canMove) {
+      const position = dropPosition(keys.indexOf(dragging), index + Number(after));
+      if (position === null || !canMove(dragging, position)) {
+        event.dataTransfer.dropEffect = 'none';
+        setDrop(null);
+        return;
+      }
+    }
+    event.preventDefault();
     setDrop((current) =>
       current?.index === index && current.after === after ? current : { index, after },
     );

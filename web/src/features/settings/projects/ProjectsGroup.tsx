@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { RepositoryView } from '../../../shared/api/types.ts';
-import { Badge } from '../../../shared/ui/feedback/badge.tsx';
-import { ProjectDot } from '../../../shared/ui/feedback/ProjectDot.tsx';
+import { Alert } from '../../../shared/ui/feedback/alert.tsx';
 import { Button } from '../../../shared/ui/forms/button.tsx';
 import { Input } from '../../../shared/ui/forms/input.tsx';
-import { EntryList, SplitPage } from '../../../shared/ui/layout/EntryList.tsx';
+import { SplitPage } from '../../../shared/ui/layout/EntryList.tsx';
 import { useConfirm } from '../../../shared/ui/overlays/confirm.tsx';
 import { NewProjectForm } from './NewProjectForm.tsx';
+import { CreateFolder, useProjectFolders } from './organization/ProjectFolders.tsx';
+import { ProjectTree } from './organization/ProjectTree.tsx';
 import { ProjectForm, type ProjectActions } from './ProjectForm.tsx';
 import { NEW_PROJECT, projectMatches, sortedProjects } from './projectDraft.ts';
 
@@ -25,20 +26,35 @@ function ProjectsSide({
   registry,
   selected,
   go,
+  actions,
+  add,
 }: {
+  actions: ProjectActions;
+  add: (folder: string) => void;
   registry: RepositoryView[];
   selected: string | null;
   go: (slug: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const tree = useProjectFolders(registry, actions);
   const [search, setSearch] = useState('');
   const shown = sortedProjects(registry).filter((project) => projectMatches(project, search));
   return (
     <>
-      <Button onClick={() => go(NEW_PROJECT)}>
-        <Plus />
-        {t('projects.add')}
-      </Button>
+      <div className="flex gap-2">
+        <Button className="flex-1" onClick={() => add('')}>
+          <Plus />
+          {t('projects.add')}
+        </Button>
+        <CreateFolder
+          folders={tree.folders}
+          create={(path) => {
+            tree.create(path);
+            setSearch('');
+          }}
+        />
+      </div>
+      {tree.error && <Alert variant="destructive">{tree.error}</Alert>}
       <Input
         type="search"
         value={search}
@@ -46,35 +62,13 @@ function ProjectsSide({
         placeholder={t('projects.search')}
         onChange={(event) => setSearch(event.target.value)}
       />
-      {registry.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('projects.empty')}</p>
-      ) : shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('projects.nothing')}</p>
-      ) : null}
-      <EntryList
-        label={t('projects.list')}
+      <ProjectTree
+        tree={tree}
+        projects={shown}
         selected={selected}
-        onSelect={go}
-        entries={shown.map((project) => ({
-          id: project.slug,
-          hint: project.path,
-          title: (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <ProjectDot color={project.color} />
-              <span className="truncate">{project.label}</span>
-              {project.waiting > 0 ? (
-                <Badge
-                  variant="warn"
-                  aria-label={t('nav.repositoryWaiting', { count: project.waiting })}
-                >
-                  {project.waiting}
-                </Badge>
-              ) : null}
-            </span>
-          ),
-          subtitle: `${project.slug} · ${project.displayPath}`,
-          ...(project.enabled ? {} : { tag: t('projects.disabled') }),
-        }))}
+        go={go}
+        add={add}
+        search={search.trim()}
       />
     </>
   );
@@ -85,7 +79,12 @@ export function ProjectsGroup(props: ProjectsGroupProps) {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const { registry, selected, onSelect, dirty } = props;
-  const go = async (slug: string | null) => {
+  const [folder, setFolder] = useState('');
+  const go = async (slug: string | null, target = '') => {
+    if (slug === NEW_PROJECT && selected === slug) {
+      setFolder(target);
+      return;
+    }
     if (slug === selected) return;
     if (
       dirty.current &&
@@ -99,6 +98,7 @@ export function ProjectsGroup(props: ProjectsGroupProps) {
     )
       return;
     dirty.current = false;
+    setFolder(target);
     onSelect(slug);
   };
   const actions: ProjectActions = {
@@ -113,12 +113,20 @@ export function ProjectsGroup(props: ProjectsGroupProps) {
   const project = registry.find((entry) => entry.slug === selected);
   return (
     <SplitPage
-      side={<ProjectsSide registry={registry} selected={selected} go={(slug) => void go(slug)} />}
+      side={
+        <ProjectsSide
+          actions={actions}
+          add={(path) => void go(NEW_PROJECT, path)}
+          registry={registry}
+          selected={selected}
+          go={(slug) => void go(slug)}
+        />
+      }
     >
       {selected === NEW_PROJECT ? (
-        <NewProjectForm registry={registry} actions={actions} />
+        <NewProjectForm folder={folder} registry={registry} actions={actions} />
       ) : project ? (
-        <ProjectForm key={project.path} project={project} actions={actions} />
+        <ProjectForm registry={registry} key={project.path} project={project} actions={actions} />
       ) : (
         <p className="text-sm text-muted-foreground">{t('projects.choose')}</p>
       )}

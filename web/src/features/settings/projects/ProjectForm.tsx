@@ -29,9 +29,11 @@ export interface ProjectActions {
 /** The form of a project: its attributes, what it holds, its links and the removal. */
 export function ProjectForm({
   project,
+  registry,
   actions,
 }: {
   project: RepositoryView;
+  registry: RepositoryView[];
   actions: ProjectActions;
 }) {
   const { t } = useTranslation();
@@ -52,6 +54,7 @@ export function ProjectForm({
     >
       {failure ? <Alert variant="destructive">{failure}</Alert> : null}
       <ProjectFields
+        registry={registry}
         draft={draft}
         onDraft={setDraft}
         errors={errors}

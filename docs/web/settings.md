@@ -118,9 +118,14 @@ Under the fields are the repairs in progress and the number of tasks waiting for
 ## Projects
 
 The group "Projects" of "Shared" manages the [projects of the daemon](../usage/repositories.md#projects).
-On the left is every project, disabled ones too (marked "Disabled"), with its slug, path and runs waiting for an answer, a search by name, slug or path, and "Add project".
+On the left is every project, disabled ones too (marked "Disabled"), with its slug, path and runs waiting for an answer, a search by name, slug, path, folder or tag, and "Add project".
 The address is `#settings/global/projects/<slug>` for a project and `#settings/global/projects/new` for a new one.
 
+- Use "New folder" beside "Add project" and optionally choose a parent. Drag a project to a folder or use its move button. Choose "No folder" to return it to the root. The plus button on a folder adds a project there. Moves take effect immediately and leave the repository path on disk unchanged.
+- Empty folders you create stay in this browser until you remove them. Folders containing projects are shared across panels.
+- Under "Tags", open the picker to search for an existing tag or create one. Remove a tag with its × button and save the form to apply your changes. Project tags are independent of task tags.
+- In the repository menu, switch between "Projects", "Folders" and "Tags". Search and scroll within each list. Select folders or tags, preview matches under "Projects" and choose "Show projects".
+- A project must match any selected folder (including descendants) and any selected tag. Leaving a group empty removes that condition. The browser remembers the selection. "All projects" clears it.
 - The form of a project has "Name" (empty: the directory name), "Slug", "Path" with "Change path…", the switch "Enabled" and "Color".
 Below are when it was added and its unfinished runs, runs waiting for an answer and queued tasks.
 - "Save" sends the changed fields; a refusal of the daemon, such as a taken slug, is shown at its field. Leaving a form with unsaved changes asks first.

@@ -91,11 +91,23 @@ function mount(
   return fake;
 }
 
+async function closeFilterMenu() {
+  const trigger = within(screen.getByLabelText('take filter')).getByRole('combobox', {
+    expanded: true,
+  });
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  // Opening the next picker before focus returns can cause it to be dismissed immediately.
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+}
+
 describe('page of the global queue', () => {
   it('shows the badge, the limit and the tasks of all projects with their projects', async () => {
     mount(globalOf());
     expect(await screen.findByText('Global queue')).toBeTruthy();
-    expect(screen.getByText(/At most 4 agents/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Queue controls' }));
+    const info = await screen.findByRole('dialog', { name: 'Queue controls' });
+    expect(within(info).getByText(/At most 4 agents/)).toBeTruthy();
+    fireEvent.click(within(info).getByRole('button', { name: 'Close' }));
     const items = within(await screen.findByRole('list', { name: /tasks|queue/i }));
     const rows = items.getAllByRole('listitem');
     expect(rows.map((row) => row.getAttribute('data-id'))).toEqual(['qa', 'ql']);
@@ -188,12 +200,58 @@ describe('page of the global queue', () => {
     fireEvent.click(await block.findByRole('combobox', { name: 'Projects' }));
     fireEvent.click(await screen.findByRole('option', { name: /lib/ }));
     await waitFor(() => expect(settings).toHaveBeenCalledWith({ filter: { projects: [LIB] } }));
-    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await closeFilterMenu();
     fireEvent.click(await block.findByRole('combobox', { name: 'Pipeline' }));
     fireEvent.click(await screen.findByRole('option', { name: 'feature' }));
     await waitFor(() =>
       expect(settings).toHaveBeenCalledWith({ filter: { pipelines: ['feature'] } }),
     );
+  });
+
+  it('selects enabled projects by folders and project tags without changing task tags', async () => {
+    const settings = vi.fn(async () => asAnswer(globalOf()));
+    render(
+      <TagsProvider tags={[]}>
+        <GlobalTakeFilter
+          api={fakeApi({ queueSettings: settings }) as Api}
+          queue={globalOf({
+            filter: { projects: [APP], pipelines: [], tags: ['task-label'] } as never,
+          })}
+          projects={[
+            repositoryView(APP, { folder: 'Workshops', tags: ['Go'] }),
+            repositoryView(LIB, { folder: 'Work/Services', tags: ['go'] }),
+            repositoryView('/work/ui', { folder: 'Work', tags: ['UI'] }),
+            repositoryView('/work/docs', { folder: 'Personal', tags: ['docs'] }),
+            repositoryView('/work/off', { folder: 'Work', tags: ['Go'], enabled: false }),
+          ]}
+          pipelines={new Map()}
+          onQueue={() => {}}
+          onError={() => {}}
+        />
+      </TagsProvider>,
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Projects' }));
+    const picker = within(await screen.findByRole('dialog'));
+    const switchTo = (name: string) => fireEvent.click(picker.getByRole('button', { name }));
+    const option = (name: string) => picker.getByRole('option', { name });
+    switchTo('Folders');
+    expect(picker.queryByRole('option', { name: 'app' })).toBeNull();
+    fireEvent.change(picker.getByRole('combobox'), { target: { value: 'work' } });
+    expect(picker.queryByRole('option', { name: 'Personal' })).toBeNull();
+    fireEvent.click(option('Work'));
+    expect(picker.getByRole('button', { name: 'Select projects (2)' })).toBeTruthy();
+    switchTo('Tags');
+    expect(picker.queryByRole('option', { name: 'Work' })).toBeNull();
+    fireEvent.click(option('docs'));
+    expect(
+      picker.getByRole('button', { name: 'Select projects (0)' }).hasAttribute('disabled'),
+    ).toBe(true);
+    fireEvent.click(option('docs'));
+    fireEvent.click(option('Go'));
+    expect(settings).not.toHaveBeenCalled();
+    switchTo('Select projects (1)');
+    await waitFor(() => expect(settings).toHaveBeenCalledWith({ filter: { projects: [LIB] } }));
+    expect(await picker.findByRole('option', { name: 'lib' })).toBeTruthy();
   });
 
   it('offers a pipeline of several projects once', async () => {
@@ -266,7 +324,7 @@ describe('page of the global queue', () => {
       'bg-[#8b5cf6]',
     );
     expect(block.getByTitle('app · lib')).toBeTruthy();
-    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await closeFilterMenu();
     fireEvent.click(block.getByRole('combobox', { name: 'Projects' }));
     const libOption = await screen.findByRole('option', { name: /lib/ });
     expect(libOption.querySelector('[data-project-color]')?.className).toContain('bg-[#8b5cf6]');
@@ -275,7 +333,7 @@ describe('page of the global queue', () => {
     ).toContain('bg-[#22c55e]');
     fireEvent.click(libOption);
     await waitFor(() => expect(settings).toHaveBeenCalledWith({ filter: { projects: [LIB] } }));
-    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await closeFilterMenu();
     fireEvent.click(await block.findByRole('combobox', { name: 'Tags' }));
     expect(await screen.findByRole('option', { name: /^lib-only/ })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /^app-only/ })).toBeNull();
@@ -405,7 +463,7 @@ describe('page of the global queue', () => {
         ).toContain('bg-[#8b5cf6]');
         expect(shared.querySelector('a')).toBeNull();
       }
-      fireEvent.keyDown(document.body, { key: 'Escape' });
+      await closeFilterMenu();
       fireEvent.click(block.getByRole('combobox', { name: 'Pipeline' }));
       expect(Boolean(screen.queryByRole('option', { name: 'explore' }))).toBe(app);
       expect(Boolean(screen.queryByRole('option', { name: 'build' }))).toBe(lib);

@@ -90,6 +90,8 @@ describe('repository registry', () => {
       slug: 'shop',
       enabled: false,
       color: 'teal',
+      folder: 'Shared/Services',
+      tags: ['api', 'Go'],
     });
     store.known.moveRepository('/work/app', '/projects/app');
     expect(store.known.repositories()).toEqual([
@@ -100,6 +102,8 @@ describe('repository registry', () => {
         slug: 'shop',
         enabled: false,
         color: 'teal',
+        folder: 'Shared/Services',
+        tags: ['api', 'Go'],
       },
     ]);
     store.known.addRepository('/work/lib', 6);

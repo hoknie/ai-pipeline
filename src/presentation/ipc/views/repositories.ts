@@ -31,6 +31,8 @@ export function repositoryViews(
         slug: entry.slug ?? slugOf(directoryName(entry.path)),
         enabled: entry.enabled,
         color: entry.color,
+        ...(entry.folder ? { folder: entry.folder } : {}),
+        ...(entry.tags?.length ? { tags: entry.tags } : {}),
         unfinished: own.filter((state) => !isRunFinished(state)).length,
         waiting: own.filter((state) => runPhase(state) === 'needs_human').length,
         queued: queue?.items.length ?? 0,
