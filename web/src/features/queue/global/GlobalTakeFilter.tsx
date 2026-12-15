@@ -1,3 +1,4 @@
+import { GitBranch, Tags } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,6 +14,7 @@ import { useTags } from '../../../shared/lib/catalog/tags.tsx';
 import { ProjectDot, PROJECT_DOT_CLASSES } from '../../../shared/ui/feedback/ProjectDot.tsx';
 import { FilterField, type FilterOption } from '../../../shared/ui/forms/filters/FilterField.tsx';
 import { FilterBlock } from '../filter/FilterBlock.tsx';
+import { QueueProjectPicker } from './QueueProjectPicker.tsx';
 
 type Lists = { pipelines: string[]; projects: string[]; tags: string[] };
 
@@ -33,24 +35,6 @@ function pipelineOptions(
       .filter((id) => !known.has(id))
       .map((value) => ({ value, label: `${value} (${unknown})` })),
   ];
-}
-
-function projectOptions(projects: readonly RepositoryView[]): FilterOption[] {
-  return projects.map((entry) => ({
-    value: entry.path,
-    label: entry.label,
-    render: (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <ProjectDot color={entry.color ?? 'gray'} />
-        <span className="truncate">{entry.label}</span>
-      </span>
-    ),
-  }));
-}
-
-function projectLook(projects: readonly RepositoryView[]) {
-  const colorOf = new Map(projects.map((entry) => [entry.path, entry.color ?? 'gray']));
-  return { icon: (value: string) => <ProjectDot color={colorOf.get(value) ?? 'gray'} /> };
 }
 
 type TagEntry = { project: string; color: string | null; tag: TagView };
@@ -158,8 +142,10 @@ export function GlobalTakeFilter({
     setPending(patch);
     try {
       onQueue(await api.queueSettings({ filter: patch }));
+      return true;
     } catch (error) {
       onError((error as Error).message);
+      return false;
     } finally {
       setPending(null);
     }
@@ -180,6 +166,7 @@ export function GlobalTakeFilter({
       onReset={() => void change({ pipelines: [], projects: [], tags: [] })}
     >
       <FilterField
+        icon={GitBranch}
         label={t('queue.filter.pipelines')}
         options={pipelineOptions(pipelines, scoped, shown.pipelines, unknown)}
         selected={shown.pipelines}
@@ -187,16 +174,14 @@ export function GlobalTakeFilter({
         clearLabel={t('queue.filter.clear')}
         disabled={locked}
       />
-      <FilterField
-        label={t('queue.global.projects')}
-        options={projectOptions(projects)}
-        look={projectLook(projects)}
+      <QueueProjectPicker
+        projects={projects}
         selected={shown.projects}
-        onChange={(values) => void change({ projects: values })}
-        clearLabel={t('queue.filter.clear')}
+        onChange={(projects) => change({ projects })}
         disabled={locked}
       />
       <FilterField
+        icon={Tags}
         label={t('queue.filter.tags')}
         options={tagOptions}
         look={tagLook(grouped, unknown)}

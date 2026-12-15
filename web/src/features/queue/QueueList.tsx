@@ -73,9 +73,9 @@ export function QueueList({
     }
   };
   const notice = { message, setMessage, refresh };
-  const { shown, move } = useQueueOrder(itemScope, queue, onQueue, notice, visible);
+  const { shown, move, canMove } = useQueueOrder(itemScope, queue, onQueue, notice, visible);
   const actions = useQueueActions(itemScope, onQueue, onDraft, notice);
-  const drag = useQueueDrag(shown, move);
+  const drag = useQueueDrag(shown, move, canMove);
   const alert = <Notice message={message} onClose={() => setMessage(null)} />;
 
   if (shown.length === 0) {

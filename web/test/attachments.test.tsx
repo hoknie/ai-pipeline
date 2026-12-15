@@ -275,7 +275,7 @@ describe('attachments of a queued item', () => {
     render(<App api={api} openStream={openFake} />);
     const list = await screen.findByRole('list', { name: 'tasks in the queue' });
     fireEvent.click(within(list).getByRole('button', { name: 'Edit' }));
-    const row = within(within(list).getAllByRole('listitem')[0]!);
+    const row = within(await screen.findByRole('dialog'));
     fireEvent.click(await row.findByRole('button', { name: 'Remove shot.png' }));
     fireEvent.click(row.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
@@ -291,7 +291,7 @@ describe('attachments of a queued item', () => {
     render(<App api={api} openStream={openFake} />);
     const list = await screen.findByRole('list', { name: 'tasks in the queue' });
     fireEvent.click(within(list).getByRole('button', { name: 'Edit' }));
-    const row = within(within(list).getAllByRole('listitem')[0]!);
+    const row = within(await screen.findByRole('dialog'));
     fireEvent.change(await row.findByTestId('edit-q1-attachments-input'), {
       target: { files: [file('new.png')] },
     });
@@ -311,7 +311,7 @@ describe('attachments of a queued item', () => {
     render(<App api={api} openStream={openFake} />);
     const list = await screen.findByRole('list', { name: 'tasks in the queue' });
     fireEvent.click(within(list).getByRole('button', { name: 'Edit' }));
-    const row = within(within(list).getAllByRole('listitem')[0]!);
+    const row = within(await screen.findByRole('dialog'));
     await waitFor(() => expect(row.getAllByText('shot.png').length).toBeGreaterThan(0));
     expect(row.queryByTestId('edit-q1-attachments-input')).toBeNull();
     expect(row.queryByRole('button', { name: 'Remove shot.png' })).toBeNull();

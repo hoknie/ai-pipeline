@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '../../../lib/browser/cn.ts';
@@ -55,13 +55,15 @@ function OptionRow({
   option,
   checked,
   onToggle,
+  disabled,
 }: {
   option: FilterOption;
   checked: boolean;
   onToggle: () => void;
+  disabled: boolean;
 }) {
   return (
-    <CommandItem value={`option:${option.value}`} onSelect={onToggle}>
+    <CommandItem value={`option:${option.value}`} onSelect={onToggle} disabled={disabled}>
       <Check className={cn(checked ? 'opacity-100' : 'opacity-0')} />
       <span className="flex min-w-0 flex-1 flex-col">
         {option.render ?? <span className="truncate">{option.label}</span>}
@@ -94,28 +96,32 @@ export function FilterList({
   listId,
   options,
   selected,
-  query,
-  onQuery,
   onChange,
   clearLabel,
+  disabled = false,
 }: {
   label: string;
   listId: string;
   options: FilterOption[];
   selected: string[];
-  query: string;
-  onQuery: (query: string) => void;
   onChange: (values: string[]) => void;
   clearLabel: string;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
+  const [query, setQuery] = useState('');
   const visible = visibleOptions(options, selected, query);
   const toggle = (value: string) =>
     onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
   return (
     <Command shouldFilter={false} label={t('picker.search', { label })}>
-      <CommandInput value={query} onValueChange={onQuery} placeholder={t('picker.searchOnly')} />
-      <CommandList id={listId}>
+      <CommandInput
+        value={query}
+        autoFocus
+        onValueChange={setQuery}
+        placeholder={t('picker.searchOnly')}
+      />
+      <CommandList id={listId} className="overscroll-contain">
         <CommandEmpty>{t('picker.nothing')}</CommandEmpty>
         {grouped(visible).map(([group, list]) => (
           <CommandGroup key={group ?? ''} heading={group || undefined}>
@@ -125,13 +131,14 @@ export function FilterList({
                 option={option}
                 checked={selected.includes(option.value)}
                 onToggle={() => toggle(option.value)}
+                disabled={disabled}
               />
             ))}
           </CommandGroup>
         ))}
         {selected.length > 0 ? (
           <CommandGroup className="border-t">
-            <CommandItem value="clear" onSelect={() => onChange([])}>
+            <CommandItem value="clear" disabled={disabled} onSelect={() => onChange([])}>
               {clearLabel}
             </CommandItem>
           </CommandGroup>

@@ -38,6 +38,8 @@ async function saveObservers(settings: ObserverSettings): Promise<ObserversResul
 export interface NewProject {
   name?: string;
   slug?: string;
+  folder?: string | null;
+  tags?: string[];
   color?: string;
 }
 
@@ -45,6 +47,8 @@ export interface NewProject {
 export interface ProjectChanges {
   name?: string | null;
   slug?: string;
+  folder?: string | null;
+  tags?: string[];
   enabled?: boolean;
   color?: string | null;
 }

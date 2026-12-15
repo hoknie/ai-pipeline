@@ -10,16 +10,32 @@ import type { ProjectActions } from './ProjectForm.tsx';
 import { Field, ProjectFields, type FieldErrors } from './ProjectFields.tsx';
 import { fieldOfError, type ProjectDraft } from './projectDraft.ts';
 
-const EMPTY_DRAFT: ProjectDraft = { name: '', slug: '', enabled: true, color: null };
+const EMPTY_DRAFT: ProjectDraft = {
+  name: '',
+  slug: '',
+  enabled: true,
+  color: null,
+  tags: [],
+};
 
-/** The form of a new project: the path, and the name, slug and color it may start with. */
-export function NewProjectForm({
-  registry,
-  actions,
-}: {
+interface NewProjectProps {
   registry: RepositoryView[];
+  folder: string;
   actions: ProjectActions;
-}) {
+}
+
+function newProjectOptions(draft: ProjectDraft, folder: string) {
+  return {
+    ...(draft.name.trim() !== '' ? { name: draft.name.trim() } : {}),
+    ...(draft.slug.trim() !== '' ? { slug: draft.slug.trim() } : {}),
+    ...(folder ? { folder } : {}),
+    ...(draft.tags.length ? { tags: draft.tags } : {}),
+    ...(draft.color !== null ? { color: draft.color } : {}),
+  };
+}
+
+/** New projects inherit the folder selected in the project list. */
+export function NewProjectForm({ registry, folder, actions }: NewProjectProps) {
   const { t } = useTranslation();
   const [path, setPath] = useState('');
   const [draft, setDraft] = useState<ProjectDraft>(EMPTY_DRAFT);
@@ -31,11 +47,7 @@ export function NewProjectForm({
     setErrors({});
     setFailure(null);
     try {
-      const list = await actions.api.addRepository(path.trim(), {
-        ...(draft.name.trim() !== '' ? { name: draft.name.trim() } : {}),
-        ...(draft.slug.trim() !== '' ? { slug: draft.slug.trim() } : {}),
-        ...(draft.color !== null ? { color: draft.color } : {}),
-      });
+      const list = await actions.api.addRepository(path.trim(), newProjectOptions(draft, folder));
       actions.onRegistry(list);
       const added = addedProject(path.trim(), registry, list);
       if (added) actions.onSlug(added.slug);
@@ -57,6 +69,11 @@ export function NewProjectForm({
         if (!busy && path.trim() !== '') void add();
       }}
     >
+      {folder && (
+        <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {t('projects.folder')} · {folder}
+        </p>
+      )}
       {failure ? <Alert variant="destructive">{failure}</Alert> : null}
       <Field
         id="project-new-path"
@@ -75,6 +92,7 @@ export function NewProjectForm({
         />
       </Field>
       <ProjectFields
+        registry={registry}
         draft={draft}
         onDraft={setDraft}
         errors={errors}

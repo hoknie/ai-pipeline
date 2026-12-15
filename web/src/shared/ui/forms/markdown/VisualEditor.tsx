@@ -34,6 +34,7 @@ export function VisualEditor({
   disabled,
   grow,
   height,
+  className,
   onLink,
 }: {
   visual: RefObject<HTMLDivElement | null>;
@@ -46,6 +47,7 @@ export function VisualEditor({
   disabled?: boolean;
   grow: boolean;
   height: string;
+  className?: string | undefined;
   onLink: (view: EditorView) => void;
 }) {
   const empty = value.trim() === '';
@@ -66,6 +68,7 @@ export function VisualEditor({
       className={cn(
         'relative flex flex-col rounded-md border border-input bg-card px-2.5 py-1.5 text-sm',
         grow && 'flex-1',
+        className,
       )}
       style={{ minHeight: height }}
     >

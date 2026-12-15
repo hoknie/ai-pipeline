@@ -14,6 +14,7 @@ import { useRuns } from '../src/shared/api/runs/useRuns.ts';
 
 import {
   FakeSocket,
+  dependency,
   fakeApi,
   openFake,
   queueItem,
@@ -43,7 +44,7 @@ function serverApi(overrides = {}, local = false) {
       userId: local ? null : bob.id,
       repository,
       actions: [],
-      conditional: [],
+      conditional: ['queue.edit'],
       repositories: null,
     })),
     usersDirectory: vi.fn(async () => users),
@@ -244,6 +245,20 @@ describe('the author in the queue', () => {
     );
     fireEvent.keyDown(rows[1]!, { key: 'ArrowUp', altKey: true });
     await waitFor(() => expect(api.queueEdit).toHaveBeenCalledWith('q4', { position: 2 }));
+  });
+
+  it('does not move a visible task across a hidden blocker', async () => {
+    const { api } = mount('me', {
+      items: [
+        ...items.slice(0, 3),
+        queueItem('q4', 'b2', 4, { author: bob, after: [dependency('item', 'q3', 'a2')] }),
+      ],
+    });
+    await waitFor(() => expect(listed()).toHaveLength(2));
+    const task = screen.getByRole('listitem', { name: '2. b2' });
+    fireEvent.keyDown(task, { key: 'ArrowUp', altKey: true });
+    expect(api.queueEdit).not.toHaveBeenCalled();
+    expect(listed()).toEqual(['1. b1', '2. b2']);
   });
 
   it('counts the places of all the tasks when the visible one moves down', async () => {

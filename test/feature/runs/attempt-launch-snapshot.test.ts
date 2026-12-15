@@ -117,12 +117,18 @@ function fixture() {
   const apply = vi.fn().mockResolvedValue(undefined);
   const environment = { PATH: '/bin', BASE: 'before' };
   const proxy = vi.fn(() => 'http://before');
+  const context = {
+    apply,
+    save: vi.fn(),
+    stopping: false,
+    serial: async (job: () => unknown) => job(),
+  };
   const deps = {
     config: { runtimeSettings },
     agents: { runtimeFor, isEnabled },
     environment,
     network: { proxy },
-    context: { apply, save: vi.fn(), serial: async (job: () => unknown) => job() },
+    context,
     remoteMcp: { attemptEnded: vi.fn() },
     lessons: { blockFor: () => null },
     now: () => 1000,
@@ -153,6 +159,7 @@ function fixture() {
     environment,
     proxy,
     buildLaunch,
+    context,
     deps,
     runtime,
     start: () => starter.start(state, 'group-1', attempt.seq),
@@ -192,7 +199,7 @@ describe('attempt launch snapshots', () => {
       expect(launchProcess).not.toHaveBeenCalled();
       time = 900;
       if (outcome === 'cancelled') transition(f.state, { kind: 'cancel', group: 'group-1' }, 1500);
-      if (outcome === 'stopping') f.deps.context.stopping = true;
+      if (outcome === 'stopping') f.context.stopping = true;
       if (outcome === 'denied') vi.mocked(guardProbeInput).mockResolvedValueOnce(false);
       finish(null);
       await vi.waitFor(() =>

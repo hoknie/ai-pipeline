@@ -46,6 +46,7 @@ function GroupsEditor({ idPrefix, effective, change, locked }: FormState) {
           />
           <MarkdownField
             aria-label={t('queue.form.groupText', { n: index + 1 })}
+            bounded
             rows={2}
             value={group.task}
             placeholder={t('queue.form.groupTaskPlaceholder')}
@@ -136,6 +137,7 @@ export function TaskFields(props: {
             <MarkdownField
               id={`${idPrefix}-task`}
               aria-label={t('queue.form.taskText')}
+              bounded={!props.fill}
               rows={9}
               grow={props.fill}
               value={effective.task}

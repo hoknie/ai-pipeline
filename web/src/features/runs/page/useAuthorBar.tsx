@@ -34,5 +34,6 @@ export function useAuthorBar(page: RunsPageProps): { authored: RunView[]; bar: R
       ) : null}
     </>
   ) : null;
-  return { authored, bar };
+  const paths = page.projectPaths;
+  return { authored: paths ? authored.filter((run) => paths.has(run.repository)) : authored, bar };
 }

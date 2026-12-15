@@ -388,6 +388,56 @@ describe('run list scope', () => {
     runView({ id: 'l2', repository: LIB, title: 'lib waits', state: 'needs_human', waiting: 1 }),
   ];
 
+  it('combines multiple folders and tags across projects and resets the selection', async () => {
+    window.location.hash = '#runs';
+    const { api } = twoRepositories();
+    const extra = {
+      repositories: [
+        entry(APP, 0, { folder: 'Workshops', tags: ['Go'] }),
+        entry(LIB, 0, { folder: 'Work/Services', tags: ['Go'] }),
+        entry('/work/frontend', 0, { folder: 'Personal', tags: ['UI'] }),
+        entry('/work/other', 0, { folder: 'Work', tags: ['other'] }),
+        entry('/work/off', 0, { folder: 'Work', tags: ['Go'], enabled: false }),
+      ],
+    };
+    const first = render(<App api={api} openStream={openFake} />);
+    snapshot(mixed(), extra);
+    const listing = () => within(document.querySelector<HTMLElement>('[data-runs-list]')!);
+    await screen.findByText('app one');
+    await openMenu();
+    const click = (name: string) => fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Folders' }));
+    expect(screen.queryByRole('menuitemradio')).toBeNull();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'pers' } });
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Work' })).toBeNull();
+    click('Personal');
+    fireEvent.change(search, { target: { value: '' } });
+    click('Work');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tags' }));
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Work' })).toBeNull();
+    fireEvent.change(search, { target: { value: 'go' } });
+    click('Go');
+    fireEvent.change(search, { target: { value: 'ui' } });
+    click('UI');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Projects' }));
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    expect(screen.getByRole('menuitemradio', { name: /lib/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitemradio', { name: /app/ })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show projects (2)' }));
+    expect(await listing().findByText('lib waits')).toBeTruthy();
+    expect(listing().queryByText('app one')).toBeNull();
+    first.unmount();
+    render(<App api={api} openStream={openFake} />);
+    snapshot(mixed(), extra);
+    await waitFor(() => expect(document.querySelector('[data-runs-list]')).toBeTruthy());
+    expect(await listing().findByText('lib waits')).toBeTruthy();
+    expect(listing().queryByText('app one')).toBeNull();
+    fireEvent.keyDown(trigger(), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'All projects' }));
+    expect(await listing().findByText('app one')).toBeTruthy();
+  });
+
   it('lists only the selected repository by default and all of them in the mode «All projects»', async () => {
     window.location.hash = '#runs';
     const { api } = twoRepositories();

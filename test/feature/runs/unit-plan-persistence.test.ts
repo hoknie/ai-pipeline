@@ -133,6 +133,7 @@ describe('unit-plan SQLite persistence', () => {
           plan.final = {
             status: 'passed',
             attempt: 1,
+            startedAt: 3000,
             reservedMs: 2000,
             spentMs: 750,
             receiptIds: ['final-gate'],

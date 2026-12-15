@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { transition } from '../../../src/feature/runs/machine/index.ts';
 import { MIGRATIONS } from '../../../src/platform/sqlite/migrations.ts';
-import { openStorage, temporaryStorage } from '../storage.ts';
+import { openStorage, temporaryStorage, dropSingleUnitColumns } from '../storage.ts';
 import { CONFIG_TEXT, config, run, step } from './helpers.ts';
 import { createRun } from '../../../src/feature/runs/types/create.ts';
 import { probeInputOf, sameProbeInput } from '../../../src/feature/runs/types/probe/probe.ts';
@@ -101,13 +101,13 @@ describe('creation-only continuation envelope snapshot', () => {
       step(state);
       state.run.config.pipelines[0]!.continuationEnvelope = { version: 1 };
       store.runs.saveRun(state);
-      store.database.exec('ALTER TABLE runs DROP COLUMN implementation_continuation_json');
-      store.database.exec('ALTER TABLE queue_items DROP COLUMN implementation_continuation_json');
+      dropSingleUnitColumns(store.database.connection);
       store.database.exec('ALTER TABLE runs DROP COLUMN continuation_envelope_json');
-      store.database.exec('ALTER TABLE runs DROP COLUMN single_unit_json');
-      store.database.exec('ALTER TABLE groups DROP COLUMN single_unit_json');
-      store.database.exec('ALTER TABLE queue_items DROP COLUMN single_unit_json');
-      store.database.exec(`PRAGMA user_version = ${MIGRATIONS.length - 3}`);
+      const version = MIGRATIONS.findIndex((sql) =>
+        sql.includes('ADD COLUMN continuation_envelope_json'),
+      );
+      expect(version).toBeGreaterThan(0);
+      store.database.exec(`PRAGMA user_version = ${version}`);
       store.database.close();
       store = openStorage(path);
       const loaded = store.runs.loadRun(state.run.id)!;

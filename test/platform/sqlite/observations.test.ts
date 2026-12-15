@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { MIGRATIONS } from '../../../src/platform/sqlite/migrations.ts';
-import { openStorage } from '../../feature/storage.ts';
+import { openStorage, dropProjectOrganization } from '../../feature/storage.ts';
 import { run, step } from '../../feature/runs/helpers.ts';
 import { addItem, emptyQueue } from '../../../src/feature/queue/types/index.ts';
 
@@ -18,6 +18,7 @@ it('migrates an active legacy run and waiting item without enabling observations
     const queue = emptyQueue(state.run.repository, 1000);
     addItem(queue, { pipeline: 'feature', task: 'Legacy queued task' }, 'queued-legacy', 1000);
     storage.queues.saveQueue(queue);
+    dropProjectOrganization(storage.database.connection);
     storage.database.exec(
       'ALTER TABLE runs DROP COLUMN progress_observations_json; ALTER TABLE queue_items DROP COLUMN progress_observations_json;',
     );

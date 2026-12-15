@@ -94,14 +94,14 @@ describe('cumulative unit-plan final-check budget', () => {
   );
 
   it.each(['paused', 'frozen'] as const)(
-    'does not reserve a held %s retry until release, and explicit hold:null starts once',
+    'defers a %s retry until release and starts once when released before retry',
     (hold) => {
       const f = atFinal();
       finishFinal(context(f.state), f.group.slug, f.attempt.seq, [], 700, 'failed');
       transition(f.state, { kind: 'hold', hold }, 2600);
       const spent = finalBudgetSpent(f.group.unitPlan);
       const number = f.group.unitPlan!.final!.attempt;
-      const waiting = transition(f.state, { kind: 'retry', group: f.group.slug, hold }, 2700);
+      const waiting = transition(f.state, { kind: 'retry', group: f.group.slug }, 2700);
       expect(f.group.unitPlan!.final!.status).toBe('pending');
       expect(f.group.unitPlan!.final!.reservedMs).toBe(0);
       expect(f.group.unitPlan!.final!.attempt).toBe(number);
@@ -113,11 +113,8 @@ describe('cumulative unit-plan final-check budget', () => {
       expect(transition(f.state, { kind: 'hold', hold: null }, 2801)).toEqual([]);
       finishFinal(context(f.state), f.group.slug, f.attempt.seq, [], 100, 'failed again');
       transition(f.state, { kind: 'hold', hold }, 2900);
-      const explicit = transition(
-        f.state,
-        { kind: 'retry', group: f.group.slug, hold: null },
-        3000,
-      );
+      expect(transition(f.state, { kind: 'hold', hold: null }, 2950)).toEqual([]);
+      const explicit = transition(f.state, { kind: 'retry', group: f.group.slug }, 3000);
       expect(f.state.run.hold).toBeNull();
       expect(explicit.filter((e) => e.kind === 'run_unit_final')).toHaveLength(1);
       expect(f.group.unitPlan!.final!.status).toBe('running');

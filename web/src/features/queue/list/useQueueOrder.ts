@@ -35,21 +35,11 @@ export function useQueueOrder(
   for (const item of queue.items) if (!shown.includes(item)) shown.push(item);
   const listed = visible === undefined ? shown : shown.filter(visible);
 
-  /** `position` counts the listed items; the request counts all of them, hidden ones included. */
+  const target = (id: string, position: number) => moveTarget(shown, listed, id, position);
   const move = async (id: string, position: number) => {
+    const absolute = target(id, position);
+    if (absolute === null) return;
     const ids = shown.map((item) => item.id);
-    const shownIds = listed.map((item) => item.id);
-    const listedFrom = shownIds.indexOf(id);
-    if (
-      listedFrom === -1 ||
-      position < 1 ||
-      position > shownIds.length ||
-      position - 1 === listedFrom
-    ) {
-      return;
-    }
-    // the item takes the place of the listed neighbour it is dropped on; the hidden ones stay
-    const absolute = ids.indexOf(shownIds[position - 1] as string) + 1;
     setOrder(moveId(ids, ids.indexOf(id), absolute));
     notice.setMessage(null);
     inFlight.current = true;
@@ -65,5 +55,36 @@ export function useQueueOrder(
       setOrder(null);
     }
   };
-  return { shown: listed, move };
+  return {
+    shown: listed,
+    move,
+    canMove: (id: string, position: number) => target(id, position) !== null,
+  };
+}
+
+/** Queue indentation follows after. A parent can also be linked without blocking the child. */
+function precedes(parent: QueueItemView, child: QueueItemView) {
+  return (
+    child.after.some((ref) => ref.kind === 'item' && ref.id === parent.id) ||
+    child.links.some(
+      (link) => link.id === parent.id && (link.kind === 'parent' || link.kind === 'blocked_by'),
+    ) ||
+    parent.linkedBy.some(
+      (link) => link.id === child.id && (link.kind === 'parent' || link.kind === 'blocked_by'),
+    )
+  );
+}
+
+/** Convert a visible position to an absolute one, checking even rows hidden by the author filter. */
+function moveTarget(all: QueueItemView[], listed: QueueItemView[], id: string, position: number) {
+  const item = listed.find((row) => row.id === id);
+  const target = listed[position - 1];
+  if (!item || !target || item === target) return null;
+  const from = all.indexOf(item);
+  const to = all.indexOf(target);
+  const blocked =
+    from > to
+      ? all.slice(to, from).some((row) => precedes(row, item))
+      : all.slice(from + 1, to + 1).some((row) => precedes(item, row));
+  return blocked ? null : to + 1;
 }

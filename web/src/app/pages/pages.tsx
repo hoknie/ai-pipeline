@@ -85,6 +85,7 @@ export function QueueRoute(props: {
   queue: QueueView | null;
   /** The global queue in the global mode; the page shows it instead of the queue of a project. */
   globalQueue: GlobalQueueView | null;
+  projectPaths?: ReadonlySet<string> | null;
   /** The projects of the registry. */
   registry: RepositoryView[];
   now: number;

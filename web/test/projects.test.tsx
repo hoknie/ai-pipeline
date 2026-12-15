@@ -84,6 +84,88 @@ describe('the group Projects', () => {
     await waitFor(() => expect(window.location.hash).toBe('#settings/global/projects/shop'));
   });
 
+  it('creates nested folders in the list, moves a project and drags it back to the root', async () => {
+    const registry = [repositoryView(APP), repositoryView(LIB)];
+    const updateRepository = vi
+      .fn<Api['updateRepository']>()
+      .mockResolvedValueOnce([
+        repositoryView(APP, { folder: 'Work/Services' }),
+        repositoryView(LIB),
+      ])
+      .mockResolvedValueOnce(registry);
+    await show(registry, '#settings/global/projects/app', { updateRepository });
+    expect(within(await projectForm('app')).queryByLabelText('Folder')).toBeNull();
+    for (const name of ['Work', 'Services']) {
+      fireEvent.click(screen.getByRole('button', { name: 'New folder' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'New folder' }));
+      fireEvent.change(dialog.getByLabelText('Folder name'), { target: { value: name } });
+      if (name === 'Services')
+        fireEvent.change(dialog.getByLabelText('Parent folder'), { target: { value: 'Work' } });
+      fireEvent.click(dialog.getByRole('button', { name: 'Create folder' }));
+      await screen.findByText(name);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Move app to folder' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Work/Services' }));
+    const tree = await screen.findByRole('list', { name: 'projects/Work/Services' });
+    expect(updateRepository).toHaveBeenCalledWith(APP, { folder: 'Work/Services' });
+    const row = within(tree).getByRole('button', { name: /app ·/ });
+    const dataTransfer = { setData: vi.fn() };
+    fireEvent.dragStart(row, { dataTransfer });
+    fireEvent.dragOver(screen.getByText('No folder'), { dataTransfer });
+    fireEvent.drop(screen.getByText('No folder'), { dataTransfer });
+    await within(list()).findByRole('button', { name: /app ·/ });
+    expect(updateRepository).toHaveBeenLastCalledWith(APP, { folder: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove empty folder Work/Services' }));
+    expect(screen.queryByText('Services')).toBeNull();
+  });
+
+  it('adds a project directly to a folder in the list', async () => {
+    const app = repositoryView(APP, { folder: 'Work' });
+    const addRepository = vi.fn(async () => [app, repositoryView(LIB, { folder: 'Work' })]);
+    await show([app], '#settings/global/projects', { addRepository });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add project to Work' }));
+    const form = within(await screen.findByRole('form', { name: 'New project' }));
+    fireEvent.change(form.getByLabelText('Path'), { target: { value: LIB } });
+    fireEvent.click(form.getByRole('button', { name: 'Add project' }));
+    await waitFor(() => expect(addRepository).toHaveBeenCalledWith(LIB, { folder: 'Work' }));
+  });
+
+  it('selects, creates and removes distinct tag chips without changing the folder', async () => {
+    const lib = repositoryView(LIB, { tags: ['go'] });
+    const saved = repositoryView(APP, { folder: 'Work/Services', tags: ['go', 'API'] });
+    const updateRepository = vi.fn(async () => [saved, lib]);
+    await show(
+      [repositoryView(APP, { folder: 'Work/Services', tags: ['old'] }), lib],
+      '#settings/global/projects/app',
+      { updateRepository },
+    );
+    const form = within(await projectForm('app'));
+    fireEvent.click(form.getByRole('button', { name: 'Remove tag old' }));
+    fireEvent.click(form.getByRole('button', { name: 'Tags' }));
+    const menu = within(await screen.findByRole('dialog'));
+    fireEvent.click(await menu.findByRole('option', { name: 'go' }));
+    const search = menu.getByRole('combobox');
+    fireEvent.change(search, { target: { value: 'API' } });
+    await menu.findByText('Create tag «API»');
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await form.findByRole('button', { name: 'Remove tag API' });
+    fireEvent.change(search, { target: { value: 'api' } });
+    expect(menu.queryByText('Create tag «api»')).toBeNull();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(updateRepository).toHaveBeenCalledWith(APP, { tags: ['go', 'API'] }),
+    );
+    const tree = await screen.findByRole('list', { name: 'projects/Work/Services' });
+    expect(await within(tree).findByText('API')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search projects' }), {
+      target: { value: 'api' },
+    });
+    expect(screen.queryByRole('button', { name: /lib ·/ })).toBeNull();
+    expect(screen.getByText('Services')).toBeTruthy();
+  });
+
   it('shows the fields and the facts of a project', async () => {
     await show(
       [repositoryView(APP, { color: 'teal', unfinished: 2 })],

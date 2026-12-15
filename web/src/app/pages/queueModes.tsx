@@ -47,7 +47,11 @@ export function AllQueuesRoute(props: QueueRouteProps & { allProjects: AllQueues
 
 /** The queue section in the global mode: one queue over every enabled project. */
 export function GlobalQueueRoute(
-  props: QueueRouteProps & { globalQueue: GlobalQueueView; registry: RepositoryView[] },
+  props: QueueRouteProps & {
+    globalQueue: GlobalQueueView;
+    projectPaths?: ReadonlySet<string> | null;
+    registry: RepositoryView[];
+  },
 ) {
   const { t } = useTranslation();
   return (
@@ -55,6 +59,7 @@ export function GlobalQueueRoute(
       <GlobalQueuePage
         api={props.common.api}
         queue={props.globalQueue}
+        projectPaths={props.projectPaths ?? null}
         projects={props.registry.filter((entry) => entry.enabled !== false)}
         runs={props.common.runs}
         now={props.now}

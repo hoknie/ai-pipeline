@@ -173,21 +173,22 @@ export function RepositoryItem({
 /** The search field on top of the list; the menu would take letters for its typeahead. */
 export function RepositorySearch({
   ref,
+  label,
   query,
   onQuery,
 }: {
   ref: Ref<HTMLInputElement>;
+  label: string;
   query: string;
   onQuery: (query: string) => void;
 }) {
-  const { t } = useTranslation();
   return (
     <Input
       ref={ref}
       type="search"
       value={query}
-      placeholder={t('nav.repositorySearch')}
-      aria-label={t('nav.repositorySearch')}
+      placeholder={label}
+      aria-label={label}
       className="mb-1 h-8"
       onChange={(event) => onQuery(event.target.value)}
       onKeyDown={(event) => {
@@ -227,7 +228,10 @@ export function RepositoryList(props: {
           {t('nav.repositoryAll')}
         </DropdownMenuRadioItem>
       ) : null}
-      <div data-repository-list className="max-h-[calc(3.25rem*5.5)] overflow-y-auto">
+      <div
+        data-repository-list
+        className="max-h-[calc(3.25rem*5.5)] overflow-y-auto overscroll-contain"
+      >
         {matching.map((path) => (
           <RepositoryItem
             key={path}

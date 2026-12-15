@@ -7,6 +7,12 @@ import { notifyError } from '../../shared/lib/browser/notify.ts';
 import { usePreference } from '../../shared/lib/browser/preferences.ts';
 import { useAuthorChoices } from '../../shared/lib/catalog/authors.ts';
 import { displayPaths, waitingByRepository } from '../../shared/lib/catalog/repositories.ts';
+import {
+  matchingProjects,
+  hasFilter,
+  noFilter,
+  type ProjectFilter,
+} from '../../shared/lib/catalog/projectOrganization.ts';
 import { useNotificationCenter } from '../notifications.ts';
 import { useChrome } from './useChrome.ts';
 import { useRouteEffects } from './useRouteEffects.ts';
@@ -36,19 +42,31 @@ export function usePanelData(api: Api, openStream: SocketFactory) {
   const chrome = useChrome(route.view);
   // without an enabled project there is nothing to show in the mode
   const allProjects = allChosen && !addressedRepository && registry.some((entry) => entry.enabled);
+  const [filter, setProjectFilter] = usePreference<ProjectFilter>('projects.filter', noFilter);
+  const { globalQueue } = state;
+  const projects = useMemo(
+    () => projectScope({ registry, runs, globalQueue }, allProjects ? filter : noFilter),
+    [registry, runs, globalQueue, allProjects, filter],
+  );
   // choosing a project leaves the mode
   const setChosen = useCallback(
     (path: string | null) => {
       rememberProject(path);
       setAllChosen(false);
+      setProjectFilter(noFilter);
     },
-    [rememberProject, setAllChosen],
+    [rememberProject, setAllChosen, setProjectFilter],
   );
   const disabled = useMemo(() => {
     const off = new Set(registry.filter((entry) => !entry.enabled).map((entry) => entry.path));
     return (repository: string) => off.has(repository);
   }, [registry]);
-  useRouteEffects(route, runs, selected, setRoute, { allProjects, setChosen, registry, disabled });
+  useRouteEffects(route, projects.runs, selected, setRoute, {
+    allProjects,
+    setChosen,
+    registry,
+    disabled,
+  });
   const notifications = useNotificationCenter(
     runs,
     (item) => setRoute({ view: 'runs', run: item.runId, group: item.slug, step: null, tab: null }),
@@ -64,6 +82,8 @@ export function usePanelData(api: Api, openStream: SocketFactory) {
     rememberProject,
     allProjects,
     setAllProjects: setAllChosen,
+    projects,
+    setProjectFilter,
     onlyReplies,
     setOnlyReplies,
     route,
@@ -75,6 +95,19 @@ export function usePanelData(api: Api, openStream: SocketFactory) {
     waitingRepositories: useMemo(() => waitingByRepository(registry), [registry]),
     repositoryPaths: useMemo(() => displayPaths(registry), [registry]),
   };
+}
+
+function projectScope(
+  state: Pick<ReturnType<typeof useRuns>, 'registry' | 'runs' | 'globalQueue'>,
+  filter: ProjectFilter,
+) {
+  const registry = matchingProjects(state.registry, filter);
+  const paths = hasFilter(filter) ? new Set(registry.map((entry) => entry.path)) : null;
+  const runs = paths ? state.runs.filter((run) => paths.has(run.repository)) : state.runs;
+  const globalCount = paths
+    ? state.globalQueue?.items.filter((item) => paths.has(item.repository)).length
+    : state.globalQueue?.items.length;
+  return { registry, paths, runs, filter, globalCount };
 }
 
 export type PanelData = ReturnType<typeof usePanelData>;
