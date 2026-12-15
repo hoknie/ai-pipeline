@@ -41,6 +41,8 @@ export interface QueueAddRequest extends TaskFields {
   unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   progressObservations?: import('../../runs/types/index.ts').ProgressObservations | undefined;
+  implementationProgress?:
+    import('../../runs/types/index.ts').ImplementationProgressPolicy | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   repository: string;
   /** Tag names of the catalog. */

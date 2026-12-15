@@ -1,7 +1,6 @@
 import { invalid, rejected } from '../../../platform/errors/index.ts';
 import { captureVerificationPolicy } from './verification/policy.ts';
-import type { SingleUnitDescriptor, ImplementationContinuation } from './unit/index.ts';
-import { captureUnitPolicies } from './unit/snapshot.ts';
+import { captureUnitPolicies, type UnitPolicyInput } from './unit/snapshot.ts';
 import { RUN_NAME_LIMIT } from '../../agents/types/index.ts';
 import {
   type DeliveryMode,
@@ -29,11 +28,7 @@ export interface NewGroup {
 }
 
 /** The task a run is created from: what a queue item stands for. */
-export interface RunRequest {
-  progressObservations?: import('./observations/model.ts').ProgressObservations | undefined;
-  unitPlan?: import('./unit-plan/model.ts').UnitPlanPolicy | undefined;
-  implementationContinuation?: ImplementationContinuation | undefined;
-  singleUnit?: SingleUnitDescriptor | undefined;
+export interface RunRequest extends UnitPolicyInput {
   repository: string;
   pipeline: string;
   task?: string | undefined;
@@ -84,11 +79,7 @@ export function runCreated(state: RunState, warnings: string[] = []): RunCreated
   };
 }
 
-export interface NewRun {
-  progressObservations?: import('./observations/model.ts').ProgressObservations | undefined;
-  unitPlan?: import('./unit-plan/model.ts').UnitPlanPolicy | undefined;
-  implementationContinuation?: ImplementationContinuation | undefined;
-  singleUnit?: SingleUnitDescriptor | undefined;
+export interface NewRun extends UnitPolicyInput {
   id: string;
   /** Creation provenance; omitted callers remain unknown rather than becoming ordinary. */
   origin?: RunState['run']['origin'];

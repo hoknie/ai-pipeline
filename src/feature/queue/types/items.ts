@@ -18,6 +18,8 @@ export const QUEUE_PARALLEL_MAX = 20;
 export const QUEUE_SKIPPED_MAX = 10;
 
 export interface QueueItem {
+  implementationProgress?:
+    import('../../runs/types/index.ts').ImplementationProgressPolicy | undefined;
   unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   progressObservations?: import('../../runs/types/index.ts').ProgressObservations | undefined;
@@ -116,6 +118,7 @@ export interface Queue {
 }
 
 export interface ItemFields {
+  implementationProgress?: QueueItem['implementationProgress'];
   unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   progressObservations?: import('../../runs/types/index.ts').ProgressObservations | undefined;

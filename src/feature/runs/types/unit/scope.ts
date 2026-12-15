@@ -11,14 +11,22 @@ export function singleUnitScope(
   attempt: Attempt,
 ): UnitScope | undefined {
   const unit = group.singleUnit;
-  if (!unit || unit.stepId !== attempt.stepId) return undefined;
+  if (
+    !unit ||
+    (unit.stepId !== attempt.stepId &&
+      !(
+        state.run.implementationProgress?.mode === 'enforce' &&
+        attempt.input.review?.role === 'recovery'
+      ))
+  )
+    return undefined;
   const admission = unit.admissions.find((item) => item.attemptSeq === attempt.seq);
   if (!admission) return undefined;
   const descriptor = admission.assignment ?? unit;
   return {
     runId: state.run.id,
     groupId: group.slug,
-    stepId: unit.stepId,
+    stepId: attempt.stepId,
     unitId: descriptor.unitId,
     planRevision: descriptor.planRevision,
     unitRevision: descriptor.unitRevision,

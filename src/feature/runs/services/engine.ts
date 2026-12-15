@@ -125,7 +125,10 @@ export class RunEngine {
   async apply(state: RunState, event: Event): Promise<void> {
     const previousTerminal =
       (state.run.singleUnit || state.run.unitPlan) &&
-      (event.kind === 'unit_writer_exited' || event.kind === 'attempt_exited')
+      (event.kind === 'unit_writer_exited' ||
+        event.kind === 'attempt_exited' ||
+        (event.kind === 'verification_finished' &&
+          state.run.implementationProgress?.mode === 'enforce'))
         ? structuredClone(state)
         : undefined;
     const prepared = this.dependencies.verification
@@ -151,10 +154,10 @@ export class RunEngine {
       if (prepared) await prepared.release();
     }
     if (publishObservation(state, event, this.dependencies.publish)) return;
-    // Receipt events carry no scheduling effects. A failed observer cannot strand a
-    // durable reservation before its caller transfers it to the physical owner.
+    // Most receipt events only publish evidence. A pre-review stop must reach the
+    // runtime after its intent is durable, before any replacement is scheduled.
     if (
-      event.kind.startsWith('verification_') ||
+      (event.kind.startsWith('verification_') && !effects.some((e) => e.kind === 'stop_attempt')) ||
       (event.kind.startsWith('unit_') &&
         event.kind !== 'unit_writer_exited' &&
         event.kind !== 'unit_final_finished')

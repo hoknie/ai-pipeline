@@ -14,8 +14,10 @@ export function observationsView(state: RunState, slug: string, seq?: number): O
     seq === undefined ? group.attempts.at(-1) : group.attempts.find((a) => a.seq === seq);
   if (seq !== undefined && !attempt) throw rejected('observation scope not found');
   const enabled = state.run.progressObservations?.v === 1;
+  const policy = state.run.implementationProgress;
   const observations =
     enabled && attempt?.observations ? structuredClone(attempt.observations) : null;
+  const decision = enabled && policy?.v === 1 && policy.mode !== 'off' && attempt?.progressDecision;
   const unknownFields = ['inference', 'network', 'compaction_advisory'];
   if (observations?.durations.inference !== undefined)
     unknownFields.splice(unknownFields.indexOf('inference'), 1);
@@ -46,12 +48,14 @@ export function observationsView(state: RunState, slug: string, seq?: number): O
     attempt: attempt?.seq ?? null,
     status: !enabled ? 'off' : observations ? 'observed' : 'empty',
     observations,
+    ...(decision ? { decision: structuredClone(decision) } : {}),
     unknownFields,
     references: observationReferences(
       state,
       slug,
       attempt?.seq ?? null,
       observations?.progress ?? [],
+      decision ? decision.refs : [],
     ),
   };
 }

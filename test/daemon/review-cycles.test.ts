@@ -5,6 +5,7 @@ import type { RunCreated } from '../../src/presentation/ipc/contract/index.ts';
 import { settle, startRun } from './harness.ts';
 import { add, allRuns, queueOf, start, waitQueue } from './queue-harness.ts';
 import { CONFIG, finding } from '../feature/runs/review/helpers.ts';
+import { progressFirst, reviewFirst } from '../feature/runs/progress-recovery-helpers.ts';
 
 const implementation = (repair = false) => ({
   files: ['form.ts'],
@@ -16,6 +17,10 @@ const implementation = (repair = false) => ({
 const rejected = { verdict: 'rejected', review: { findings: [finding()], resolved: [] } };
 
 describe('managed review integration', () => {
+  it('shares one recovery across SQLite reloads when the implementation check stalls first', () =>
+    progressFirst());
+  it('denies a second check-triggered recovery after review already ran its strategy', () =>
+    reviewFirst());
   it('passes structured reports through real worker MCP, recovers once, escalates and accepts verified closure', async () => {
     const h = await start(CONFIG);
     h.script({
@@ -52,7 +57,16 @@ describe('managed review integration', () => {
       pipeline: 'feature',
       task: 'Preserve form data',
     })) as RunCreated;
-    const result = await h.waitFor(created.runId, (view) => view.finished, 30_000);
+    const result = await h.waitFor(
+      created.runId,
+      (view) => {
+        const group = view.groups[0];
+        if (group?.status === 'failed' || group?.status === 'needs_human')
+          throw new Error(`Unexpected legacy route: ${JSON.stringify(group)}`);
+        return view.finished;
+      },
+      30_000,
+    );
     expect(result.state).toBe('finished');
     const view = await h.group(created.runId, result.groups[0]!.slug);
     expect(view.attempts.filter((item) => item.stepId === 'plan')).toHaveLength(2);
@@ -62,6 +76,8 @@ describe('managed review integration', () => {
       'Types',
     );
     const state = h.running.application.services.runs.states.get(created.runId);
+    expect(state.run.implementationProgress).toBeNull();
+    expect(state.groups[0]!.attempts.every((item) => !item.progressDecision)).toBe(true);
     const last = state.groups[0]!.attempts.filter((item) => item.stepId === 'review').at(-1)!;
     expect(last.input.continuation).toBeDefined();
     expect(last.input.previous).toEqual([]);
@@ -161,7 +177,10 @@ describe('managed review integration', () => {
     });
     const done = await h.waitFor(
       created.runId,
-      (view) => view.repair?.repairs === 1 && view.repair.incident === null,
+      (view) =>
+        view.repair?.incident === null &&
+        !!h.running.application.services.runs.states.get(created.runId).repair?.attempts.at(-1)
+          ?.report,
     );
     expect(done.groups.find((item) => item.slug === 'budget')).toMatchObject({
       status: 'needs_human',
@@ -174,6 +193,8 @@ describe('managed review integration', () => {
       .map((line) => JSON.parse(line));
     expect(calls).toHaveLength(4);
     expect(calls.every((call) => call.result.isError)).toBe(true);
+    for (const call of calls)
+      expect(call.result.content[0].text).not.toMatch(/within \d+ ms|not reachable/);
     expect((await h.group(created.runId, 'budget')).decisions).toEqual([]);
   });
 });

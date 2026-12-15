@@ -21,6 +21,7 @@ import { isCommandAction, planDispatch } from './issuance/plan.ts';
 import { admitUnit } from './unit/admission.ts';
 import { checkContinuationBudget, continuationApplies, unitExitPending } from './unit/budget.ts';
 import { explainFreshUnitConversation } from './unit/conversation.ts';
+import { checkProgressRecovery } from './observations/apply-decision.ts';
 
 export function dispatch(
   states: RunState[],
@@ -32,6 +33,7 @@ export function dispatch(
   for (const state of states) {
     for (const group of allGroups(state)) {
       repairReviewTarget(state, group);
+      if (!state.run.hold && group.status === 'queued') checkProgressRecovery(state, group, now);
       if (state.run.hold === null && group.status === 'queued' && group.pending)
         checkContinuationBudget(state, group, now);
     }

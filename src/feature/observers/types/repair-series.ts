@@ -21,7 +21,9 @@ export function seriesEnd(
   mayWork: boolean,
 ): boolean | null {
   const { series } = repair;
-  if (series === null) return null;
+  // The last admitted worker still owns the incident. Publishing an ignored
+  // series-ended transition here would requeue observation before it could report.
+  if (series === null || repair.incident !== null) return null;
   const stuck = incidents.some(
     (incident) => incident.key === series.last.key || incident.group === series.last.group,
   );

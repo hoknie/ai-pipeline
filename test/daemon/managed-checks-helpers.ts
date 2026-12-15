@@ -10,6 +10,7 @@ import { createWorkerServer } from '../../src/presentation/mcp/worker.ts';
 import type { Send } from '../../src/presentation/mcp/tools.ts';
 import { CONFIG } from '../feature/runs/review/helpers.ts';
 import { startRun, until, type Harness } from './harness.ts';
+import { policy } from './implementation-continuation-helpers.ts';
 
 export const managedConfig = CONFIG.replace(
   'coder: { name: Coder, runtime: opencode, model: anthropic/sonnet }',
@@ -53,12 +54,39 @@ function fakeCalls(h: Harness): { step: string; workerToken: string; cwd: string
     : [];
 }
 
-export async function heldImplementation(h: Harness, groups = 1, observations = false) {
+export const progressConfig = managedConfig.replace(
+  '    feature:\n',
+  '    feature:\n      continuation_envelope: { version: 1 }\n',
+);
+
+export async function heldImplementation(
+  h: Harness,
+  groups = 1,
+  observations = false,
+  progress?: 'off' | 'observe' | 'enforce',
+  maxContinuations = 1,
+) {
   const previous = fakeCalls(h).filter((call) => call.step === 'code').length;
-  h.script({ plan: [{}], code: [{ waitFor: h.gate('implementation'), noReport: true }] });
+  h.script({
+    plan: [{}],
+    code: [{ usage: [{ input: 5, output: 7 }], waitFor: h.gate('implementation'), noReport: true }],
+  });
   const created = await startRun(h, {
     repository: h.repo,
     pipeline: 'feature',
+    ...(progress
+      ? {
+          implementationProgress: { v: 1 as const, mode: progress },
+          implementationContinuation: {
+            ...policy,
+            attemptTimeoutMs: 90000,
+            unitWallMs: 500000,
+            stepWallMs: 500000,
+            stepAgentMs: 500000,
+            maxContinuations,
+          },
+        }
+      : {}),
     ...(observations
       ? {
           progressObservations: { v: 1 as const },

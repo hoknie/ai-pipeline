@@ -1,5 +1,5 @@
 import { DELIVERY_MODES } from '../../swarm-config/types/index.ts';
-import { ON_LIMIT_MODES } from '../../runs/types/index.ts';
+import { ON_LIMIT_MODES, readImplementationProgress } from '../../runs/types/index.ts';
 import type { Database, Row } from '../../../platform/sqlite/index.ts';
 import { json, nullable, parse, text } from '../../../platform/sqlite/index.ts';
 import { QUEUE_SCOPES } from '../../swarm-config/types/index.ts';
@@ -111,8 +111,8 @@ export class QueueRepository {
         );
       this.database.prepare('DELETE FROM queue_items WHERE repository = ?').run(queue.repository);
       const insert = this.database.prepare(
-        `INSERT INTO queue_items (id, repository, position, pipeline, task, groups_json, title, error, created_at, auto_deliver, tags_json, inherit_tags, skip_json, delivery_mode, run_id, postponed, number, variant, global_position, provider, author_id, created_by_system, delivery_branch_json, single_unit_json, implementation_continuation_json, unit_plan_json, progress_observations_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO queue_items (id, repository, position, pipeline, task, groups_json, title, error, created_at, auto_deliver, tags_json, inherit_tags, skip_json, delivery_mode, run_id, postponed, number, variant, global_position, provider, author_id, created_by_system, delivery_branch_json, single_unit_json, implementation_continuation_json, unit_plan_json, progress_observations_json, implementation_progress_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       queue.items.forEach((item, position) => {
         this.links.replaceSource(
@@ -149,6 +149,7 @@ export class QueueRepository {
           json(item.implementationContinuation ?? null),
           json(item.unitPlan ?? null),
           json(item.progressObservations ?? null),
+          json(item.implementationProgress ?? null),
         );
       });
     }
@@ -267,7 +268,12 @@ function hydrateGlobalFilter(value: unknown): GlobalQueue['filter'] {
 }
 
 function hydrateItem(item: Row, after: string[]): QueueItem {
+  const policy = nullable<unknown>(item.implementation_progress_json ?? null);
+  const observations = nullable<NonNullable<QueueItem['progressObservations']>>(
+    item.progress_observations_json ?? null,
+  );
   return {
+    ...(policy === null ? {} : { implementationProgress: readImplementationProgress(policy) }),
     id: String(item.id),
     number: Number(item.number),
     pipeline: String(item.pipeline),
@@ -277,13 +283,7 @@ function hydrateItem(item: Row, after: string[]): QueueItem {
     createdBySystem: Number(item.created_by_system ?? 0) === 1,
     task: text(item.task ?? null),
     groups: nullable(item.groups_json ?? null),
-    ...(item.progress_observations_json && item.progress_observations_json !== 'null'
-      ? {
-          progressObservations: parse<NonNullable<QueueItem['progressObservations']>>(
-            item.progress_observations_json,
-          ),
-        }
-      : {}),
+    ...(observations ? { progressObservations: observations } : {}),
     ...(item.unit_plan_json && item.unit_plan_json !== 'null'
       ? { unitPlan: parse<NonNullable<QueueItem['unitPlan']>>(item.unit_plan_json) }
       : {}),

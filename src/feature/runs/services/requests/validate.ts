@@ -28,7 +28,8 @@ export function validateRunInput(config: ResolvedConfig, params: RunRequest): vo
     params.singleUnit === undefined &&
     params.unitPlan === undefined &&
     params.implementationContinuation === undefined &&
-    params.progressObservations === undefined
+    params.progressObservations === undefined &&
+    params.implementationProgress === undefined
   )
     return;
   const variant = params.variant ?? DEFAULT_VARIANT;

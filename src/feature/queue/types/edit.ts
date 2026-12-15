@@ -90,6 +90,9 @@ export function addItem(
     deliveryBranch: fields.deliveryBranch ? { ...fields.deliveryBranch } : null,
     ...(fields.singleUnit ? { singleUnit: structuredClone(fields.singleUnit) } : {}),
     ...(fields.unitPlan ? { unitPlan: structuredClone(fields.unitPlan) } : {}),
+    ...(fields.implementationProgress
+      ? { implementationProgress: { ...fields.implementationProgress } }
+      : {}),
     ...(fields.progressObservations
       ? { progressObservations: structuredClone(fields.progressObservations) }
       : {}),

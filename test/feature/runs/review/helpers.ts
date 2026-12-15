@@ -34,7 +34,12 @@ export function report(state: RunState, value: Report): void {
 }
 
 export function complete(state: RunState, value: Report): void {
-  const seq = runningAttempt(state).seq;
+  const { seq, input, resumeSession } = runningAttempt(state);
+  const sessionId = resumeSession ?? `s-${seq}`;
+  if (input.singleUnit) {
+    transition(state, { kind: 'unit_spawn_claimed', scope: input.singleUnit }, 1900);
+    transition(state, { kind: 'attempt_session', group: 'group-1', seq, sessionId }, 1901);
+  }
   report(state, value);
   const effects = transition(
     state,
@@ -42,7 +47,13 @@ export function complete(state: RunState, value: Report): void {
       kind: 'attempt_exited',
       group: 'group-1',
       seq,
-      exit: { sessionId: `s-${seq}`, usage: null, failure: null, outsideChanges: [] },
+      exit: {
+        sessionId,
+        usage: input.singleUnit ? { inputTokens: 5, outputTokens: 1 } : null,
+        ...(input.singleUnit ? { writerTreeExited: true, writerElapsedMs: 10 } : {}),
+        failure: null,
+        outsideChanges: [],
+      },
     },
     2000,
   );

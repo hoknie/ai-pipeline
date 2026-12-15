@@ -67,6 +67,7 @@ export interface AttemptObservations {
 }
 
 export interface ObservationsView {
+  decision?: import('./stored-decision.ts').StoredProgressDecision;
   v: 1;
   runId: string;
   group: string;

@@ -10,11 +10,16 @@ export function observationRollback(state: RunState): () => void {
         group.attempts.map((attempt) => ({
           attempt,
           observations: structuredClone(attempt.observations),
+          decision: structuredClone(attempt.progressDecision),
         })),
       )
     : [];
   return () => {
-    for (const { attempt, observations } of before) attempt.observations = observations;
+    for (const { attempt, observations, decision } of before) {
+      attempt.observations = observations;
+      if (decision) attempt.progressDecision = decision;
+      else delete attempt.progressDecision;
+    }
   };
 }
 

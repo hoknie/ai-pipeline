@@ -110,6 +110,9 @@ describe('progress is derived only from accepted canonical records', () => {
     run(0, 1, 'tree0', 'a');
     run(1, 1, 'tree0', 'a');
     expect(f.attempt.observations.activity.repeated_check).toBe(1);
+    // P.6 repeat counters alone never opt an existing run into policy or recovery.
+    expect(f.attempt.progressDecision).toBeUndefined();
+    expect(f.attempt.status).toBe('running');
     expect(f.attempt.observations.progress).toHaveLength(1);
     run(2, 1, 'tree0', 'b');
     expect(f.attempt.observations.progress).toContainEqual({

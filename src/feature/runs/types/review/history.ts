@@ -23,7 +23,7 @@ export function escalatedSpecialist(
     (item) => item.onReject?.goto === stepId && item.onReject?.review?.escalationSpecialist,
   );
   const slug = reviewer?.onReject?.review?.escalationSpecialist;
-  return slug && reviewer && recoveryUsed(group, reviewer.id)
+  return slug && reviewer && recoveryUsed(group, reviewer.id, true)
     ? stepSpecialist(run.config, { specialist: slug })
     : undefined;
 }
@@ -49,10 +49,12 @@ export function openFindings(
   return reviewHistory(group, reviewerStep, before).at(-1)?.report?.review?.findings ?? [];
 }
 
-export function recoveryUsed(group: Group, reviewerStep: string): boolean {
+export function recoveryUsed(group: Group, reviewerStep: string, reviewOnly = false): boolean {
   return group.attempts.some(
     (item) =>
-      item.input.review?.role === 'recovery' && item.input.review.reviewerStep === reviewerStep,
+      item.input.review?.role === 'recovery' &&
+      item.input.review.reviewerStep === reviewerStep &&
+      (!reviewOnly || !item.input.review.progressRecovery),
   );
 }
 
@@ -142,6 +144,10 @@ export function reviewAssignment(
   )?.report?.strategy;
   return {
     role,
+    ...(role === 'recovery' &&
+    (pending.progressRecovery || (continuing && last?.input.review?.progressRecovery))
+      ? { progressRecovery: pending.progressRecovery ?? last?.input.review?.progressRecovery }
+      : {}),
     revision: {
       run: run.id,
       group: group.slug,

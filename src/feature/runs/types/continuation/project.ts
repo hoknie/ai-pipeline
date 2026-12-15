@@ -51,7 +51,7 @@ export function projectContinuation(
       kind: 'review',
       source: { kind: 'review' },
       authority: 'canonical',
-      value: canonicalReview(input.review),
+      value: canonicalReview(input.review, group),
     });
   records.push(...advisoryRecords([...latest.values()], group, summary));
   records.push(...humanMessages(group, pending));
@@ -153,9 +153,21 @@ function advisoryRecords(
 }
 
 /** An assignment is daemon-owned; copied model assertions are not. */
-function canonicalReview(review: NonNullable<StepInput['review']>) {
+function canonicalReview(review: NonNullable<StepInput['review']>, group: Group) {
+  const marker = review.progressRecovery;
+  const decision =
+    marker && group.attempts.find((a) => a.seq === marker.sourceSeq)?.progressDecision;
   return structuredClone({
     role: review.role,
+    ...(marker && decision?.id === marker.decisionId
+      ? {
+          progressRecovery: {
+            ...marker,
+            reason: decision.reason,
+            refs: decision.refs,
+          },
+        }
+      : {}),
     reviewerStep: review.reviewerStep,
     revision: review.revision,
     findings: review.findings,
