@@ -15,14 +15,21 @@ const absolute = (field: string) =>
 
 const name = z.string().trim().min(1).max(80);
 
+const organization = {
+  folder: z.string().trim().min(1).max(512).nullable().optional(),
+  tags: z.array(z.string().trim().min(1).max(64)).max(64).optional(),
+};
+
 const addBody = z.strictObject({
   path: absolute('path'),
+  ...organization,
   name: name.optional(),
   slug: z.string().min(1).optional(),
   color: z.string().min(1).optional(),
 });
 
 const updateBody = z.strictObject({
+  ...organization,
   name: name.nullable().optional(),
   slug: z.string().min(1).optional(),
   enabled: z.boolean().optional(),

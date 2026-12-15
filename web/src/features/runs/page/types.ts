@@ -7,6 +7,7 @@ import type { RunLinkChoices } from '../links/RunLinks.tsx';
 
 export interface RunsPageProps {
   api: Api;
+  projectPaths?: ReadonlySet<string> | null;
   runs: RunView[];
   loaded: boolean;
   /** Whether the run of the address is listed, being fetched by id, or unknown to the daemon. */

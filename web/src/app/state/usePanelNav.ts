@@ -11,8 +11,10 @@ import { useImprovementAvailability } from '../../shared/lib/improvements/availa
 /** The properties of the navigation strip: tabs, counters and the repository menu. */
 export function usePanelNav(panel: PanelData, actions: RepositoryActions): NavProps {
   const { route, setRoute, allProjects, chrome } = panel;
-  const { runs, selected, queue } = panel.state;
-  const { working, waiting } = navRunCounts(runsOf(runs, allProjects ? null : selected));
+  const { selected, queue } = panel.state;
+  const { working, waiting } = navRunCounts(
+    runsOf(panel.projects.runs, allProjects ? null : selected),
+  );
   const improvementsEnabled = useImprovementAvailability().status === 'enabled';
   const destination = (view: View) => {
     const target = tabRoute(view, route, panel.lastRun.current);
@@ -35,7 +37,9 @@ export function usePanelNav(panel: PanelData, actions: RepositoryActions): NavPr
       paths: panel.repositoryPaths,
       selected,
       allProjects,
-      onAllProjects: () => void actions.selectAllProjects(),
+      registry: panel.state.registry,
+      filter: panel.projects.filter,
+      onAllProjects: (filter) => void actions.selectAllProjects(filter),
       waiting: panel.waitingRepositories,
       onSelect: (path) => void actions.selectRepository(path),
       onAdd: actions.addRepository,
@@ -44,7 +48,7 @@ export function usePanelNav(panel: PanelData, actions: RepositoryActions): NavPr
     working,
     waiting,
     queued:
-      panel.state.globalQueue?.items.length ??
+      panel.projects.globalCount ??
       (allProjects ? queuedInProjects(panel) : (queue?.items.length ?? 0)),
     onPalette: () => chrome.setPalette(true),
     // on the page of a new task the button moves the focus to its form instead of opening the dialog
@@ -68,7 +72,7 @@ type RepositoryActions = ReturnType<typeof useRepositoryActions>;
 
 /** The tasks waiting in the queues of every enabled project. */
 function queuedInProjects(panel: PanelData): number {
-  const enabled = new Set(panel.state.repositories);
+  const enabled = panel.projects.paths ?? new Set(panel.state.repositories);
   let sum = 0;
   for (const [repository, view] of panel.state.queues) {
     if (enabled.has(repository)) sum += view.items.length;

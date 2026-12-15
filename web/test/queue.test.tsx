@@ -897,6 +897,27 @@ describe('automatic delivery switch', () => {
 });
 
 describe('items', () => {
+  it('opens task details from the row, preserves a draft on Escape and cancels explicitly', async () => {
+    show(queueOf({ items: [queueItem('q1', 'Task', 1)] }));
+    const task = await screen.findByRole('listitem');
+    fireEvent.click(task);
+    const dialog = await screen.findByRole('dialog', { name: 'Task' });
+    expect(dialog.classList.contains('w-full')).toBe(true);
+    const field = within(dialog).getByLabelText('Task text');
+    expect(field.closest('.overflow-y-auto')?.className).toContain('max-h-');
+    const source = markdownSource(field);
+    expect(source.className).toContain('max-h-');
+    setMarkdown(source, 'Changed');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.keyDown(task, { key: 'Enter' });
+    expect(markdownValue(await screen.findByLabelText('Task text'))).toBe('Changed');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(task);
+    expect(markdownValue(await screen.findByLabelText('Task text'))).toBe('Task');
+  });
+
   it('has no "Add and continue" in the form of an existing task', async () => {
     show(queueOf({ items: [queueItem('q1', 'Task', 1)] }));
     await screen.findByRole('list', { name: 'tasks in the queue' });
@@ -1098,7 +1119,7 @@ describe('items', () => {
     expect(screen.queryByRole('combobox', { name: 'Repository' })).toBeNull();
   });
 
-  it('edits in place and keeps the draft over events', async () => {
+  it('edits in a side panel and keeps the draft over events', async () => {
     const api = show();
     await screen.findByRole('list', { name: 'tasks in the queue' });
     fireEvent.click(
@@ -1366,6 +1387,34 @@ describe('order', () => {
     fireEvent.dragOver(to, { dataTransfer: transfer, clientY });
     return () => fireEvent.drop(to, { dataTransfer: transfer, clientY });
   }
+
+  it('rejects crossing a waiting predecessor in either direction but allows unrelated moves', async () => {
+    const api = show(
+      queueOf({ items: [model(), queueItem('other', 'Other', 2), apiItem(), uiItem()] }),
+    );
+    await screen.findByRole('list', { name: 'tasks in the queue' });
+    const drop = drag(row('API'), row('Schema'), -1);
+    expect(row('Schema').className).not.toContain('border-t-primary');
+    drop();
+    fireEvent.keyDown(row('UI'), { key: 'ArrowUp', altKey: true });
+    fireEvent.keyDown(row('API'), { key: 'ArrowDown', altKey: true });
+    expect(api.queueEdit).not.toHaveBeenCalled();
+    expect(labels()).toEqual(['1. Schema', '2. Other', '3. API', '4. UI']);
+    drag(row('API'), row('Other'), -1)();
+    await waitFor(() => expect(api.queueEdit).toHaveBeenCalledWith('q2', { position: 2 }));
+  });
+
+  it('keeps an explicit parent before a child even without a blocking dependency', async () => {
+    const child = queueItem('child', 'Child', 2, {
+      links: [
+        { kind: 'parent', ref: 'item', id: 'q1', number: 1, title: 'Schema', repository: '/repo' },
+      ],
+    });
+    const api = show(queueOf({ items: [model(), child] }));
+    await screen.findByRole('list', { name: 'tasks in the queue' });
+    drag(row('Child'), row('Schema'), -1)();
+    expect(api.queueEdit).not.toHaveBeenCalled();
+  });
 
   it('drags C above A: the order changes at once and is sent as a position', async () => {
     let finish: (queue: ReturnType<typeof queueOf>) => void = () => undefined;
@@ -2244,11 +2293,7 @@ describe('dependencies in the list', () => {
     await screen.findByRole('list', { name: 'tasks in the queue' });
     const li = row('Schema');
     expect(li.querySelector('[data-readiness="ready"]')).toBeTruthy();
-    expect(
-      [...li.querySelectorAll('[data-state]')].filter(
-        (node) => !node.matches('[aria-label^="Pipeline"]') && !node.closest('[data-actions]'),
-      ),
-    ).toEqual([]);
+    expect(li.querySelector('[data-dependencies]')).toBeNull();
     expect(li.className).not.toContain('border-destructive');
   });
 
@@ -2393,14 +2438,11 @@ describe('queue layout', () => {
       items: items('A'),
     });
 
-  it('puts the controls in a column and the runs in a grid in a wide window', async () => {
+  it('puts the controls at the top and the runs in a grid in a wide window', async () => {
     restore = setWindowWidth(1600);
     show(running());
     const controls = await screen.findByRole('region', { name: 'queue controls' });
-    expect(controls.parentElement?.parentElement?.className).toContain(
-      'lg:grid-cols-[18rem_minmax(0,1fr)]',
-    );
-    expect(controls.parentElement?.parentElement?.previousElementSibling).toBeNull();
+    expect(controls.parentElement?.parentElement?.className).toContain('flex-col');
     expect(within(controls).getByRole('button', { name: 'Start' })).toBeTruthy();
     expect(within(controls).getByRole('button', { name: 'Pause' })).toBeTruthy();
     expect(within(controls).getByLabelText('Parallelism')).toBeTruthy();
@@ -2432,25 +2474,16 @@ describe('queue controls block', () => {
     show(queueOf({ items: items('A') }));
     const block = await controlsBlock();
     expect(block.getByText('Stopped')).toBeTruthy();
-    expect(
-      block
-        .getAllByRole('button')
-        .map((b) => b.textContent)
-        .filter((text) => text !== ''),
-    ).toEqual(['New task', 'Start', 'Pause']);
+    for (const name of ['New task', 'Start', 'Pause', 'Queue controls']) {
+      expect(block.getByRole('button', { name }).querySelector('svg')).toBeTruthy();
+    }
     expect(block.getByLabelText('Parallelism')).toBeTruthy();
-    expect(block.getByRole('link', { name: 'Queue settings' }).getAttribute('href')).toBe(
+    fireEvent.click(block.getByRole('button', { name: 'Queue controls' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Queue controls' }));
+    expect(dialog.getByText('Waiting to start')).toBeTruthy();
+    expect(dialog.getByRole('link', { name: 'Queue settings' }).getAttribute('href')).toBe(
       '#settings/project/queue',
     );
-  });
-
-  it('puts the primary «New task» button alone on its row', async () => {
-    show(queueOf({ items: items('A') }));
-    const block = await controlsBlock();
-    const button = block.getByRole('button', { name: 'New task' });
-    expect(button.parentElement?.querySelectorAll('button').length).toBe(1);
-    expect(button.className).toContain('bg-primary');
-    expect(block.getByRole('button', { name: 'Start' }).className).not.toContain('bg-primary');
   });
 
   it('has none of the modes of the queue', async () => {
@@ -2471,7 +2504,8 @@ describe('queue controls block', () => {
   it('opens the group Queue of the settings from the link', async () => {
     show(queueOf());
     const block = await controlsBlock();
-    fireEvent.click(block.getByRole('link', { name: 'Queue settings' }));
+    fireEvent.click(block.getByRole('button', { name: 'Queue controls' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Queue settings' }));
     await waitFor(() => expect(window.location.hash).toBe('#settings/project/queue'));
     const modes = within(await screen.findByRole('region', { name: 'queue settings' }));
     for (const name of [
@@ -2721,7 +2755,6 @@ describe('row layout', () => {
     expect(screen.queryByText('Waits for:')).toBeNull();
     const buttons = [...row.querySelectorAll('[data-actions] button')];
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Edit',
       'Postpone',
       'Run now',
       'Remove',

@@ -13,7 +13,27 @@ import {
 import type { RegistryService } from './registry.ts';
 
 /** The attributes `repository_add` may give a new project. */
-export type NewProject = Pick<ProjectChanges, 'name' | 'slug' | 'color'>;
+export type NewProject = Pick<ProjectChanges, 'name' | 'slug' | 'color' | 'folder' | 'tags'>;
+
+function organization(changes: ProjectChanges) {
+  const result: Pick<KnownRepository, 'folder' | 'tags'> = {};
+  if (changes.folder !== undefined) {
+    const parts = changes.folder?.split('/').map((part) => part.trim());
+    if (parts?.some((part) => !part || part === '.' || part === '..' || /[\r\n]/.test(part)))
+      throw rejected('Invalid project folder');
+    result.folder = parts?.join('/') ?? null;
+  }
+  if (changes.tags !== undefined) {
+    const tags = new Map<string, string>();
+    for (const value of changes.tags) {
+      const tag = value.trim();
+      if (!tag || /[,\r\n]/.test(tag)) throw rejected('Invalid project tag');
+      if (!tags.has(tag.toLowerCase())) tags.set(tag.toLowerCase(), tag);
+    }
+    result.tags = [...tags.values()];
+  }
+  return result;
+}
 
 /** Adding a project with its attributes and changing the attributes of a known one. */
 export class ProjectService {
@@ -34,7 +54,12 @@ export class ProjectService {
     const name = attributes.name === undefined ? null : checkName(attributes.name);
     const color = attributes.color === undefined ? null : checkColor(attributes.color);
     const slug = attributes.slug === undefined ? undefined : this.freeOf(attributes.slug, root);
-    this.registry.remember(root, { name, color, ...(slug === undefined ? {} : { slug }) });
+    this.registry.remember(root, {
+      name,
+      color,
+      ...organization(attributes),
+      ...(slug === undefined ? {} : { slug }),
+    });
     return root;
   }
 
@@ -44,6 +69,7 @@ export class ProjectService {
     const current = this.registry.entry(root)!;
     const next: KnownRepository = {
       ...current,
+      ...organization(changes),
       ...(changes.name === undefined ? {} : { name: checkName(changes.name) }),
       ...(changes.slug === undefined ? {} : { slug: this.freeOf(changes.slug, root) }),
       ...(changes.enabled === undefined ? {} : { enabled: changes.enabled }),

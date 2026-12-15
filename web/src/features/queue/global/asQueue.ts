@@ -44,14 +44,14 @@ export function repositoryOf(queue: GlobalQueueView, id: string): string {
 
 /** A task of the global queue is handled through the api, line, pipelines and parents of its project. */
 export function globalScope(
-  api: Api,
+  apiFor: (repository: string) => Api,
   queue: GlobalQueueView,
   pipelines: ReadonlyMap<string, PipelinesView>,
   runs: readonly RunView[],
 ): ItemScope {
   const of = (item: { id: string }) => repositoryOf(queue, item.id);
   return {
-    apiOf: (item) => api.forRepository(of(item)),
+    apiOf: (item) => apiFor(of(item)),
     queueOf: (item) => lineOf(queue, of(item)),
     pipelinesOf: (item) => pipelines.get(of(item)) ?? null,
     runs,

@@ -7,10 +7,12 @@ import { useListDrag } from '../../../shared/lib/browser/useListDrag.ts';
 export function useQueueDrag(
   shown: QueueItemView[],
   move: (id: string, position: number) => Promise<void>,
+  canMove: (id: string, position: number) => boolean,
 ) {
   const drag = useListDrag(
     shown.map((item) => item.id),
     move,
+    canMove,
   );
   return {
     ...drag,

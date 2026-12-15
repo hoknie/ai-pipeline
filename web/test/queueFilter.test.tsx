@@ -32,12 +32,12 @@ function show(queue = queueOf(), overrides = {}) {
 const block = () => screen.findByLabelText('take filter');
 
 describe('take filter block', () => {
-  it('stands above the queue controls and is collapsed while the filter is empty', async () => {
+  it('sits below the queue controls and is collapsed while the filter is empty', async () => {
     show();
     const filter = await block();
     const controls = await screen.findByLabelText('queue controls');
     expect(
-      filter.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING,
+      controls.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(within(filter).getByRole('button', { name: /Take filter/ })).toBeTruthy();
     expect(within(filter).queryByText('Reset')).toBeNull();
@@ -62,7 +62,9 @@ describe('take filter block', () => {
     show(queueOf(), { queueSettings });
     const filter = await block();
     fireEvent.click(within(filter).getByRole('button', { name: /Take filter/ }));
-    fireEvent.click(await within(filter).findByRole('combobox', { name: 'Pipeline' }));
+    const trigger = await within(filter).findByRole('combobox', { name: 'Pipeline' });
+    expect(trigger.textContent).toBe('Pipeline');
+    fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole('option', { name: /feature/ }));
     await waitFor(() =>
       expect(queueSettings).toHaveBeenCalledWith({ filter: { pipelines: ['feature'] } }),

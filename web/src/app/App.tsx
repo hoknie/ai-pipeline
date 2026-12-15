@@ -63,7 +63,7 @@ function Panel({ api, openStream = browserSocket }: { api: Api; openStream?: Soc
           <AppShell
             footer={
               <StatusBar
-                runs={state.runs}
+                runs={panel.projects.runs}
                 selected={state.selected}
                 allProjects={panel.allProjects}
                 connection={state.connection}

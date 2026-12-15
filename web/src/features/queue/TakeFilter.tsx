@@ -1,3 +1,4 @@
+import { GitBranch, Tags } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../../shared/api/api.ts';
@@ -58,6 +59,7 @@ export function TakeFilter({
       onReset={() => void change({ pipelines: [], tags: [] })}
     >
       <FilterField
+        icon={GitBranch}
         label={t('queue.filter.pipelines')}
         options={pipelineOptions}
         selected={shown.pipelines}
@@ -66,6 +68,7 @@ export function TakeFilter({
         disabled={locked}
       />
       <FilterField
+        icon={Tags}
         label={t('queue.filter.tags')}
         options={tagOptions}
         selected={shown.tags}

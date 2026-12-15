@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from './render.tsx';
+import { cleanup, fireEvent, render, screen, within } from './render.tsx';
 import { vi } from 'vitest';
 import { App } from '../src/app/App.tsx';
 import { fakeApi, openFake } from './fixtures.ts';
@@ -14,12 +14,7 @@ export async function warmUp(): Promise<void> {
   window.location.hash = '#queue';
   render(<App api={fakeApi()} openStream={openFake} />);
   const controls = await screen.findByLabelText('queue controls');
-  await waitFor(() => {
-    const button = controls.querySelector<HTMLButtonElement>('button');
-    if (!button) throw new Error('no button');
-  });
-  const open = [...controls.querySelectorAll('button')].find((b) => b.textContent === 'New task');
-  if (open) fireEvent.click(open);
+  fireEvent.click(within(controls).getByRole('button', { name: 'New task' }));
   await screen.findByLabelText('Task text');
   window.location.hash = '#specialists';
   await screen.findByText('CODER').catch(() => undefined);

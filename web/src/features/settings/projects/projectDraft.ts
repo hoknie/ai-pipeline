@@ -25,6 +25,7 @@ export interface ProjectDraft {
   slug: string;
   enabled: boolean;
   color: string | null;
+  tags: string[];
 }
 
 export const draftOf = (project: RepositoryView): ProjectDraft => ({
@@ -32,12 +33,15 @@ export const draftOf = (project: RepositoryView): ProjectDraft => ({
   slug: project.slug,
   enabled: project.enabled,
   color: project.color,
+  tags: project.tags ?? [],
 });
 
 /** The fields of the draft that differ from the project; an empty name drops the name. */
 export function changesOf(project: RepositoryView, draft: ProjectDraft): ProjectChanges {
+  const tags = draft.tags;
   const name = draft.name.trim() === '' ? null : draft.name.trim();
   return {
+    ...(JSON.stringify(tags) !== JSON.stringify(project.tags ?? []) ? { tags } : {}),
     ...(name !== project.name ? { name } : {}),
     ...(draft.slug.trim() !== project.slug ? { slug: draft.slug.trim() } : {}),
     ...(draft.enabled !== project.enabled ? { enabled: draft.enabled } : {}),
@@ -45,10 +49,11 @@ export function changesOf(project: RepositoryView, draft: ProjectDraft): Project
   };
 }
 
-export type ProjectField = 'name' | 'slug' | 'color' | 'path';
+export type ProjectField = 'name' | 'slug' | 'color' | 'path' | 'tags';
 
 /** The field a refusal of the daemon is about; null when it is about the project as a whole. */
 export function fieldOfError(message: string): ProjectField | null {
+  if (/tags?\b/i.test(message)) return 'tags';
   if (/slug/i.test(message)) return 'slug';
   if (/color/i.test(message)) return 'color';
   if (/name/i.test(message)) return 'name';
@@ -69,9 +74,14 @@ export function sortedProjects(registry: readonly RepositoryView[]): RepositoryV
 export function projectMatches(project: RepositoryView, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase();
   if (needle === '') return true;
-  return [project.label, project.slug, project.path, project.displayPath].some((text) =>
-    text.toLocaleLowerCase().includes(needle),
-  );
+  return [
+    project.label,
+    project.slug,
+    project.path,
+    project.displayPath,
+    project.folder ?? '',
+    ...(project.tags ?? []),
+  ].some((text) => text.toLocaleLowerCase().includes(needle));
 }
 
 /** The directory name the empty name field stands for. */

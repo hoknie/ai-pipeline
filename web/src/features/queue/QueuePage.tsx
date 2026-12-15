@@ -19,7 +19,8 @@ import { QueueRuns } from './QueueRuns.tsx';
 import { QueueLinksContext } from './list/links.tsx';
 import { related } from './list/links.tsx';
 import { parseParallel } from './ParallelStepper.tsx';
-import { QueueSide } from './QueueSide.tsx';
+import { QueueControls } from './QueueControls.tsx';
+import { TakeFilter } from './TakeFilter.tsx';
 import { StopReason } from './cards/StopReason.tsx';
 
 export { parseParallel };
@@ -73,7 +74,6 @@ function QueueBody({
   const pipelines = usePipelines(api);
   const { bar, itemVisible, runVisible } = useQueueAuthor(api, runs, author, onAuthor);
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [parallel, setParallel] = useState<string | null>(null);
 
   useEffect(() => takeFocusRequest('queue-task', onNewTask), [onNewTask]);
 
@@ -90,47 +90,36 @@ function QueueBody({
 
   return (
     <div className="flex w-full flex-col gap-4 p-4">
-      <div className="grid w-full gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start">
-        <QueueSide
+      <QueueControls {...{ api, queue, onQueue, onError, onNewTask }}>
+        <TakeFilter {...{ api, queue, pipelines, onQueue, onError }} />
+      </QueueControls>
+      {bar}
+      <StopReason queue={queue} />
+      <QueueRuns
+        queue={queue}
+        now={now}
+        api={api}
+        onQueue={onQueue}
+        onError={onError}
+        highlight={linked}
+        visible={runVisible}
+      />
+      <section aria-label={t('queue.waitingLabel')}>
+        <h3 className="mb-2 font-semibold">{t('queue.waiting')}</h3>
+        <QueueList
           api={api}
           queue={queue}
+          runs={runs}
           pipelines={pipelines}
-          parallel={parallel}
-          onParallel={setParallel}
+          now={now}
+          drafts={drafts}
+          onDraft={onDraft}
           onQueue={onQueue}
-          onError={onError}
-          onNewTask={onNewTask}
+          highlight={linked}
+          onHighlight={setHighlight}
+          visible={itemVisible}
         />
-        <div className="flex min-w-0 flex-col gap-4">
-          {bar}
-          <StopReason queue={queue} />
-          <QueueRuns
-            queue={queue}
-            now={now}
-            api={api}
-            onQueue={onQueue}
-            onError={onError}
-            highlight={linked}
-            visible={runVisible}
-          />
-          <section aria-label={t('queue.waitingLabel')}>
-            <h3 className="mb-2 font-semibold">{t('queue.waiting')}</h3>
-            <QueueList
-              api={api}
-              queue={queue}
-              runs={runs}
-              pipelines={pipelines}
-              now={now}
-              drafts={drafts}
-              onDraft={onDraft}
-              onQueue={onQueue}
-              highlight={linked}
-              onHighlight={setHighlight}
-              visible={itemVisible}
-            />
-          </section>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

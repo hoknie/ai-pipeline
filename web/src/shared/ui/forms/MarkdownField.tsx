@@ -18,6 +18,7 @@ interface MarkdownFieldProps {
   placeholder?: string;
   disabled?: boolean;
   grow?: boolean;
+  bounded?: boolean;
 }
 
 function useToggleFocus(
@@ -44,6 +45,7 @@ export function MarkdownField({
   placeholder,
   disabled,
   grow = false,
+  bounded = false,
 }: MarkdownFieldProps) {
   const [source, setSource] = useState(false);
   const [linkView, setLinkView] = useState<EditorView | null>(null);
@@ -66,6 +68,9 @@ export function MarkdownField({
     editor.focus();
   }
   const height = `${Math.max(rows, 2) * 1.25 + 0.75}rem`;
+  const limit = bounded
+    ? 'max-h-[min(42dvh,28rem)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere]'
+    : undefined;
   return (
     <div className={cn('flex min-w-0 flex-col gap-2', grow && 'flex-1')}>
       <MarkupToolbar
@@ -85,7 +90,7 @@ export function MarkdownField({
           id={id}
           aria-label={label}
           rows={rows}
-          className={grow ? 'flex-1' : undefined}
+          className={grow ? 'flex-1' : limit}
           style={grow ? { minHeight: height } : undefined}
           value={value}
           placeholder={placeholder}
@@ -103,7 +108,8 @@ export function MarkdownField({
           placeholder={placeholder}
           disabled={disabled}
           grow={grow}
-          height={height}
+          height={bounded ? `min(${height}, 42dvh)` : height}
+          className={limit}
           onLink={setLinkView}
         />
       )}

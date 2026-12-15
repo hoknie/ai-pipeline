@@ -42,7 +42,7 @@ export function RunListPane(props: ListPaneProps) {
       </div>
     );
   }
-  if (runs.length === 0) return null;
+  if (runs.length === 0 && !history) return null;
   return (
     <RunList
       showFilters={false}

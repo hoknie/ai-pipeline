@@ -1,3 +1,7 @@
+import { X } from 'lucide-react';
+import { taskNumber } from '../../../shared/lib/format.ts';
+import { Button } from '../../../shared/ui/forms/button.tsx';
+import { SheetClose, SheetContent, SheetTitle } from '../../../shared/ui/overlays/sheet.tsx';
 import { useTranslation } from 'react-i18next';
 import { useContext, useState } from 'react';
 import { QueueMentionTargetContext } from '../../../shared/ui/forms/mentions/TaskMentions.tsx';
@@ -13,7 +17,7 @@ import { itemLabel } from './itemText.ts';
 import { useQueueLinks } from './links.tsx';
 import type { useQueueActions } from './useQueueActions.ts';
 
-function EditForm({
+export function EditSheet({
   scope,
   item,
   editing,
@@ -31,47 +35,65 @@ function EditForm({
   const [original] = useState(() => ({ ...item, links: item.links.map((link) => ({ ...link })) }));
   const queue = scope.queueOf(item);
   return (
-    <QueueForm
-      idPrefix={`edit-${item.id}`}
-      draft={editing}
-      pipelines={scope.pipelinesOf(item)}
-      repository={queue.repository}
-      api={scope.apiOf(item)}
-      autoDeliverDefault={queue.autoDeliver}
-      deliveryModeDefault={queue.deliveryMode}
-      linkChoices={(kind) =>
-        linkTargets(
-          kind,
-          queue,
-          scope.runs,
-          (other) => itemLabel(other, t),
-          original,
-          others.filter((other) => other.repository !== queue.repository),
-        )
-      }
-      locked={item.run !== null}
-      returnedRun={item.run}
-      submitLabel={t('queue.list.save')}
-      onDraft={(draft) => onDraft(`edit:${item.id}`, draft)}
-      onCancel={() => onDraft(`edit:${item.id}`, null)}
-      onSubmit={(fields) => actions.edit(item, fields)}
-    />
+    <SheetContent
+      side="right"
+      aria-describedby={undefined}
+      className="w-full max-w-full gap-0 p-0 md:w-[max(50vw,30rem)]"
+    >
+      <header className="flex items-center gap-2 border-b px-4 py-3">
+        <span className="font-mono text-sm text-muted-foreground">{taskNumber(item.number)}</span>
+        <SheetTitle className="min-w-0 flex-1 truncate text-base" title={itemLabel(item, t)}>
+          {itemLabel(item, t)}
+        </SheetTitle>
+        <SheetClose asChild>
+          <Button variant="ghost" size="icon" aria-label={t('common.close')}>
+            <X aria-hidden />
+          </Button>
+        </SheetClose>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-5">
+        <QueueForm
+          stickyActions
+          idPrefix={`edit-${item.id}`}
+          draft={editing}
+          pipelines={scope.pipelinesOf(item)}
+          repository={queue.repository}
+          api={scope.apiOf(item)}
+          autoDeliverDefault={queue.autoDeliver}
+          deliveryModeDefault={queue.deliveryMode}
+          linkChoices={(kind) =>
+            linkTargets(
+              kind,
+              queue,
+              scope.runs,
+              (other) => itemLabel(other, t),
+              original,
+              others.filter((other) => other.repository !== queue.repository),
+            )
+          }
+          locked={item.run !== null}
+          returnedRun={item.run}
+          submitLabel={t('queue.list.save')}
+          onDraft={(draft) => onDraft(`edit:${item.id}`, draft)}
+          onCancel={() => onDraft(`edit:${item.id}`, null)}
+          onSubmit={(fields) => actions.edit(item, fields)}
+        />
+      </div>
+    </SheetContent>
   );
 }
 
-/** Under a row: the predecessors, a start error, the started run and the edit form. */
+/** Under a row: the predecessors, a start error and the started run. */
 export function RowDetails({
   scope,
   item,
   editing,
   actions,
-  onDraft,
 }: {
   scope: ItemScope;
   item: QueueItemView;
-  editing: QueueDraft | undefined;
+  editing: boolean;
   actions: ReturnType<typeof useQueueActions>;
-  onDraft: (key: string, draft: QueueDraft | null) => void;
 }) {
   const { t } = useTranslation();
   const { started } = actions;
@@ -130,7 +152,6 @@ export function RowDetails({
           </a>
         </p>
       ) : null}
-      {editing ? <EditForm {...{ scope, item, editing, actions, onDraft }} /> : null}
     </>
   );
 }

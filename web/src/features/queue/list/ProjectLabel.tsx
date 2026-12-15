@@ -7,7 +7,7 @@ export function ProjectLabel({ repository }: { repository: string }) {
     <span
       data-project={repository}
       title={repository}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+      className="inline-flex w-fit max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
     >
       {color ? (
         <span
@@ -16,7 +16,7 @@ export function ProjectLabel({ repository }: { repository: string }) {
           style={{ backgroundColor: color }}
         />
       ) : null}
-      {repositoryLabel(repository)}
+      <span className="truncate">{repositoryLabel(repository)}</span>
     </span>
   );
 }

@@ -30,14 +30,14 @@ function newTaskPageProps(panel: PanelData) {
 /** What the lists of specialists and pipelines need of the mode «All projects»; absent outside it. */
 function listProjects(panel: PanelData) {
   if (!panel.allProjects) return undefined;
-  return { registry: panel.state.registry, last: panel.state.selected };
+  return { registry: panel.projects.registry, last: panel.state.selected };
 }
 
 /** What the queue page needs of the mode «All projects»; absent outside it. */
 function allQueuesProps(panel: PanelData, actions: RepositoryActions) {
   if (!panel.allProjects) return undefined;
   return {
-    registry: panel.state.registry,
+    registry: panel.projects.registry,
     queues: panel.state.queues,
     onOpenProject: (path: string) => void actions.openProject(path, 'queue'),
   };
@@ -149,6 +149,7 @@ export function PageSwitch({ panel, actions }: { panel: PanelData; actions: Repo
           common={common}
           queue={state.queue}
           globalQueue={state.globalQueue}
+          projectPaths={panel.projects.paths}
           registry={state.registry}
           now={chrome.now}
           drafts={queueDrafts}
@@ -194,6 +195,7 @@ export function PageSwitch({ panel, actions }: { panel: PanelData; actions: Repo
           onRoute={panel.setRoute}
           repository={state.selected}
           repositoryPaths={panel.repositoryPaths}
+          projectPaths={panel.projects.paths}
           scope={panel.allProjects ? 'all' : 'repository'}
           {...runLinkProps(panel, t)}
           onOpenProject={(path) => void actions.openProject(path, 'queue')}

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { MIGRATIONS } from '../../../src/platform/sqlite/migrations.ts';
-import { openStorage } from '../../feature/storage.ts';
+import { openStorage, dropUnitPlanColumns } from '../../feature/storage.ts';
 import { run, step } from '../../feature/runs/helpers.ts';
 import { addItem, emptyQueue } from '../../../src/feature/queue/types/index.ts';
 
@@ -20,6 +20,7 @@ it('migrates an active pre-continuation run and queued task without inferring a 
     const queue = emptyQueue(state.run.repository, 1000);
     addItem(queue, { pipeline: 'feature', task: 'Queued legacy input' }, 'queued1', 1000);
     store.queues.saveQueue(queue);
+    dropUnitPlanColumns(store.database.connection);
     store.database.exec('ALTER TABLE runs DROP COLUMN implementation_continuation_json');
     store.database.exec('ALTER TABLE queue_items DROP COLUMN implementation_continuation_json');
     const migration = MIGRATIONS.findIndex((sql) =>

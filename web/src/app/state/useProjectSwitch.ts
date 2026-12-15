@@ -1,5 +1,10 @@
 import { useTranslation } from 'react-i18next';
 
+import {
+  hasFilter,
+  noFilter,
+  type ProjectFilter,
+} from '../../shared/lib/catalog/projectOrganization.ts';
 import type { Route } from '../../shared/lib/nav/route.ts';
 import { useConfirm } from '../../shared/ui/overlays/confirm.tsx';
 import type { PanelData } from './usePanelData.ts';
@@ -23,12 +28,14 @@ export function useProjectSwitch(panel: PanelData, reset: () => void) {
       destructive: true,
     }));
   /** Turns the mode «All projects» on; false when the user stays with unsaved edits. */
-  const selectAllProjects = async (): Promise<boolean> => {
-    if (panel.allProjects) return true;
+  const selectAllProjects = async (filter: ProjectFilter = noFilter): Promise<boolean> => {
+    if (panel.allProjects && !hasFilter(filter) && !hasFilter(panel.projects.filter)) return true;
     if (!(await leaveEdits())) return false;
     reset();
     if (route.view === 'queue' && route.repository)
       setRoute({ view: 'queue', run: null, group: null, step: null, tab: null });
+    if (route.view === 'runs' && hasFilter(filter)) setRoute(closedRuns);
+    panel.setProjectFilter(filter);
     panel.setAllProjects(true);
     return true;
   };

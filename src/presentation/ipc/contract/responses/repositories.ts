@@ -5,6 +5,8 @@ export interface RepositoryEntry {
   slug: string | null;
   enabled: boolean;
   color: string | null;
+  folder?: string | null;
+  tags?: string[];
 }
 
 export interface RepositoryView {
@@ -22,6 +24,8 @@ export interface RepositoryView {
   enabled: boolean;
   /** A color of the tag palette; null without one. */
   color: string | null;
+  folder?: string | null;
+  tags?: string[];
   /** Runs that are not finished yet. */
   unfinished: number;
   /** Runs waiting for a human answer. */

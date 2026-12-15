@@ -82,6 +82,8 @@ export class RegistryService {
       slug: attributes.slug ?? freeSlugFor(this.registry, root),
       enabled: true,
       color: attributes.color ?? null,
+      ...(attributes.folder ? { folder: attributes.folder } : {}),
+      ...(attributes.tags?.length ? { tags: attributes.tags } : {}),
     };
     this.dependencies.known.addRepository(root, entry.addedAt, entry);
     this.registry.set(root, entry);

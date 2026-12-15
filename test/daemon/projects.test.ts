@@ -47,6 +47,33 @@ async function moveWithHome(
   }
 }
 
+describe('project organization', () => {
+  it('persists folder and tags independently of name and clears them explicitly', async () => {
+    const h = (current = await harness());
+    const path = h.repo;
+    await h.call('repository_add', {
+      path,
+      folder: 'Work / Services',
+      tags: ['API', ' api ', 'Server'],
+    });
+    await h.call('repository_update', { path, name: 'Shop' });
+    await h.restart();
+    expect((await list(h))[0]).toMatchObject({
+      path,
+      name: 'Shop',
+      folder: 'Work/Services',
+      tags: ['API', 'Server'],
+    });
+    await expect(
+      h.call('repository_update', { path, folder: 'Work//Bad', tags: [] }),
+    ).rejects.toThrow(/folder/);
+    expect((await list(h))[0]?.tags).toEqual(['API', 'Server']);
+    await h.call('repository_update', { path, folder: null, tags: [] });
+    expect((await list(h))[0]?.folder).toBeUndefined();
+    expect((await list(h))[0]?.tags).toBeUndefined();
+  });
+});
+
 describe('project slug', () => {
   it('addresses a project of the registry and never adds an unknown one', async () => {
     const h = (current = await harness());
