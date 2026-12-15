@@ -244,6 +244,10 @@ export class AttemptStarter {
         attempt,
       ),
       input: launchInput(prepared),
+      checkScope: {
+        base: state.run.baseCommit,
+        timeoutMs: specialist.timeoutSeconds * timings.timeoutUnitMs,
+      },
       worktree,
       environment,
       attemptDirectory: directory,

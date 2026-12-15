@@ -15,6 +15,7 @@ import type {
 } from '../../swarm-config/types/index.ts';
 
 export interface LaunchContext {
+  checkScope?: { base: string; timeoutMs: number };
   specialist: Specialist;
   input: StepInput;
   worktree: string;

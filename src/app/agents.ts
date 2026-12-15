@@ -1,3 +1,4 @@
+import { withWorkerChecks } from './worker-checks/launch.ts';
 import { createAgyRuntime } from '../feature/agents/clients/agy/index.ts';
 import { createClaudeRuntime } from '../feature/agents/clients/claude/index.ts';
 import { createClineRuntime } from '../feature/agents/clients/cline/index.ts';
@@ -14,13 +15,13 @@ export function createAgents(environment: NodeJS.ProcessEnv): AgentsServices {
   return createAgentsServices({
     environment,
     factories: {
-      claude: createClaudeRuntime,
-      opencode: createOpencodeRuntime,
-      agy: createAgyRuntime,
-      codex: createCodexRuntime,
-      kilo: createKiloRuntime,
-      cline: createClineRuntime,
-      copilot: createCopilotRuntime,
+      claude: withWorkerChecks(createClaudeRuntime),
+      opencode: withWorkerChecks(createOpencodeRuntime),
+      agy: withWorkerChecks(createAgyRuntime),
+      codex: withWorkerChecks(createCodexRuntime),
+      kilo: withWorkerChecks(createKiloRuntime),
+      cline: withWorkerChecks(createClineRuntime),
+      copilot: withWorkerChecks(createCopilotRuntime),
     },
     naming: new NamingClient(),
     commands: runCommand,
