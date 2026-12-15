@@ -1,19 +1,13 @@
 import { rejected } from '../../../../platform/errors/index.ts';
 import type { ConfigService } from '../../../swarm-config/services/index.ts';
-import {
-  checkSkip,
-  type SingleUnitDescriptor,
-  type ImplementationContinuation,
-  type UnitPlanPolicy,
-  type ProgressObservations,
-} from '../../../runs/types/index.ts';
+import { checkSkip } from '../../../runs/types/index.ts';
 import {
   findPipeline,
   checkVariant,
   variantSkip,
   providerProblem,
 } from '../../../swarm-config/types/index.ts';
-import { checkUnitPolicies } from './unit-plan.ts';
+import { checkUnitPolicies, type ItemPolicies } from './unit-plan.ts';
 export function ensureItemPolicy(
   configService: ConfigService,
   repository: string,
@@ -21,10 +15,7 @@ export function ensureItemPolicy(
   variant: string,
   skip: readonly string[],
   provider: string | null | undefined,
-  singleUnit?: SingleUnitDescriptor,
-  implementationContinuation?: ImplementationContinuation,
-  unitPlan?: UnitPlanPolicy,
-  progressObservations?: ProgressObservations,
+  policies: ItemPolicies,
 ): void {
   const config = configService.load(repository);
   if (!findPipeline(config, pipeline)) {
@@ -39,10 +30,5 @@ export function ensureItemPolicy(
   const providerError =
     provider === null || provider === undefined ? null : providerProblem(config, provider);
   if (providerError !== null) throw rejected(providerError);
-  checkUnitPolicies(config, pipeline, variant, skipped, {
-    singleUnit,
-    unitPlan,
-    implementationContinuation,
-    progressObservations,
-  });
+  checkUnitPolicies(config, pipeline, variant, skipped, policies);
 }

@@ -25,13 +25,9 @@ import { cancelDelivery, requestDelivery } from './delivery-flow.ts';
 import type { Ctx, MergeOutcome } from './events.ts';
 import { closeRepair, stopRepair } from './repair.ts';
 import { interruptHandoff } from './review/handoff.ts';
-import {
-  assertUnitRetry,
-  prepareUnitRetry,
-  requestUnitContinuation,
-  revokeContinuationIntent,
-} from './unit/continuation.ts';
+import { assertUnitRetry, prepareUnitRetry, requestUnitContinuation } from './unit/continuation.ts';
 import { retryCancelled } from './issuance/retry-cancelled.ts';
+import { revokeAutomaticIntents } from './observations/apply-decision.ts';
 import { interruptFinalGate } from './unit-plan/interruption.ts';
 import {
   continueAfterMessage,
@@ -73,7 +69,7 @@ export function holdRun(m: Ctx, hold: RunHold | null): void {
     throw rejected('a finished run cannot be held');
   }
   const pausing = hold === 'paused' && m.state.run.hold !== 'paused';
-  if (hold !== null) for (const group of allGroups(m.state)) revokeContinuationIntent(group);
+  if (hold !== null) for (const group of allGroups(m.state)) revokeAutomaticIntents(m, group);
   m.state.run.hold = hold;
   if (!pausing) return;
   // A pause stops the running agents; their steps go on in the same session after it.
@@ -106,10 +102,10 @@ export function cancelGroups(m: Ctx, only: string | null, reason?: string): void
   }
   const groups = only === null ? allGroups(m.state) : [groupOf(m, only)];
   for (const group of groups) {
-    revokeContinuationIntent(group);
+    const pendingRecovery = revokeAutomaticIntents(m, group);
     // A failed action can be cancelled by name: that releases the pipeline held by it.
     const failedAction = only !== null && isActionGroup(group) && group.status === 'failed';
-    if (isTerminal(group.status) && !failedAction) continue;
+    if (isTerminal(group.status) && !failedAction && !pendingRecovery) continue;
     group.status = 'cancelled';
     if (reason !== undefined) group.reason = reason;
     group.mergeInFlight = false;

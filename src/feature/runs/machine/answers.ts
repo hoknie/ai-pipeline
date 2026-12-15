@@ -73,8 +73,10 @@ export function answerQuestion(
   });
   // Acknowledging exhausted final budget is not permission to queue a writer or refill it.
   if (
-    group.unitPlan?.final?.status === 'failed' &&
-    group.unitPlan.final.reason === 'step budget exhausted'
+    (m.state.run.implementationProgress?.mode === 'enforce' &&
+      group.singleUnit?.continuation?.stopReason) ||
+    (group.unitPlan?.final?.status === 'failed' &&
+      group.unitPlan.final.reason === 'step budget exhausted')
   )
     return;
   group.status = 'queued';

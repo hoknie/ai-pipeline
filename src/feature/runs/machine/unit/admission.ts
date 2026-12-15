@@ -10,12 +10,17 @@ import {
 import { sameUnitScope, singleUnitScope, type UnitScope } from '../../types/unit/index.ts';
 import { continuationApplies, continuationBudget } from './budget.ts';
 import { continuationForAttempt } from '../../types/continuation/delivery.ts';
-import { unitDescriptor } from '../../types/unit-plan/current.ts';
+import { recoveryDescriptor, unitDescriptor } from '../../types/unit-plan/current.ts';
+import { markProgressAdmission } from '../observations/apply-decision.ts';
 
 /** The persisted intent is the fence, not a bearer credential. */
 export function admitUnit(state: RunState, group: Group, attempt: Attempt): void {
-  const descriptor = unitDescriptor(state, group);
-  if (!descriptor || descriptor.stepId !== attempt.stepId || isServiceGroup(group)) return;
+  const review = attempt.input.review;
+  const recovery =
+    review?.role === 'recovery' && recoveryDescriptor(state, group, review.reviewerStep);
+  const descriptor = recovery || unitDescriptor(state, group);
+  if (!descriptor || (!recovery && descriptor.stepId !== attempt.stepId) || isServiceGroup(group))
+    return;
   const unit = group.singleUnit ?? { ...descriptor, spentMs: 0, admissions: [] };
   const previous = unit.admissions.at(-1);
   if (previous?.attemptSeq === attempt.seq) return;
@@ -29,14 +34,14 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
     delete unit.continuation;
     delete unit.resumeFallbackUsed;
   }
-  if (group.unitPlan) group.unitPlan.units[group.unitPlan.cursor]!.status = 'active';
+  if (group.unitPlan && !recovery) group.unitPlan.units[group.unitPlan.cursor]!.status = 'active';
   if (
     state.run.implementationContinuation &&
     unit.admissions.some((item) => item.spawned && !item.runtimeExited)
   )
     throw rejected('singleUnit previous runtime exit telemetry is pending');
   let reservation: { reservedMs: number; deadlineAt: number } | undefined;
-  if (continuationApplies(state, group, attempt.stepId)) {
+  if (recovery || continuationApplies(state, group, attempt.stepId)) {
     const budget = continuationBudget(state, group, attempt.startedAt);
     if (budget.reason !== null || unit.continuation?.stopReason)
       throw rejected(
@@ -57,6 +62,7 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
       reservedMs: budget.reserveMs,
       deadlineAt: attempt.startedAt + budget.reserveMs,
     };
+    if (recovery) markProgressAdmission(group, attempt, budget.reserveMs);
   }
   unit.admissions.push({
     assignment: { ...descriptor },
@@ -124,6 +130,8 @@ export function claimUnitSpawn(state: RunState, scope: UnitScope): void {
     owner.revoked ||
     owner.exited ||
     owner.spawned ||
+    (attempt.input.review?.progressRecovery &&
+      (state.run.hold !== null || group.status !== 'running' || !!group.humanOnly)) ||
     attempt.status !== 'running' ||
     attempt.reason !== null ||
     !sameUnitScope(expected, scope)

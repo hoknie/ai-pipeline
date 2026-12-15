@@ -14,7 +14,7 @@ export async function readObservations(
       if (reference.log !== 'unknown') return;
       const index = Number(reference.ref.slice('receipt:'.length));
       const r = state.verificationReceipts?.[index];
-      if (!r || r.groupId !== params.group || r.attemptSeq !== view.attempt) return;
+      if (!r || r.runId !== params.runId || r.groupId !== params.group) return;
       try {
         const subject = actor.kind === 'user' ? `user:${actor.user.id}` : actor.kind;
         const metadata = await services.verificationLogs.metadata(

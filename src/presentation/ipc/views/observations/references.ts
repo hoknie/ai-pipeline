@@ -5,12 +5,18 @@ export function observationReferences(
   group: string,
   seq: number | null,
   progress: NonNullable<ObservationsView['observations']>['progress'],
+  decisionRefs: string[] = [],
 ): ObservationsView['references'] {
-  return [...new Set(progress.map((p) => p.ref))].map((ref) => {
+  const basis = new Set(decisionRefs);
+  return [...new Set([...progress.map((p) => p.ref), ...basis])].map((ref) => {
     const receipt = /^receipt:(\d+)$/.exec(ref);
     if (!receipt) return { ref, record: 'available' as const, log: 'not_applicable' as const };
     const r = state.verificationReceipts?.[Number(receipt[1])];
-    const available = r?.groupId === group && r.attemptSeq === seq;
+    // A canonical series can include earlier attempts, but never another run/group.
+    const available =
+      r?.runId === state.run.id &&
+      r.groupId === group &&
+      (r.attemptSeq === seq || (basis.has(ref) && seq !== null && r.attemptSeq <= seq));
     return {
       ref,
       record: available ? ('available' as const) : ('unavailable' as const),

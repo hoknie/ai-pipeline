@@ -40,6 +40,12 @@ describe('attemptsLeft', () => {
 });
 
 describe('seriesEnd', () => {
+  it.each([5_000, 10_000])('waits for the last admitted repair to report at %i', (now) => {
+    const active = repair({ repairs: 5, incident: INCIDENT });
+    expect(seriesEnd(active, settings(), now, [INCIDENT], true)).toBeNull();
+    expect(seriesEnd({ ...active, incident: null }, settings(), now, [INCIDENT], true)).toBe(true);
+  });
+
   it('gives the task up when the attempts are spent, the incident waits and the observer works', () => {
     expect(seriesEnd(repair({ repairs: 5 }), settings(), 5_000, [INCIDENT], true)).toBe(true);
   });

@@ -14,6 +14,7 @@ export async function executionFixture(
   gap: string | null = null,
   setup: {
     environment?: NodeJS.ProcessEnv;
+    runtime?: Parameters<typeof harness>[3];
     now?: () => number;
     observationClock?: { epoch: string; now(): number };
     telemetry?: boolean;
@@ -124,7 +125,7 @@ export async function executionFixture(
     ...(setup.now ? { now: setup.now } : {}),
     ...(setup.observationClock ? { observationClock: setup.observationClock } : {}),
   };
-  h = await harness(config, setup.environment ?? {}, options);
+  h = await harness(config, setup.environment ?? {}, options, setup.runtime);
   return {
     h,
     execution,

@@ -1,4 +1,5 @@
 import { ensureItemPolicy } from './policy/ensure-item.ts';
+import type { ItemPolicies } from './policy/unit-plan.ts';
 import { stampEnqueue } from './policy/observations.ts';
 import { randomInt } from 'node:crypto';
 
@@ -7,13 +8,7 @@ import { rejected } from '../../../platform/errors/index.ts';
 import type { AttachmentService } from '../../attachments/services/index.ts';
 import type { RegistryService } from '../../repos/services/index.ts';
 import type { RunsServices } from '../../runs/services/index.ts';
-import {
-  isRunFinished,
-  type RunState,
-  type SingleUnitDescriptor,
-  type ImplementationContinuation,
-  type UnitPlanPolicy,
-} from '../../runs/types/index.ts';
+import { isRunFinished, type RunState } from '../../runs/types/index.ts';
 import { requireDeliveryMode, type ConfigService } from '../../swarm-config/services/index.ts';
 import { DEFAULT_VARIANT, defaultProviderOf } from '../../swarm-config/types/index.ts';
 import type { TagCatalogService } from '../../tags/services/index.ts';
@@ -87,10 +82,7 @@ export class QueueItems {
       params.variant,
       params.skip,
       params.provider,
-      params.singleUnit,
-      params.implementationContinuation,
-      params.unitPlan,
-      params.progressObservations,
+      params,
     );
     params = stampEnqueue(params, this.dependencies.observationClock);
     const plan = links.plan(repository, params, params.links);
@@ -199,10 +191,7 @@ export class QueueItems {
     variant: string = DEFAULT_VARIANT,
     skip: readonly string[] = [],
     provider: string | null | undefined = null,
-    singleUnit?: SingleUnitDescriptor,
-    implementationContinuation?: ImplementationContinuation,
-    unitPlan?: UnitPlanPolicy,
-    progressObservations?: import('../../runs/types/index.ts').ProgressObservations,
+    policies: ItemPolicies = {},
   ) {
     ensureItemPolicy(
       this.dependencies.config,
@@ -211,10 +200,7 @@ export class QueueItems {
       variant,
       skip,
       provider,
-      singleUnit,
-      implementationContinuation,
-      unitPlan,
-      progressObservations,
+      policies,
     );
   }
 
@@ -243,6 +229,7 @@ export class QueueItems {
         | 'unitPlan'
         | 'implementationContinuation'
         | 'progressObservations'
+        | 'implementationProgress'
       >,
     inherited?: string[],
     specialistRun?: string,
@@ -265,10 +252,7 @@ export class QueueItems {
       params.variant,
       params.skip,
       params.provider,
-      params.singleUnit,
-      params.implementationContinuation,
-      params.unitPlan,
-      params.progressObservations,
+      params,
     );
     params = stampEnqueue(params, this.dependencies.observationClock);
     const plan: LinkPlan = links.plan(repository, params, params.links);

@@ -63,7 +63,18 @@ export function acceptPlanReport(m: Ctx, group: Group, attempt: Attempt, report:
     )
   )
     throw rejected('unitPlan author is not the planner or strategy recovery');
-  if (group.singleUnit?.admissions.some((a) => !a.exited))
+  if (
+    group.singleUnit?.admissions.some(
+      (a) =>
+        !a.exited &&
+        !(
+          m.state.run.implementationProgress?.mode === 'enforce' &&
+          recovery &&
+          a.attemptSeq === attempt.seq &&
+          !a.revoked
+        ),
+    )
+  )
     throw rejected('unitPlan writer exit is unknown');
   if (group.unitPlan?.history.some((h) => h.revision.revision === report.plan!.revision))
     throw rejected('unitPlan.revision already used');
