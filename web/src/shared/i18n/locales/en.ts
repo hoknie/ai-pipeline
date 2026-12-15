@@ -876,6 +876,7 @@ export const en = {
       artifactLoading: 'Loading…',
       artifactTooLarge: 'The file is larger than {{limit}}: download it to read.',
       artifactFailed: 'Cannot load the artifact: {{message}}',
+      artifactImageFailed: 'Cannot display the image. Download it to view the original file.',
       artifactPreview: 'Preview of {{file}}',
       log: 'Log',
       changes: 'Changes',

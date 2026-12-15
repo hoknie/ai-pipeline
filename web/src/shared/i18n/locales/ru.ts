@@ -886,6 +886,7 @@ export const ru: Dictionary = {
       artifactLoading: 'Загрузка…',
       artifactTooLarge: 'Файл больше {{limit}}: скачайте его, чтобы прочитать.',
       artifactFailed: 'Не удалось загрузить артефакт: {{message}}',
+      artifactImageFailed: 'Не удалось показать изображение. Скачайте исходный файл для просмотра.',
       artifactPreview: 'Предпросмотр {{file}}',
       log: 'Журнал',
       changes: 'Изменения',

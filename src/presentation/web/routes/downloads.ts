@@ -1,4 +1,4 @@
-import { artifactPreview } from '../../../feature/artifacts/types/index.ts';
+import { artifactImageType, artifactPreview } from '../../../feature/artifacts/types/index.ts';
 import type {
   ArtifactContentView,
   AttachmentContentView,
@@ -46,7 +46,7 @@ function attachmentHeaders(fileName: string, preview: string | null): Record<str
   };
 }
 
-/** `GET /api/runs/<run>/groups/<group>/artifacts/<id>`: the file, or its text with `?inline=1`. */
+/** `GET /api/runs/<run>/groups/<group>/artifacts/<id>`: download, or safe preview with `?inline=1`. */
 export function artifactRoute({ call }: RouteKit): RawRoute {
   return {
     pattern: new RegExp(`^/api/runs/${segment}/groups/${segment}/artifacts/${segment}$`),
@@ -57,7 +57,10 @@ export function artifactRoute({ call }: RouteKit): RawRoute {
       const artifact = (await call('artifact', { runId, group, id })) as ArtifactContentView;
       const preview = artifactPreview(artifact.fileName);
       if (inline && preview === null) {
-        throw panel('invalid', 'only .md and .log artifacts can be shown inline');
+        throw panel(
+          'invalid',
+          'only .md, .log and pictures (PNG, JPEG, GIF, WebP) can be shown inline',
+        );
       }
       const bytes = Buffer.from(artifact.base64, 'base64');
       response.writeHead(200, {
@@ -65,7 +68,7 @@ export function artifactRoute({ call }: RouteKit): RawRoute {
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
         ...(inline
-          ? { 'Content-Type': 'text/plain; charset=utf-8' }
+          ? { 'Content-Type': artifactImageType(artifact.fileName) ?? 'text/plain; charset=utf-8' }
           : attachmentHeaders(artifact.fileName, preview)),
       });
       response.end(bytes);

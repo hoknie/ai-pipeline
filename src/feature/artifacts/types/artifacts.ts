@@ -15,18 +15,36 @@ export const ARTIFACTS_PER_GROUP = 200;
 /** The biggest artifact the panel shows as a preview. */
 export const ARTIFACT_PREVIEW_LIMIT = 1024 * 1024;
 
-export type ArtifactPreview = 'markdown' | 'log';
+export type ArtifactPreview = 'markdown' | 'log' | 'image';
 
 function extensionOf(fileName: string): string {
   const dot = fileName.lastIndexOf('.');
   return dot <= 0 ? '' : fileName.slice(dot + 1).toLowerCase();
 }
 
-/** How the panel previews the file: Markdown, plain log text, or not at all (download only). */
+/** Raster formats safe to embed; active formats such as SVG remain download-only. */
+export function artifactImageType(fileName: string): string | null {
+  switch (extensionOf(fileName)) {
+    case 'png':
+      return 'image/png';
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'gif':
+      return 'image/gif';
+    case 'webp':
+      return 'image/webp';
+    default:
+      return null;
+  }
+}
+
+/** How the panel previews the file, or null for download only. */
 export function artifactPreview(fileName: string): ArtifactPreview | null {
   const extension = extensionOf(fileName);
   if (extension === 'md') return 'markdown';
   if (extension === 'log') return 'log';
+  if (artifactImageType(fileName)) return 'image';
   return null;
 }
 

@@ -891,6 +891,8 @@ export const es: Dictionary = {
       artifactLoading: 'Cargando…',
       artifactTooLarge: 'El archivo supera {{limit}}: descárguelo para leerlo.',
       artifactFailed: 'No se pudo cargar el artefacto: {{message}}',
+      artifactImageFailed:
+        'No se puede mostrar la imagen. Descargue el archivo original para verlo.',
       artifactPreview: 'Vista previa de {{file}}',
       log: 'Registro',
       changes: 'Cambios',

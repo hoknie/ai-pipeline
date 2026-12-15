@@ -196,7 +196,7 @@ aip run clean <run-id> --all # also delete the branch aip/<run-id>
 
 ## Artifacts
 
-A specialist can publish files of its step as artifacts with `swarm_artifact`, before it reports. Use them for reports, logs and build output that should not enter the repository. They are shown on the ["Artifacts" tab](../web/runs.md#a-group) of the group: `.md` and `.log` files can be previewed, and every file can be downloaded.
+A specialist can publish files of its step as artifacts with `swarm_artifact`, before it reports. Use them for reports, logs and build output that should not enter the repository. They are shown on the ["Artifacts" tab](../web/runs.md#a-group) of the group: `.md`, `.log` and PNG, JPEG, GIF and WebP images up to 1 MB can be previewed in a modal, and every file can be downloaded.
 
 - `content` is the text of the file (up to 1 MiB) and is the way to publish reports and logs.
 - `path` is a file inside the worktree of the group (up to 16 MiB). A path outside the worktree, through a symlink out of it, or into `.git` is refused. A file that git tracks would also be committed, so use `path` for files git ignores.
