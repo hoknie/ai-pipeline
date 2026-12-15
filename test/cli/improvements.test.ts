@@ -57,6 +57,7 @@ describe('decision CLI initiation', () => {
 describe('aip improvements', () => {
   it('reads and writes via the same IPC contract, then reports conflicts unchanged', async () => {
     const box = sandbox();
+    box.env.EXPERIMENTAL_IMPROVEMENTS = '1';
     const daemon = await ownDaemon(box);
     const socket = daemon.application.socket;
     await request(socket, 'repository_add', { path: box.repo });

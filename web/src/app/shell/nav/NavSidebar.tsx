@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { modLabel } from '../../../shared/lib/browser/hotkeys.ts';
 import { cn } from '../../../shared/lib/browser/cn.ts';
 import type { Route, View } from '../../../shared/lib/nav/route.ts';
-import { SECTIONS, showsView, type Section } from '../../sections.ts';
+import { useSections, showsView, type Section } from '../../sections.ts';
 import type { NotificationCenterState } from '../../notifications.ts';
 import { Badge } from '../../../shared/ui/feedback/badge.tsx';
 import { Button } from '../../../shared/ui/forms/button.tsx';
@@ -98,6 +98,7 @@ export function NavSidebar({
   repository,
 }: NavProps) {
   const { t } = useTranslation();
+  const sections = useSections();
   const counter = (target: View): number =>
     target === 'runs' ? working : target === 'queue' ? queued : 0;
   return (
@@ -129,7 +130,7 @@ export function NavSidebar({
         <Kbd>{modLabel()}K</Kbd>
       </Button>
       <nav aria-label={t('nav.sections')} className="flex flex-col gap-0.5">
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <SectionLink
             key={section.labelKey}
             target={section.view}

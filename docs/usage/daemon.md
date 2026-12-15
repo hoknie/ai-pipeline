@@ -32,10 +32,10 @@ and the value's letter case are ignored. Missing variables, empty values, `0`,
 `false`, invalid names and all other values leave the experiment disabled without
 preventing startup.
 
-For a hypothetical `PREVIEW` experiment, start a new daemon with:
+To opt in to the built-in Improvements experiment, start a new daemon with:
 
 ```sh
-EXPERIMENTAL_PREVIEW=1 aip daemon restart
+EXPERIMENTAL_IMPROVEMENTS=1 aip daemon restart
 ```
 
 This sets the environment of the newly started daemon, not just a client connected
@@ -49,12 +49,20 @@ any shell exports or service configuration) and run `aip daemon restart` again.
 Alternatively, explicitly disable it for that launch:
 
 ```sh
-EXPERIMENTAL_PREVIEW=0 aip daemon restart
+EXPERIMENTAL_IMPROVEMENTS=0 aip daemon restart
 ```
 
-`PREVIEW` is only an example, not a built-in feature. A flag has no effect unless
-a feature consumes it; flags alone do not change any page. No repository
-configuration, database migration or rebuild is needed to switch a flag.
+Without this flag, Improvements operations and history are unavailable to every
+client, its panel entry points disappear, and discovery, generation recovery and
+automatic probes do not resume. Stored history, reservations and policy are kept.
+Ordinary tasks and manual contrast probes remain available. With the flag enabled,
+the [global and project policy consents](../configuration/improvements.md) and all
+existing permissions and budgets still apply; the flag alone permits no spending.
+
+After an upgrade, previously configured projects also require this opt-in. Put the
+variable in the daemon's persistent launch environment if you want subsequent
+automatic daemon starts to retain it. No database migration or rebuild is needed
+to switch it. Other experimental names have no effect unless a feature consumes them.
 
 ## Replacing an old build
 

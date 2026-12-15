@@ -11,7 +11,11 @@ import { startWebServer } from '../../src/presentation/web/server.ts';
 import { terminalFacts } from '../../src/app/improvements/history.ts';
 import { probeInputKeys } from '../../src/feature/runs/types/index.ts';
 import { copyTemplateRepo } from '../fixtures/template-repo.ts';
-import { browserDecision, lifecycleAuthority } from './improvement-lifecycle-browser.ts';
+import {
+  browserAvailability,
+  browserDecision,
+  lifecycleAuthority,
+} from './improvement-lifecycle-browser.ts';
 import { git, harness, startRun, until, type Harness } from './harness.ts';
 import {
   DECISION_CONFIG,
@@ -128,10 +132,39 @@ async function panelCommand(h: Harness, command: ImprovementDecisionRequest) {
   }
 }
 
+async function savedConfirmation(
+  h: Harness,
+  preview: DecisionPreview,
+  action: 'accept' | 'reject',
+) {
+  const command = {
+    repository: h.repo,
+    proposalId: preview.proposalId,
+    action,
+    expectedRevision: preview.expectedRevision,
+    previewDigest: preview.previewDigest,
+    requestId: `gate-saved-${action}`,
+  };
+  const pending = (await h.call('improvement_decision_request', command)) as {
+    confirmationId: string;
+  };
+  const localProof = await lifecycleAuthority(h).confirm(
+    command,
+    'gate-saved-browser-session',
+    Date.now() + 180_000,
+    preview.pipeline,
+  );
+  return { confirmationId: pending.confirmationId, localProof };
+}
+
 describe('ordinary tasks to automatic improvement to human decision', () => {
   it('does not spend research resources on real repeated sources while off', async () => {
     const agents = decisionAgents();
-    const h = (current = await harness(DECISION_CONFIG, {}, agents));
+    const h = (current = await harness(
+      DECISION_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      agents,
+    ));
     await ordinarySources(h);
     await h.running.application.services.improvements.discovery.tick();
     expect(agents.improvementAnalyzer.analyze).not.toHaveBeenCalled();
@@ -145,7 +178,11 @@ describe('ordinary tasks to automatic improvement to human decision', () => {
   }, 60_000);
   it('stops at a hypothesis in proposals mode with real independent sources', async () => {
     const agents = decisionAgents();
-    const h = (current = await harness(DECISION_CONFIG, {}, agents));
+    const h = (current = await harness(
+      DECISION_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      agents,
+    ));
     await decisionPolicy(h, 'proposals');
     await ordinarySources(h);
     await until(
@@ -170,7 +207,11 @@ describe('ordinary tasks to automatic improvement to human decision', () => {
     'completes the %s branch without seeded history',
     async (action) => {
       const agents = decisionAgents();
-      const h = (current = await harness(LIFECYCLE_CONFIG, {}, agents));
+      const h = (current = await harness(
+        LIFECYCLE_CONFIG,
+        { EXPERIMENTAL_IMPROVEMENTS: '1' },
+        agents,
+      ));
       const neighbor = join(dirname(h.repo), 'neighbor');
       copyTemplateRepo(neighbor, DECISION_CONFIG);
       const neighborBytes = readFileSync(join(neighbor, 'aip', 'pipelines', 'feature.yaml'));
@@ -216,6 +257,10 @@ describe('ordinary tasks to automatic improvement to human decision', () => {
         proposalId: proposal.id,
       })) as DecisionPreview;
       expect(preview.diff).toContain(DECISION_PROMPT);
+
+      if (process.env.AIP_IMPROVEMENTS_BROWSER === '1')
+        await browserAvailability(h, sourceIds[0]!, action);
+      const previouslyIssued = await savedConfirmation(h, preview, action);
 
       h.script({ code: [{ waitFor: h.gate('ordinary') }], review: [{ verdict: 'done' }] });
       const old = await startRun(h, {
@@ -269,7 +314,31 @@ describe('ordinary tasks to automatic improvement to human decision', () => {
       expect(oldReview).toBeDefined();
       expect(`${oldReview!.prompt}\n${oldReview!.message}`).not.toContain(DECISION_PROMPT);
       const terminal = structuredClone(decisionStates(h));
-      await h.restart();
+      const acceptedConfiguration = h.running.application.services.config.load(h.repo);
+      await h.restart(() => {
+        h.environment.EXPERIMENTAL_IMPROVEMENTS = '0';
+      });
+      // A daemon-level opt-out stops experimentation, not already approved managed config.
+      expect(h.running.application.services.config.load(h.repo)).toEqual(acceptedConfiguration);
+      expect(decisionStates(h)).toEqual(terminal);
+      expect(readFileSync(sourceFile)).toEqual(sourceBytes);
+      await expect(
+        h.call('improvement_decision_history', {
+          repository: h.repo,
+          proposalId: proposal.id,
+        }),
+      ).rejects.toThrow('Improvements are disabled');
+      await expect(
+        h.call('improvement_decision_pending', {
+          confirmationId: previouslyIssued.confirmationId,
+        }),
+      ).rejects.toThrow('Improvements are disabled');
+      await expect(h.call('improvement_decision_confirm', previouslyIssued)).rejects.toThrow(
+        'Improvements are disabled',
+      );
+      await h.restart(() => {
+        h.environment.EXPERIMENTAL_IMPROVEMENTS = '1';
+      });
       for (let pass = 0; pass < 3; pass++)
         await h.running.application.services.improvements.discovery.tick();
       expect(decisionStates(h)).toEqual(terminal);
@@ -331,6 +400,6 @@ describe('ordinary tasks to automatic improvement to human decision', () => {
         expect(agents.improvementGenerator.generate).toHaveBeenCalledTimes(1);
       }
     },
-    120_000,
+    process.env.AIP_IMPROVEMENTS_BROWSER === '1' ? 300_000 : 120_000,
   );
 });

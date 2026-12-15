@@ -108,6 +108,7 @@ it.each([
   async ({ mode, model }) => {
     const fake = transport();
     const h = (current = await harness(PIPELINE_CONFIG, {
+      EXPERIMENTAL_IMPROVEMENTS: '1',
       AIP_CLAUDE_BIN: fake.command,
       AIP_BOUNDED_CALLS: fake.calls,
     }));
@@ -117,8 +118,14 @@ it.each([
       h.running.application.services.improvements.state.list({ repository: h.repo }).items;
     await until('default transport hypothesis', () => {
       const state = saved()[0];
-      if (state?.stage === 'failed') throw new Error(JSON.stringify(state));
-      return state?.stage === (mode === 'proposals' ? 'hypothesis' : 'generating');
+      // The analysis transport is bounded, but this fixture deliberately does not budget
+      // generation for the default CLI. Its admission must fail closed after the hypothesis.
+      if (state?.stage === 'failed') {
+        expect(mode).toBe('automatic_probes');
+        expect(state.reason?.code).toBe('improvements.budget_unbounded');
+        return true;
+      }
+      return state?.stage === 'hypothesis' && mode === 'proposals';
     });
     expect(saved()[0]?.entities).toEqual(
       expect.arrayContaining([
@@ -204,6 +211,7 @@ it.each([
 ])('leaves unsupported versions, headers and runtimes unbounded (%j)', async (environment) => {
   const fake = transport();
   const h = (current = await harness(PIPELINE_CONFIG, {
+    EXPERIMENTAL_IMPROVEMENTS: '1',
     AIP_CLAUDE_BIN: fake.command,
     AIP_BOUNDED_CALLS: fake.calls,
     ...environment,
@@ -233,6 +241,7 @@ it.each([
 it('uses an actual instruction target for two independent delivery conflicts', async () => {
   const fake = transport();
   const h = (current = await harness(PIPELINE_CONFIG, {
+    EXPERIMENTAL_IMPROVEMENTS: '1',
     AIP_CLAUDE_BIN: fake.command,
     AIP_BOUNDED_CALLS: fake.calls,
   }));
@@ -269,6 +278,7 @@ it.each([
 ])('does not accept unavailable or substituted native pins (%j)', async (environment) => {
   const fake = transport();
   const h = (current = await harness(PIPELINE_CONFIG, {
+    EXPERIMENTAL_IMPROVEMENTS: '1',
     AIP_CLAUDE_BIN: fake.command,
     AIP_BOUNDED_CALLS: fake.calls,
     ...environment,
@@ -302,6 +312,7 @@ it('rejects the combined facts and targets prompt before reserving or invoking t
 ${Array.from({ length: 32 }, (_, index) => `        - { id: code-${index}-${'x'.repeat(80)}, specialist: coder }`).join('\n')}
 `;
   const h = (current = await harness(config, {
+    EXPERIMENTAL_IMPROVEMENTS: '1',
     AIP_CLAUDE_BIN: fake.command,
     AIP_BOUNDED_CALLS: fake.calls,
   }));
@@ -348,6 +359,7 @@ it('bounds the separate actual-target catalog for a large pipeline', async () =>
 ${Array.from({ length: 40 }, (_, index) => `        - { id: code-${index}, specialist: coder }`).join('\n')}
 `;
   const h = (current = await harness(config, {
+    EXPERIMENTAL_IMPROVEMENTS: '1',
     AIP_CLAUDE_BIN: fake.command,
     AIP_BOUNDED_CALLS: fake.calls,
   }));

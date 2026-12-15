@@ -12,7 +12,11 @@ afterEach(async () => {
 
 it('refreshes expired discovery before assembled agent reservation without settings GET and fails closed on discovery errors', async () => {
   let time = Date.now();
-  const h = (current = await harness(PIPELINE_CONFIG, {}, { now: () => time }));
+  const h = (current = await harness(
+    PIPELINE_CONFIG,
+    { EXPERIMENTAL_IMPROVEMENTS: '1' },
+    { now: () => time },
+  ));
   await h.call('repository_add', { path: h.repo });
   const budget = { cost: 10, tokens: 1000, per_attempt_cost: 1, per_attempt_tokens: 100 };
   for (const scope of ['global', 'project'] as const) {

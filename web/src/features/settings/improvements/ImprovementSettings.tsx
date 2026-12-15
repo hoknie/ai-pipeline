@@ -6,6 +6,8 @@ import { improvementLabels } from '../../../shared/i18n/locales/improvementPolic
 import { useImprovementSettings } from './useImprovementSettings.ts';
 import { PolicyForm } from './PolicyForm.tsx';
 import { Button } from '../../../shared/ui/forms/button.tsx';
+import { formatRoute } from '../../../shared/lib/nav/route.ts';
+import { improvementsRoute } from '../../../shared/lib/nav/improvementsRoute.ts';
 import { policyLabels } from '../../../shared/i18n/locales/improvementPolicy.ts';
 import { PolicyQuotas } from './PolicyQuotas.tsx';
 import {
@@ -43,6 +45,12 @@ export function ImprovementSettings({ api, scope, repository, onDirty }: Props) 
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-medium">{scope === 'global' ? text.global : text.project}</p>
+        <a
+          className="text-primary underline"
+          href={formatRoute(improvementsRoute({ project: repository }))}
+        >
+          {copy.history}
+        </a>
         <Button variant="ghost" size="sm" disabled={model.busy} onClick={model.reload}>
           {labels.reload}
         </Button>

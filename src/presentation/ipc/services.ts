@@ -45,6 +45,8 @@ import type { Actor } from '../../feature/identity/types/index.ts';
 
 /** The services of the features the transport of the daemon reads and calls. */
 export interface DaemonServices {
+  /** Startup snapshot, never the environment of a client. Missing means unavailable. */
+  improvementsEnabled?: boolean;
   improvementQuotas?: (
     repository?: string,
     pipeline?: string,

@@ -393,6 +393,7 @@ describe('improvement operator boundary regressions', () => {
       actor: { kind: 'user', user: { id: 'viewer' } },
       log: vi.fn(),
       services: {
+        improvementsEnabled: true,
         config: { serverSettings: () => ({ enabled: true }), improvementSettings: settings },
         registry: { resolve, pathOf: (ref: string) => ref, entry: () => undefined },
         access: { can },
@@ -437,6 +438,7 @@ describe('improvement operator boundary regressions', () => {
         services: {
           config: { serverSettings: () => ({ enabled: true }) },
           edits: { improvements: async () => result },
+          improvementsEnabled: true,
           access: { can: () => true },
           audit: { record },
           now: () => 1,

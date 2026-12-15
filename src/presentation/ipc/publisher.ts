@@ -90,7 +90,11 @@ export class Publisher {
   ports(): PublicationPorts {
     const runChanged = (state: RunState): void => this.run(state);
     return {
-      improvements: { changed: () => this.send('improvements', {}) },
+      improvements: {
+        changed: () => {
+          if (this.services.improvementsEnabled === true) this.send('improvements', {});
+        },
+      },
       runs: {
         runSaved: (state) => {
           this.run(state);

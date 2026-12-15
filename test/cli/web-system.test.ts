@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { subscribe } from '../../src/presentation/ipc/client/index.ts';
+import { pingResultSchema } from '../../src/presentation/ipc/contract/index.ts';
 import { createDaemonPanel } from '../../src/presentation/web/panel/daemon-panel.ts';
 import { withSettings } from './settings.ts';
 import { startWebServer, type WebServer } from '../../src/presentation/web/server.ts';
@@ -18,6 +19,28 @@ const JSON_TYPE = { 'content-type': 'application/json' };
 describe('systemView', () => {
   const panel = { pid: 7, host: '127.0.0.1', port: 7341, auth: 'token' as const };
 
+  it.each([undefined, false, true])(
+    'confirms availability only for explicit daemon true (%j)',
+    (enabled) => {
+      const ping = pingResultSchema.parse({ pong: true, improvementsEnabled: enabled });
+      const view = systemView({
+        ping,
+        check: null,
+        panelBuild: BUILD,
+        servedBy: 'standalone',
+        panel,
+        logPath: null,
+      });
+      expect(view.daemon.improvementsEnabled).toBe(enabled === true);
+      expect(pingResultSchema.safeParse({ pong: true, improvementsEnabled: 'true' }).success).toBe(
+        false,
+      );
+      expect(pingResultSchema.parse({ pong: true, EXPERIMENTAL_OTHER: '1' })).toEqual({
+        pong: true,
+      });
+    },
+  );
+
   it('reports the daemon and the panel, and cuts the token out of the address', () => {
     const view = systemView({
       ping: { pong: true, pid: 5, busy: true, build: BUILD },
@@ -28,6 +51,7 @@ describe('systemView', () => {
       logPath: '/state/daemon.log',
     });
     expect(view.daemon).toEqual({
+      improvementsEnabled: false,
       running: true,
       pid: 5,
       version: '1.2.3',

@@ -4,7 +4,14 @@ import { takesTags } from '../../../feature/queue/types/index.ts';
 
 type Services = Pick<
   DaemonServices,
-  'improvements' | 'config' | 'providers' | 'registry' | 'queue' | 'runs' | 'tags'
+  | 'improvementsEnabled'
+  | 'improvements'
+  | 'config'
+  | 'providers'
+  | 'registry'
+  | 'queue'
+  | 'runs'
+  | 'tags'
 >;
 
 /** Live admission shared by pair creation and queued issuance; broken/unknown policy holds closed. */
@@ -16,6 +23,7 @@ export function improvementProbeHold(
   runId?: string,
   issuing?: readonly string[],
 ): string | null {
+  if (services.improvementsEnabled !== true) return 'Improvements are disabled';
   try {
     if (experimentId === undefined || services.improvements.probes === undefined)
       return 'the owner of the automatic probe is unavailable';
