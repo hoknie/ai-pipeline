@@ -10,6 +10,7 @@ import {
 } from '../../types/index.ts';
 import type { Ctx } from '../events.ts';
 import type { Step } from '../../../swarm-config/types/index.ts';
+import { replanningStep } from '../unit-plan/replanning.ts';
 
 export function finishRecovery(group: Group, attempt: Attempt, steps: Step[]): boolean {
   if (attempt.input.review?.role !== 'recovery') return false;
@@ -18,7 +19,8 @@ export function finishRecovery(group: Group, attempt: Attempt, steps: Step[]): b
   group.status = 'queued';
   group.pending = {
     ...freshPending(steps.findIndex((step) => step.id === reviewer.onReject?.goto)),
-    managedResume: true,
+    // Only an accepted replacement plan starts a different unit, not recovery of another step.
+    managedResume: !attempt.report?.plan,
   };
   return true;
 }
@@ -39,7 +41,12 @@ export function managedRejection(
   const target = steps.findIndex((step) => step.id === reject.goto);
   const stagnant = stagnantRounds(group, attempt.stepId) >= policy.stagnantRounds;
   const exhausted = rounds > reject.maxRounds;
-  group.pending = { ...freshPending(target), feedback, managedResume: true };
+  const planner = replanningStep(m, group, attempt);
+  group.pending = {
+    ...freshPending(planner >= 0 ? planner : target),
+    feedback,
+    ...(planner >= 0 ? { recoveryFor: attempt.stepId } : { managedResume: true }),
+  };
   if (!exhausted && !stagnant) {
     group.status = 'queued';
     return true;

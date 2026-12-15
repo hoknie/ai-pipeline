@@ -954,6 +954,20 @@ export const es: Dictionary = {
       autopilot: 'piloto automático',
       observer: 'observador',
     },
+    unitPlan: {
+      label: 'Plan de implementación',
+      waiting: 'Esperando un plan estructurado',
+      revision: 'Revisión {{revision}}',
+      criteria: 'Criterios de aceptación',
+      blockedReason: 'Motivo del bloqueo',
+      status: {
+        planned: 'Planificada',
+        active: 'Activa',
+        checking: 'En comprobación',
+        accepted: 'Aceptada',
+        blocked: 'Bloqueada',
+      },
+    },
     implementationContinuation: {
       label: 'Recuperación de la implementación',
       reasons: {

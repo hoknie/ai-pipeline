@@ -1,4 +1,5 @@
 import { blocksReview } from '../../../agents/types/index.ts';
+import type { ImplementationReport, ReviewFinding } from '../../../agents/types/index.ts';
 import type { Attempt, Report } from '../attempt.ts';
 import type { Group } from '../group.ts';
 import { reviewHistory } from './history.ts';
@@ -39,19 +40,12 @@ export function validateCycleReport(
   const implementation = report.implementation;
   if (!implementation || report.review || report.strategy)
     return 'managed implementer must supply implementation';
-  const blocking = assignment.findings.filter(blocksReview);
-  if (blocking.length > 0 && implementation.files.length === 0)
-    return 'no changed files: continue implementation or describe a concrete blocker';
-  for (const finding of blocking) {
-    if (!implementation.resolutions.some((item) => item.id === finding.id))
-      return `missing resolution and tests for ${finding.id}`;
-  }
-  if (
-    implementation.resolutions.some(
-      (item) => !assignment.findings.some((finding) => finding.id === item.id),
-    )
-  )
-    return 'resolution refers to an unknown finding';
+  const planned = group.unitPlan?.revision.units[group.unitPlan.cursor];
+  const findings = planned
+    ? assignment.findings.filter((f) => planned.findingRefs.includes(f.id))
+    : assignment.findings;
+  const resolutionsProblem = validateImplementationResolutions(findings, implementation);
+  if (resolutionsProblem) return resolutionsProblem;
   if (assignment.verification) {
     const unit = singleUnitView(group);
     const accepted = unit?.stepId === attempt.stepId ? unit : undefined;
@@ -70,8 +64,15 @@ export function validateCycleReport(
       verification.scope.inputRev !== (accepted?.inputRev ?? JSON.stringify(assignment.revision))
     )
       return 'daemon verification context belongs to another attempt';
-    return resolveVerificationReport(implementation, assignment.requiredChecks, verification)
-      .problem;
+    const plan = group.unitPlan;
+    const planned = plan?.revision.units[plan.cursor];
+    return resolveVerificationReport(
+      implementation,
+      planned ? [] : assignment.requiredChecks,
+      verification,
+      planned ? 'target' : 'final',
+      planned?.checkIds,
+    ).problem;
   }
   if (implementation.checks.some((check) => check.receiptId !== undefined))
     return 'receipt references require explicit verification policy';
@@ -81,6 +82,22 @@ export function validateCycleReport(
   }
   if (implementation.checks.some((check) => check.result === 'failed'))
     return 'fix failed checks before reporting done';
+  return null;
+}
+
+/** Per-unit scopes share the registry; final completion checks the aggregate against all findings. */
+export function validateImplementationResolutions(
+  findings: readonly ReviewFinding[],
+  implementation: ImplementationReport,
+): string | null {
+  const blocking = findings.filter(blocksReview);
+  if (blocking.length && !implementation.files.length)
+    return 'no changed files: continue implementation or describe a concrete blocker';
+  for (const finding of blocking)
+    if (!implementation.resolutions.some((item) => item.id === finding.id))
+      return `missing resolution and tests for ${finding.id}`;
+  if (implementation.resolutions.some((item) => !findings.some((f) => f.id === item.id)))
+    return 'resolution refers to an unknown finding';
   return null;
 }
 
@@ -121,7 +138,10 @@ function validateRevision(group: Group, attempt: Attempt): string | null {
     source.reviewerStep !== revision.reviewerStep ||
     source.round !== revision.round ||
     source.implementationSeq !== implementation.seq ||
-    !sameVerificationFacts(assignment.implementation, implementation.report.implementation)
+    !sameVerificationFacts(
+      assignment.implementation,
+      implementation.report.finalImplementation ?? implementation.report.implementation,
+    )
   )
     return 'review requires a fresh completed implementation of its daemon revision';
   return null;

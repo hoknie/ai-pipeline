@@ -21,6 +21,7 @@ import { packageVersion } from '../../platform/build/index.ts';
 import { invalid } from '../../platform/errors/index.ts';
 import { attempt, type Send } from './tools.ts';
 import { workerUnitFields } from '../ipc/contract/unit/schemas.ts';
+import { planRevisionSchema } from '../ipc/contract/unit/plan.ts';
 import {
   reviewReportSchema,
   implementationReportSchema,
@@ -81,6 +82,11 @@ export function registerReport(kit: WorkerKit): void {
         'Call this exactly once as your last action. verdict: "done" when the step is complete; "rejected" when the received work must be redone (put concrete remarks into feedback); "needs_human" when a person must decide (put the question into feedback, or pass several independent questions as questions, each with a recommendation and, for a clear choice, options; set human_only when only a person may answer, for example when you ask for a personal look at the result).',
       inputSchema: {
         ...workerUnitFields,
+        plan: planRevisionSchema
+          .optional()
+          .describe(
+            'Explicit executable plan revision, only for an opted-in planner/recovery. Markdown and strategy slices remain advisory.',
+          ),
         review: reviewReportSchema
           .optional()
           .describe(
@@ -121,6 +127,7 @@ export function registerReport(kit: WorkerKit): void {
       review,
       implementation,
       strategy,
+      plan,
       singleUnit,
     }) =>
       attempt(async () => {
@@ -135,6 +142,7 @@ export function registerReport(kit: WorkerKit): void {
           ...(review ? { review } : {}),
           ...(implementation ? { implementation } : {}),
           ...(strategy ? { strategy } : {}),
+          ...(plan ? { plan } : {}),
         });
         return `Recorded verdict ${verdict}. You can stop now.`;
       }),

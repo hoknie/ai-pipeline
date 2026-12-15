@@ -34,6 +34,7 @@ import {
 } from '../../../swarm-config/types/index.ts';
 import { OFF_NETWORK, type NetworkSnapshot } from '../../../network/types/index.ts';
 import { unitExitPending } from '../unit/budget.ts';
+import { planWaiting } from '../../types/unit-plan/current.ts';
 
 export interface DispatchPlan {
   /** Groups the scheduler starts now, in start order. */
@@ -164,6 +165,7 @@ function queuedGroups(states: RunState[]): { state: RunState; group: Group }[] {
         .filter((group) => !group.attempts.some((attempt) => attempt.awaitingExit))
         .filter((group) => !group.singleUnit?.admissions.some((admission) => !admission.exited))
         .filter((group) => !unitExitPending(state, group))
+        .filter((group) => group.pending?.recoveryFor || !planWaiting(state, group))
         .filter((group) => !gated(state, group))
         .map((group) => ({ state, group })),
     );

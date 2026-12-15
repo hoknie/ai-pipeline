@@ -1,4 +1,5 @@
 import { rejected } from '../../../../platform/errors/index.ts';
+import { captureUnitPolicies } from '../../types/unit/snapshot.ts';
 import {
   applyVariant,
   DEFAULT_VARIANT,
@@ -23,7 +24,12 @@ export function validateRunInput(config: ResolvedConfig, params: RunRequest): vo
   }
   const skipError = checkSkip(config, params.pipeline, params.skip ?? []);
   if (skipError !== null) throw rejected(skipError);
-  if (params.singleUnit === undefined && params.implementationContinuation === undefined) return;
+  if (
+    params.singleUnit === undefined &&
+    params.unitPlan === undefined &&
+    params.implementationContinuation === undefined
+  )
+    return;
   const variant = params.variant ?? DEFAULT_VARIANT;
   const variantError = checkVariant(config, params.pipeline, variant);
   if (variantError !== null) throw rejected(variantError);
@@ -31,10 +37,5 @@ export function validateRunInput(config: ResolvedConfig, params: RunRequest): vo
     ...variantSkip(config, params.pipeline, variant),
     ...(params.skip ?? []),
   ]);
-  const singleUnit = checkedSingleUnit(params.singleUnit, effective, params.pipeline);
-  checkedImplementationContinuation(
-    params.implementationContinuation,
-    singleUnit,
-    findPipeline(effective, params.pipeline)?.continuationEnvelope,
-  );
+  captureUnitPolicies(params, effective);
 }

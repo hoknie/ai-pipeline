@@ -18,8 +18,21 @@ import type { RunVerificationDependencies } from './service.ts';
 import type { VerificationInputOptions } from '../../types/verification/input-options.ts';
 import type { VerificationFingerprint } from '../../types/verification/fingerprint.ts';
 import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
+import type { UnitSubmission } from '../../types/unit-plan/model.ts';
 
 type Prepared = NonNullable<Awaited<ReturnType<VerificationPreflight['prepare']>>>;
+
+function releaseBarrier() {
+  let resolve!: () => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<void>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  // Non-final commits have no waiter; their caller still receives any release error.
+  void promise.catch(() => undefined);
+  return { promise, resolve, reject };
+}
 
 async function verifyCommittedInputs(
   tree: string,
@@ -48,7 +61,10 @@ async function verifyCommittedInputs(
  */
 export class RunVerificationHandoff {
   private readonly dependencies: RunVerificationDependencies;
-  private readonly active = new Map<RunState, { group: string; seq: number; prepared: Prepared }>();
+  private readonly active = new Map<
+    RunState,
+    { group: string; seq: number; prepared: Prepared; released: Promise<void> }
+  >();
 
   constructor(dependencies: RunVerificationDependencies) {
     this.dependencies = dependencies;
@@ -66,13 +82,19 @@ export class RunVerificationHandoff {
     return active.prepared;
   }
 
+  /** Final checks may be emitted by the atomic ack, but cannot acquire this lease yet. */
+  released(state: RunState, group: string, seq: number): Promise<void> {
+    const active = this.active.get(state);
+    return active?.group === group && active.seq === seq ? active.released : Promise.resolve();
+  }
+
   async commit(
     state: RunState,
     slug: string,
     seq: number | undefined,
     ref: string,
     work: () => Promise<void>,
-    accept: (head?: string) => Promise<void>,
+    accept: (head?: string, submission?: UnitSubmission) => Promise<void>,
   ): Promise<void> {
     const group = findGroup(state, slug);
     const attempt = group?.attempts.at(-1);
@@ -88,6 +110,7 @@ export class RunVerificationHandoff {
     }
     const lease = await this.dependencies.inputs?.acquire(state, group, attempt);
     if (!lease) throw rejected('verification handoff input protection is unavailable');
+    const release = releaseBarrier();
     try {
       const event = { kind: 'commit_succeeded' as const, group: slug, seq: attempt.seq };
       const prepared = await prepareVerificationReport(this.dependencies, state, event, lease);
@@ -127,11 +150,22 @@ export class RunVerificationHandoff {
       if (submitted.head !== after.head)
         throw rejected('verification handoff submitted revision changed');
       await verifyVerificationHandoff(tree, 'HEAD', before, submitted);
-      this.active.set(state, { group: slug, seq: attempt.seq, prepared });
-      await accept(submitted.head);
+      this.active.set(state, {
+        group: slug,
+        seq: attempt.seq,
+        prepared,
+        released: release.promise,
+      });
+      await accept(submitted.head, submitted);
     } finally {
       this.active.delete(state);
-      await lease.release();
+      try {
+        await lease.release();
+        release.resolve();
+      } catch (error) {
+        release.reject(error);
+        throw error;
+      }
     }
   }
 }

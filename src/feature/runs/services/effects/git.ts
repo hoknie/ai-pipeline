@@ -30,6 +30,7 @@ import { purgeGroupConversations } from './conversations.ts';
 import type { EffectDependencies } from './context.ts';
 import type { OutsideChanges } from './outside.ts';
 import { ensureGroupWorktree, resolveWorktree, worktreePath } from './worktrees.ts';
+import type { UnitSubmission } from '../../types/unit-plan/model.ts';
 
 /** The changes a delivery carries: the split result first, then the merged groups in merge order. */
 export function groupChanges(state: RunState, slugs: string[]): GroupChange[] {
@@ -105,7 +106,7 @@ export class GitEffects {
           state.run.config.workspace.include,
         );
       };
-      const accept = async (head?: string) => {
+      const accept = async (head?: string, submission?: UnitSubmission) => {
         // Publish only after verification has authenticated the actual commit, never before.
         await git(
           tree,
@@ -120,6 +121,7 @@ export class GitEffects {
             kind: 'commit_succeeded',
             group: slug,
             seq,
+            ...(submission ? { submission } : {}),
           });
       };
       if (this.dependencies.verificationHandoff)

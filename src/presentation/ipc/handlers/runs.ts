@@ -82,6 +82,7 @@ export const runHandlers = {
           ...(params.review ? { review: params.review } : {}),
           ...(params.implementation ? { implementation: params.implementation } : {}),
           ...(params.strategy ? { strategy: params.strategy } : {}),
+          ...(params.plan ? { plan: params.plan } : {}),
         },
       }),
       params.singleUnit,

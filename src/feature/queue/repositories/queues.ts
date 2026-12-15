@@ -111,8 +111,8 @@ export class QueueRepository {
         );
       this.database.prepare('DELETE FROM queue_items WHERE repository = ?').run(queue.repository);
       const insert = this.database.prepare(
-        `INSERT INTO queue_items (id, repository, position, pipeline, task, groups_json, title, error, created_at, auto_deliver, tags_json, inherit_tags, skip_json, delivery_mode, run_id, postponed, number, variant, global_position, provider, author_id, created_by_system, delivery_branch_json, single_unit_json, implementation_continuation_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO queue_items (id, repository, position, pipeline, task, groups_json, title, error, created_at, auto_deliver, tags_json, inherit_tags, skip_json, delivery_mode, run_id, postponed, number, variant, global_position, provider, author_id, created_by_system, delivery_branch_json, single_unit_json, implementation_continuation_json, unit_plan_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       queue.items.forEach((item, position) => {
         this.links.replaceSource(
@@ -147,6 +147,7 @@ export class QueueRepository {
           json(item.deliveryBranch ?? null),
           json(item.singleUnit ?? null),
           json(item.implementationContinuation ?? null),
+          json(item.unitPlan ?? null),
         );
       });
     }
@@ -275,6 +276,9 @@ function hydrateItem(item: Row, after: string[]): QueueItem {
     createdBySystem: Number(item.created_by_system ?? 0) === 1,
     task: text(item.task ?? null),
     groups: nullable(item.groups_json ?? null),
+    ...(item.unit_plan_json && item.unit_plan_json !== 'null'
+      ? { unitPlan: parse<NonNullable<QueueItem['unitPlan']>>(item.unit_plan_json) }
+      : {}),
     ...(item.implementation_continuation_json
       ? {
           implementationContinuation:

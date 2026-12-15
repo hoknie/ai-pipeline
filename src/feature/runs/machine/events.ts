@@ -25,6 +25,7 @@ import type {
 } from '../types/index.ts';
 
 export type Effect =
+  | { kind: 'run_unit_final'; run: string; group: string; seq: number }
   | { kind: 'start_attempt'; run: string; group: string; seq: number }
   | { kind: 'stop_attempt'; run: string; group: string; seq: number }
   | { kind: 'commit'; run: string; group: string; stepId: string; summary: string; seq?: number }
@@ -84,6 +85,15 @@ export type DeliveryResult =
   | { kind: 'failed'; message: string };
 
 export type Event =
+  | {
+      kind: 'unit_final_finished';
+      finalAttempt?: number;
+      group: string;
+      seq: number;
+      receiptIds: string[];
+      elapsedMs: number;
+      problem?: string;
+    }
   | { kind: 'unit_prepare_expired'; scope: import('../types/index.ts').UnitScope }
   | { kind: 'unit_spawn_claimed'; scope: UnitScope }
   | { kind: 'unit_elapsed'; scope: UnitScope; elapsedMs: number }
@@ -150,7 +160,12 @@ export type Event =
     }
   | { kind: 'merge_finished'; group: string; outcome: MergeOutcome }
   | { kind: 'commit_failed'; group: string; message: string; seq?: number }
-  | { kind: 'commit_succeeded'; group: string; seq: number }
+  | {
+      kind: 'commit_succeeded';
+      group: string;
+      seq: number;
+      submission?: import('../types/unit-plan/model.ts').UnitSubmission;
+    }
   /** The result of the split step is committed; `commit` is the commit in the ref of the run. */
   | { kind: 'split_committed'; commit: string }
   | { kind: 'deliver_requested'; groups: string[] | null; force: boolean; files: string[] }

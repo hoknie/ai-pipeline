@@ -21,6 +21,7 @@ import { resumeVerdict } from './review/handoff.ts';
 import { groupOf, runningAttempt } from './steps.ts';
 import { questionsText } from './texts.ts';
 import { continuationApplies, stopContinuation } from './unit/budget.ts';
+import { acceptPlanReport } from './unit-plan/revision.ts';
 
 export function wrongStatus(group: Group, action: string, expected: string): AppError {
   return rejected(`group \`${group.slug}\` is ${group.status}; ${action} needs ${expected}`);
@@ -70,6 +71,12 @@ export function answerQuestion(
     by,
     ...(asking ? { attemptSeq: asking.seq } : {}),
   });
+  // Acknowledging exhausted final budget is not permission to queue a writer or refill it.
+  if (
+    group.unitPlan?.final?.status === 'failed' &&
+    group.unitPlan.final.reason === 'step budget exhausted'
+  )
+    return;
   group.status = 'queued';
   group.question = null;
   group.questions = null;
@@ -158,6 +165,7 @@ export function reportAttempt(m: Ctx, slug: string, seq: number, report: Report)
   if (problem !== null) throw rejected(`invalid report: ${problem}`);
   const cycleProblem = validateCycleReport(group, attempt, report, m.verification);
   if (cycleProblem !== null) throw rejected(`invalid report: ${cycleProblem}`);
+  acceptPlanReport(m, group, attempt, report);
   attempt.report = {
     verdict: report.verdict,
     summary: report.summary,
@@ -173,6 +181,7 @@ export function reportAttempt(m: Ctx, slug: string, seq: number, report: Report)
     ...(report.review ? { review: structuredClone(report.review) } : {}),
     ...(report.implementation ? { implementation: structuredClone(report.implementation) } : {}),
     ...(report.strategy ? { strategy: structuredClone(report.strategy) } : {}),
+    ...(report.plan ? { plan: structuredClone(report.plan) } : {}),
   };
 }
 

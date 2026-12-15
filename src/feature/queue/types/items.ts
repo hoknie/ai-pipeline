@@ -7,6 +7,7 @@ import type {
   RunState,
   SingleUnitDescriptor,
   ImplementationContinuation,
+  UnitPlanPolicy,
 } from '../../runs/types/index.ts';
 import type { DeliveryMode } from '../../swarm-config/types/index.ts';
 import { queueItemId } from './ids.ts';
@@ -17,6 +18,7 @@ export const QUEUE_PARALLEL_MAX = 20;
 export const QUEUE_SKIPPED_MAX = 10;
 
 export interface QueueItem {
+  unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   id: string;
@@ -113,6 +115,7 @@ export interface Queue {
 }
 
 export interface ItemFields {
+  unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   pipeline: string;

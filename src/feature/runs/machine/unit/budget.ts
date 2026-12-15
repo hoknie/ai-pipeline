@@ -1,15 +1,19 @@
 import type { Group, RunState } from '../../types/index.ts';
 import { stepsOf } from '../../types/index.ts';
 import { askHuman } from '../steps.ts';
+import { unitDescriptor } from '../../types/unit-plan/current.ts';
+import { finalBudgetSpent } from '../unit-plan/final-budget.ts';
 
 /** The snapshot alone opts in; a cursor or envelope never enables this policy. */
 export function continuationApplies(state: RunState, group: Group, stepId?: string): boolean {
   return Boolean(
     state.run.implementationContinuation &&
-    state.run.singleUnit &&
+    (state.run.singleUnit || state.run.unitPlan) &&
     state.groups.includes(group) &&
-    (stepId ?? stepsOf(state.run, group)[group.pending?.stepIndex ?? -1]?.id) ===
-      state.run.singleUnit.stepId,
+    (stepId ??
+      stepsOf(state.run, group)[group.pending?.stepIndex ?? -1]?.id ??
+      group.attempts.at(-1)?.stepId) ===
+      (state.run.singleUnit?.stepId ?? state.run.unitPlan?.stepId),
   );
 }
 
@@ -21,8 +25,20 @@ export function continuationBudget(
 ): { reserveMs: number; reason: string | null } {
   const policy = state.run.implementationContinuation!;
   const unit = group.singleUnit;
-  const admissions = unit?.admissions ?? [];
-  const wallet = unit?.continuation;
+  const allAdmissions = unit?.admissions ?? [];
+  const descriptor = unitDescriptor(state, group);
+  const admissions = state.run.unitPlan
+    ? allAdmissions.filter(
+        (a) =>
+          a.assignment?.unitId === descriptor?.unitId &&
+          a.assignment?.planRevision === descriptor?.planRevision,
+      )
+    : allAdmissions;
+  const wallet =
+    !state.run.unitPlan ||
+    (unit?.unitId === descriptor?.unitId && unit?.planRevision === descriptor?.planRevision)
+      ? unit?.continuation
+      : undefined;
   const continuations = wallet?.continuations ?? Math.max(0, admissions.length - 1);
   const denied = (reason: string) => ({ reserveMs: 0, reason });
   if (admissions.length > 0 && continuations >= policy.maxContinuations)
@@ -36,7 +52,18 @@ export function continuationBudget(
         : 0),
     0,
   );
-  const spent = (unit?.spentMs ?? 0) + reserved;
+  const spent =
+    (state.run.unitPlan
+      ? admissions.reduce((sum, a) => sum + a.elapsedMs, 0)
+      : (unit?.spentMs ?? 0)) + reserved;
+  const stepSpent = (unit?.spentMs ?? 0) + reserved + finalBudgetSpent(group.unitPlan);
+  const stepWall = Math.max(
+    0,
+    now -
+      (allAdmissions.length
+        ? (group.attempts.find((a) => a.seq === allAdmissions[0]!.attemptSeq)?.startedAt ?? now)
+        : now),
+  );
   let tokens = 0;
   for (const admission of admissions) {
     // An unstarted attempt with proven no-spawn consumed no tokens. Otherwise
@@ -51,13 +78,16 @@ export function continuationBudget(
     tokens += admission.finalTokens;
   }
   if (tokens >= policy.unitTokens) return denied('unit_tokens');
-  if (tokens >= policy.stepTokens) return denied('step_tokens');
+  const stepTokens = allAdmissions.reduce((sum, a) => sum + (a.finalTokens ?? 0), 0);
+  if (allAdmissions.some((a) => a.spawned && (!a.runtimeExited || !a.tokenUsageKnown)))
+    return denied('tokens_unknown');
+  if (stepTokens >= policy.stepTokens) return denied('step_tokens');
   const windows = [
     { reason: 'attempt_timeout', value: policy.attemptTimeoutMs },
     { reason: 'unit_wall', value: policy.unitWallMs - wall },
-    { reason: 'step_wall', value: policy.stepWallMs - wall },
-    { reason: 'unit_agent', value: (unit?.budgetMs ?? state.run.singleUnit!.budgetMs) - spent },
-    { reason: 'step_agent', value: policy.stepAgentMs - spent },
+    { reason: 'step_wall', value: policy.stepWallMs - stepWall },
+    { reason: 'unit_agent', value: (descriptor?.budgetMs ?? 0) - spent },
+    { reason: 'step_agent', value: policy.stepAgentMs - stepSpent },
   ];
   const window = windows.reduce((left, right) => (left.value <= right.value ? left : right));
   if (window.value < policy.minAttemptMs || window.value <= 0) return denied(window.reason);
@@ -86,10 +116,18 @@ export function stopContinuation(group: Group, reason: string): void {
 export function checkContinuationBudget(state: RunState, group: Group, now: number): boolean {
   if (!continuationApplies(state, group)) return true;
   if (unitExitPending(state, group)) return false;
+  const current = unitDescriptor(state, group);
+  const same =
+    !state.run.unitPlan ||
+    (current?.unitId === group.singleUnit?.unitId &&
+      current?.planRevision === group.singleUnit?.planRevision);
   const reason =
-    group.singleUnit?.continuation?.stopReason ?? continuationBudget(state, group, now).reason;
+    (same ? group.singleUnit?.continuation?.stopReason : undefined) ??
+    continuationBudget(state, group, now).reason;
   if (reason === null) return true;
-  group.singleUnit ??= { ...state.run.singleUnit!, spentMs: 0, admissions: [] };
+  const descriptor = unitDescriptor(state, group);
+  if (!descriptor) return false;
+  group.singleUnit ??= { ...descriptor, spentMs: 0, admissions: [] };
   group.singleUnit.continuation ??= { firstAdmittedAt: now, continuations: 0 };
   stopContinuation(group, reason);
   return false;

@@ -47,7 +47,7 @@ export async function failBeforeSpawn(
     group,
     seq,
     exit: {
-      ...(state.run.singleUnit ? { writerTreeExited: true } : {}),
+      ...(state.run.singleUnit || state.run.unitPlan ? { writerTreeExited: true } : {}),
       sessionId: null,
       usage: null,
       outsideChanges: [],

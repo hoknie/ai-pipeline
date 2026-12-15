@@ -16,6 +16,15 @@ import { verificationLogScope, verificationScope } from './context.ts';
 import { approveVerificationInputs, verificationInvocationPaths } from './inputs.ts';
 import type { VerificationRequest } from './service.ts';
 import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
+import { assertFinalSubmission } from './unit-plan/submission.ts';
+import { finalCheckRerun } from './unit-plan/final.ts';
+
+interface ManagedVerificationStart {
+  rerun?: CheckRerun;
+  retryFinal?: boolean;
+  timeoutMs?: number;
+  checkPreparation?(): void;
+}
 
 interface BeginDependencies {
   engine: Pick<RunEngine, 'apply'>;
@@ -48,13 +57,13 @@ function managedStart(
   key: string,
   startedAt: number,
   spent: number,
-  managed?: { rerun?: CheckRerun },
+  managed?: { rerun?: CheckRerun; timeoutMs?: number },
 ) {
   return managed
     ? {
         managed: {
           key,
-          deadline: startedAt + CHECK_TIMEOUT_MS,
+          deadline: startedAt + Math.min(CHECK_TIMEOUT_MS, managed.timeoutMs ?? CHECK_TIMEOUT_MS),
           ordinal: spent + 1,
           ...(managed.rerun ? { rerun: managed.rerun } : {}),
         },
@@ -69,7 +78,7 @@ export async function beginVerification(
   request: VerificationRequest,
   options: VerificationInputOptions,
   redaction: { secrets: readonly string[]; redactionSafe: boolean },
-  managed?: { rerun?: CheckRerun; checkPreparation?(): void },
+  managed?: ManagedVerificationStart,
 ): Promise<{ id: string; logRef: string; created?: boolean }> {
   const { state, group, attempt } = context;
   const policy = attempt.input.review?.verification;
@@ -95,7 +104,10 @@ export async function beginVerification(
   );
   managed?.checkPreparation?.();
   const scope = { ...verificationScope(state, group, attempt), scope: definition.scope };
+  if (scope.scope === 'final') await assertFinalSubmission(state, group, attempt, options);
   const key = checkAdmissionKey(scope, definition.id, definition.revision, before);
+  if (managed?.retryFinal && !managed.rerun)
+    managed = { ...managed, rerun: finalCheckRerun(state, scope, key) };
   if (managed) {
     const existing = selectCheckAdmission(
       state.verificationReceipts ?? [],

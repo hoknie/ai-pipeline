@@ -38,7 +38,12 @@ import { RunProbes } from './probes/service.ts';
 import { verifyProbeLaunchDependencies } from './probes/admitted/dependencies.ts';
 import { verifyPhysicalProbeInput } from './probes/admitted/physical-start.ts';
 import { reserveProbes, type ProbeAdmissions } from './probes/admission.ts';
-import type { ProbeAdmissionOptions, ProbeAdmissionPolicy } from '../types/index.ts';
+import {
+  limitsProblem,
+  PROBE_LIMITS,
+  type ProbeAdmissionOptions,
+  type ProbeAdmissionPolicy,
+} from '../types/index.ts';
 import type { EffectDependencies, EffectTimings } from './effects/context.ts';
 import { RunEffects } from './effects/effects.ts';
 import { RunCleanup } from './cleanup/index.ts';
@@ -48,7 +53,6 @@ import { RunReads } from './reads.ts';
 import { RunRequests } from './requests.ts';
 import { RunStates } from './states.ts';
 import { RunAttemptHistoryService } from './attempt-history.ts';
-import { limitsProblem, PROBE_LIMITS } from '../types/index.ts';
 import type { VerificationLogsPort } from '../ports/verification/logs.ts';
 import { RunVerificationService } from './verification/service.ts';
 import { RunVerificationHandoff } from './verification/handoff.ts';
@@ -60,6 +64,7 @@ import {
   guardedVerificationInputs,
 } from './verification/report-inputs/guard.ts';
 import { probeQueueOf, queueLimit } from './assembly/queues.ts';
+import { createReads } from './assembly/create.ts';
 
 export interface RunsDependencies {
   continuationFacts?: EffectDependencies['continuationFacts'];
@@ -123,18 +128,11 @@ function createStates(
   return new RunStates({ database, runs, finished, now });
 }
 
-function createReads(
-  states: RunStates,
-  effects: RunEffects,
-  agents: AgentsService,
-  finished: FinishedRunRepository,
-): RunReads {
-  return new RunReads({
-    states,
-    effects,
-    agents,
-    persistedIds: () => finished.persistedIds(),
-    persistedLogRefs: () => finished.persistedLogRefs(),
+function createLessons(dependencies: RunsDependencies): RunLessons {
+  return new RunLessons({
+    runs: new LessonsRepository(dependencies.database),
+    storage: new LessonStorage(join(dependencies.stateDirectory, 'lessons')),
+    now: dependencies.now,
   });
 }
 
@@ -172,13 +170,14 @@ export function createRunsServices(dependencies: RunsDependencies): {
     states,
     (id, group) => checks.hasActive(id, group),
   );
-  const lessons = new RunLessons({
-    runs: new LessonsRepository(database),
-    storage: new LessonStorage(join(dependencies.stateDirectory, 'lessons')),
-    now,
-  });
+  const lessons = createLessons(dependencies);
   const { effects, probeStore } = probeEffects(
-    { ...dependencies, verificationHandoff: handoff },
+    {
+      ...dependencies,
+      verificationHandoff: handoff,
+      runUnitFinal: (state, group, seq) =>
+        checks.runFinal(state, group, seq, () => handoff.released(state, group, seq)),
+    },
     lessons,
     engine,
     states,
@@ -260,7 +259,7 @@ function createVerificationChecks(
 }
 
 function probeEffects(
-  dependencies: RunsDependencies & Pick<EffectDependencies, 'verificationHandoff'>,
+  dependencies: RunsDependencies & Pick<EffectDependencies, 'verificationHandoff' | 'runUnitFinal'>,
   lessons: RunLessons,
   engine: RunEngine,
   states: RunStates,

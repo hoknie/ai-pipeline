@@ -89,6 +89,7 @@ export function addItem(
     deliveryMode: cleanDeliveryMode(fields.deliveryMode) ?? null,
     deliveryBranch: fields.deliveryBranch ? { ...fields.deliveryBranch } : null,
     ...(fields.singleUnit ? { singleUnit: structuredClone(fields.singleUnit) } : {}),
+    ...(fields.unitPlan ? { unitPlan: structuredClone(fields.unitPlan) } : {}),
     ...(fields.implementationContinuation
       ? { implementationContinuation: structuredClone(fields.implementationContinuation) }
       : {}),

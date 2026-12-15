@@ -31,7 +31,6 @@ import {
 import type { AttemptExit, Ctx } from './events.ts';
 import { closeRepair } from './repair.ts';
 import {
-  advanceStep,
   askHuman,
   commitEffect,
   continueAfterMessage,
@@ -39,12 +38,10 @@ import {
   failGroup,
   groupOf,
   rejectedStep,
-  restorePending,
   runningAttempt,
   waitForLimit,
 } from './steps.ts';
-import { reviewQuestion } from './texts.ts';
-import { finishRecovery } from './review/cycle.ts';
+import { finishStep } from './review/completion.ts';
 import { acceptHandoff, askFromReport, lateUsage, stageHandoff } from './review/handoff.ts';
 import { recordExitEvidence } from './review/handoff.ts';
 import { deferUnitExit } from './unit/exits.ts';
@@ -53,6 +50,8 @@ import { conversationRefused } from './conversations/fallback.ts';
 import { continuationApplies } from './unit/budget.ts';
 import { finishSessionConflict } from './unit/conversation.ts';
 import { recoverableUnitFailure } from './unit/continuation.ts';
+import { installPlan, advanceUnit } from './unit-plan/revision.ts';
+import { finishAction } from './issuance/action-result.ts';
 
 function failAttempt(
   m: Ctx,
@@ -203,13 +202,28 @@ function reported(
   verdictOf(m, group, attempt, report);
 }
 
-export function commitSucceeded(m: Ctx, slug: string, seq: number): void {
-  acceptHandoff(m, slug, seq, (ctx, group, attempt) =>
-    reported(ctx, group, attempt, attempt.report!, attempt.outsideChanges),
-  );
+export function commitSucceeded(
+  m: Ctx,
+  slug: string,
+  seq: number,
+  submission?: import('../types/unit-plan/model.ts').UnitSubmission,
+): void {
+  acceptHandoff(m, slug, seq, (ctx, group, attempt) => {
+    if (submission && group.unitPlan && attempt.stepId === ctx.state.run.unitPlan?.stepId)
+      attempt.report!.submission = structuredClone(submission);
+    reported(ctx, group, attempt, attempt.report!, attempt.outsideChanges);
+  });
 }
 
 export function verdictOf(m: Ctx, group: Group, attempt: Attempt, report: Report): void {
+  if (report.plan && report.verdict === 'done') installPlan(group, report.plan);
+  if (
+    report.verdict === 'done' &&
+    report.handoff === 'accepted' &&
+    group.unitPlan?.final?.status !== 'passed' &&
+    advanceUnit(m, group, attempt)
+  )
+    return;
   if (isRepairGroup(group)) finishRepair(m, group, report);
   else if (isResolveGroup(group)) finishResolve(m, group, report);
   else if (isActionGroup(group)) finishAction(group, attempt, report);
@@ -220,23 +234,6 @@ export function verdictOf(m: Ctx, group: Group, attempt: Attempt, report: Report
   else if (report.verdict === 'done') finishStep(m, group, attempt, report);
   else if (report.verdict === 'rejected') rejectedStep(m, group, attempt, report.feedback ?? '');
   else askFromReport(group, attempt, report);
-}
-
-/** `done` of an ordinary step: on to the next one, or first to a review by a person. */
-function finishStep(m: Ctx, group: Group, attempt: Attempt, report: Report): void {
-  const step = stepsOf(m.state.run, group)[attempt.stepIndex];
-  if (step?.humanReview && !attempt.input.reviewed) {
-    askHuman(
-      group,
-      attempt.stepIndex,
-      reviewQuestion(attemptStepLabel(m.state, group, attempt), report.summary),
-      null,
-      'review',
-    );
-    return;
-  }
-  if (finishRecovery(group, attempt, stepsOf(m.state.run, group))) return;
-  advanceStep(m, group, attempt.stepIndex);
 }
 
 function finishSplit(m: Ctx, split: Group, attempt: Attempt, report: Report): void {
@@ -262,24 +259,6 @@ function finishSplit(m: Ctx, split: Group, attempt: Attempt, report: Report): vo
     stepId: attempt.stepId,
     summary: report.summary,
   });
-}
-
-/** A specialist reported on its pipeline action. */
-function finishAction(group: Group, attempt: Attempt, report: Report): void {
-  if (report.verdict === 'done') {
-    group.status = 'merged';
-    group.pending = null;
-    group.reason = null;
-    return;
-  }
-  if (report.verdict === 'rejected') {
-    const detail = (report.feedback ?? report.summary).trim();
-    restorePending(group);
-    group.status = 'failed';
-    group.reason = `reported rejected${detail ? `: ${detail.split('\n')[0]}` : ''}`;
-    return;
-  }
-  askFromReport(group, attempt, report);
 }
 
 /** The observer reported. A delivery repair is closed by the delivery that follows `done`. */

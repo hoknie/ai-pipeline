@@ -10,16 +10,26 @@ import {
 import { sameUnitScope, singleUnitScope, type UnitScope } from '../../types/unit/index.ts';
 import { continuationApplies, continuationBudget } from './budget.ts';
 import { continuationForAttempt } from '../../types/continuation/delivery.ts';
+import { unitDescriptor } from '../../types/unit-plan/current.ts';
 
 /** The persisted intent is the fence, not a bearer credential. */
 export function admitUnit(state: RunState, group: Group, attempt: Attempt): void {
-  const descriptor = state.run.singleUnit;
+  const descriptor = unitDescriptor(state, group);
   if (!descriptor || descriptor.stepId !== attempt.stepId || isServiceGroup(group)) return;
   const unit = group.singleUnit ?? { ...descriptor, spentMs: 0, admissions: [] };
   const previous = unit.admissions.at(-1);
   if (previous?.attemptSeq === attempt.seq) return;
   if (unit.admissions.some((item) => !item.exited))
     throw rejected('singleUnit previous writer exit is unknown');
+  if (
+    (state.run.unitPlan && unit.unitId !== descriptor.unitId) ||
+    (state.run.unitPlan && unit.planRevision !== descriptor.planRevision)
+  ) {
+    Object.assign(unit, descriptor);
+    delete unit.continuation;
+    delete unit.resumeFallbackUsed;
+  }
+  if (group.unitPlan) group.unitPlan.units[group.unitPlan.cursor]!.status = 'active';
   if (
     state.run.implementationContinuation &&
     unit.admissions.some((item) => item.spawned && !item.runtimeExited)
@@ -33,7 +43,15 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
         `implementation continuation budget: ${unit.continuation?.stopReason ?? budget.reason}`,
       );
     unit.continuation ??= { firstAdmittedAt: attempt.startedAt, continuations: 0 };
-    if (unit.admissions.length > 0) unit.continuation.continuations += 1;
+    if (
+      unit.admissions.some(
+        (a) =>
+          !state.run.unitPlan ||
+          (a.assignment?.unitId === descriptor.unitId &&
+            a.assignment?.planRevision === descriptor.planRevision),
+      )
+    )
+      unit.continuation.continuations += 1;
     delete unit.continuation.intentSeq;
     reservation = {
       reservedMs: budget.reserveMs,
@@ -41,6 +59,7 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
     };
   }
   unit.admissions.push({
+    assignment: { ...descriptor },
     admissionId: `${state.run.id}/${group.slug}/${attempt.seq}`,
     attemptSeq: attempt.seq,
     generation: attempt.generation,

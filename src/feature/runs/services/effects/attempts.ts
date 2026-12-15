@@ -305,7 +305,7 @@ export class AttemptStarter {
       group: key.group,
       seq: key.seq,
       exit: {
-        ...(state.run.singleUnit ? { writerTreeExited: true } : {}),
+        ...(state.run.singleUnit || state.run.unitPlan ? { writerTreeExited: true } : {}),
         sessionId: null,
         usage: null,
         failure,

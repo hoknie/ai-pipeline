@@ -1,5 +1,39 @@
 # Bounded review cycles
 
+## Sequential implementation units (explicit opt-in)
+
+An authenticated new `run` may supply `unitPlan: {v: 1, stepId: "code"}`
+instead of `singleUnit`. It also needs `implementationContinuation`, a v1
+continuation envelope, a preceding read-only planner and a frozen verification
+catalog with target checks and the mandatory final `npm run check`. These are
+creation-only choices; configuration refresh does not enable them for old runs.
+The ordinary pipeline and single-unit mode remain unchanged without this field.
+
+The planner receives canonical `sourceRef` and requirement addresses in its input.
+It submits a separate `plan` in its ordinary report, with `v: 1`, a new `revision`,
+`parentRevision` (null initially), `sourceRef`, ordered `units` and `finalCheckIds`.
+Each unit has stable `id`, `unitRevision`, `goal`, nonempty `scope` and `criteria`,
+`requirementRefs`, `findingRefs`, backward-only `dependsOn`, and nonempty target
+`checkIds` from that catalog. All supplied obligations must remain covered.
+Duplicate IDs, foreign references, cycles, forward dependencies and stale parents
+reject the entire proposal. Markdown and `strategy.slices` are never executable.
+Structural validity does not establish semantic completeness: ordinary review is
+still responsible for that judgement.
+
+Only one unit owns the existing group worktree. A unit's `done` report must cite
+fresh target receipts for every required ID; the next unit waits for physical
+writer exit and the acknowledged git handoff. Intermediate units cannot merge or
+deliver the group. After the final handoff the daemon uses the supervised check
+executor for final checks on the accepted tree, without starting another agent.
+A failed final gate is retried explicitly from the remaining step budget, not by
+rerunning accepted units. Review and QA follow only after final verification.
+
+Replanning is a new revision at a writer-free boundary. Stable IDs, requirements,
+open finding IDs, earlier handoffs and consumed budgets are retained. Evidence is
+not relabelled for a new revision: this implementation conservatively rechecks
+all units after replanning. The selected group's existing run page shows waiting,
+active, checking, accepted and blocked states; no global plan editor is added.
+
 Enable a managed review cycle in a pipeline's `on_reject.review`. New starter
 configurations include it. Existing installed files and saved run snapshots are
 left as they are: upgrade the code and opt in for future runs when you are ready.

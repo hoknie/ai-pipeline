@@ -37,7 +37,9 @@ export function conversationFolder(
   if (attempt.generation === null) return null;
   const name = conversationName(attempt.stepId, attempt.generation, attempt.runtime as RuntimeName);
   const anyAttempt = attemptDirectory(workspaceOf(state), state.run.id, group, attempt.seq);
-  const unit = state.run.implementationContinuation ? state.run.singleUnit : null;
+  const unit = state.run.implementationContinuation
+    ? (attempt.input.singleUnit ?? state.run.singleUnit)
+    : null;
   return unit && unit.stepId === attempt.stepId
     ? join(
         anyAttempt,

@@ -29,6 +29,14 @@ export function stageHandoff(m: Ctx, group: Group, attempt: Attempt): boolean {
     return true;
   }
   report.handoff = 'committing';
+  if (group.unitPlan && attempt.stepId === m.state.run.unitPlan?.stepId) {
+    const unit = group.unitPlan.units[group.unitPlan.cursor];
+    if (!unit || group.singleUnit?.admissions.some((a) => !a.exited)) {
+      failGroup(m, group, { kind: 'git', message: 'unitPlan writer exit is unknown' });
+      return true;
+    }
+    unit.status = 'checking';
+  }
   m.effects.push({ ...commitEffect(m, group, attempt, report.summary), seq: attempt.seq });
   return true;
 }
