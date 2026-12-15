@@ -70,6 +70,7 @@ describe('implementation resume fallback scope and final tree proof', () => {
   it('same-named service steps accept ordinary sessions and reports without implementation admission', () => {
     const { state, group: g } = fixture();
     const service = structuredClone(g);
+    state.run.config.delivery.messageSpecialist = 'coder';
     service.slug = MESSAGE_GROUP;
     delete service.singleUnit;
     state.message = service;

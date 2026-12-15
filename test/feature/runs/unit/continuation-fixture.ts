@@ -17,7 +17,11 @@ export const policy: ImplementationContinuation = {
   stepTokens: 20000,
 };
 
-export function fixture(patch: Partial<ImplementationContinuation> = {}, spawned = true) {
+export function fixture(
+  patch: Partial<ImplementationContinuation> = {},
+  spawned = true,
+  budgetMs = 5000,
+) {
   const state = run(1, { configText: CONFIG });
   step(state);
   finish(state, 'done');
@@ -28,7 +32,7 @@ export function fixture(patch: Partial<ImplementationContinuation> = {}, spawned
     planRevision: 'p7',
     unitRevision: 'u3',
     inputRev: 'i9',
-    budgetMs: 5000,
+    budgetMs,
   };
   state.run.implementationContinuation = { ...policy, ...patch };
   state.run.continuationEnvelope = { version: 1 };

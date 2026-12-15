@@ -212,6 +212,8 @@ export function dropSingleUnitColumns(database: import('node:sqlite').DatabaseSy
 }
 
 export function dropUnitPlanColumns(database: import('node:sqlite').DatabaseSync): void {
+  for (const table of ['runs', 'queue_items'])
+    dropColumn(database, table, 'implementation_progress_json');
   dropProjectOrganization(database);
   for (const table of ['runs', 'queue_items'])
     dropColumn(database, table, 'progress_observations_json');
