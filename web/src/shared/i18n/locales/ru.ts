@@ -947,6 +947,20 @@ export const ru: Dictionary = {
       autopilot: 'автопилот',
       observer: 'наблюдатель',
     },
+    unitPlan: {
+      label: 'План реализации',
+      waiting: 'Ожидание структурированного плана',
+      revision: 'Ревизия {{revision}}',
+      criteria: 'Критерии приёмки',
+      blockedReason: 'Причина блокировки',
+      status: {
+        planned: 'Запланирована',
+        active: 'В работе',
+        checking: 'Проверяется',
+        accepted: 'Принята',
+        blocked: 'Заблокирована',
+      },
+    },
     implementationContinuation: {
       label: 'Восстановление реализации',
       reasons: {

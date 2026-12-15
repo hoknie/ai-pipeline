@@ -14,6 +14,7 @@ export interface SingleUnitDescriptor {
 export type UnitScope = NonNullable<StepInput['singleUnit']>;
 
 export interface UnitAdmission {
+  assignment?: SingleUnitDescriptor;
   admissionId: string;
   attemptSeq: number;
   generation: number | null;

@@ -14,6 +14,7 @@ import {
 import { proposedGroupSchema, target } from './runs.ts';
 import { z } from 'zod';
 import { workerUnitFields } from './unit/schemas.ts';
+import { planRevisionSchema } from './unit/plan.ts';
 import {
   reviewReportSchema,
   implementationReportSchema,
@@ -27,6 +28,7 @@ export const humanQuestionSchema = z.object({
 });
 
 export const reportParamsSchema = z.object({
+  plan: planRevisionSchema.optional(),
   ...workerUnitFields,
   review: reviewReportSchema.optional(),
   implementation: implementationReportSchema.optional(),

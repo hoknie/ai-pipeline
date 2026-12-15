@@ -5,6 +5,7 @@ import type {
   RunCreated,
   SingleUnitDescriptor,
   ImplementationContinuation,
+  UnitPlanPolicy,
   UnitScope,
 } from '../../runs/types/index.ts';
 import type { DeliveryMode } from '../../swarm-config/types/index.ts';
@@ -37,6 +38,7 @@ export interface TaskFields {
 
 /** `run` and `queue_add`: a task for the queue of a repository. */
 export interface QueueAddRequest extends TaskFields {
+  unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   repository: string;

@@ -182,8 +182,13 @@ describe('verification receipts through a restarted daemon and gated fake agents
         expect(h.running.application).not.toBe(oldApplication);
         const reopened = h.running.application.services.runs.states.get(state.run.id);
         expect(reopened.verificationReceipts).toEqual([receipt]);
-        expect(reopened.groups[0]!.attempts.find((one) => one.seq === attempt.seq)?.report).toEqual(
-          savedReport,
+        const reopenedReport = reopened.groups[0]!.attempts.find(
+          (one) => one.seq === attempt.seq,
+        )?.report;
+        // Shutdown can acknowledge the already-frozen report while draining the CLI.
+        // Preserve its payload; handoff is daemon-owned lifecycle evidence, not worker history.
+        expect(reopenedReport && { ...reopenedReport, handoff: undefined }).toEqual(
+          savedReport && { ...savedReport, handoff: undefined },
         );
         const page = await h.running.application.services.verificationLogs.page(
           'system',

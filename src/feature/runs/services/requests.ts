@@ -147,6 +147,7 @@ export class RunRequests {
       repository,
       pipeline: params.pipeline,
       singleUnit: params.singleUnit,
+      unitPlan: params.unitPlan,
       implementationContinuation: params.implementationContinuation,
       baseCommit: prepared.baseCommit,
       config,

@@ -912,6 +912,20 @@ export const zh: Dictionary = {
       autopilot: '自动驾驶',
       observer: '观察者',
     },
+    unitPlan: {
+      label: '实现计划',
+      waiting: '等待结构化计划',
+      revision: '修订 {{revision}}',
+      criteria: '验收标准',
+      blockedReason: '阻塞原因',
+      status: {
+        planned: '已计划',
+        active: '进行中',
+        checking: '检查中',
+        accepted: '已接受',
+        blocked: '已阻塞',
+      },
+    },
     implementationContinuation: {
       label: '实现恢复',
       reasons: {

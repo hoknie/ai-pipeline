@@ -8,7 +8,7 @@ function protectedWorkspace(state: RunState, group: Group): boolean {
   return (
     !!state.run.implementationContinuation &&
     state.groups.includes(group) &&
-    group.attempts.at(-1)?.stepId === state.run.singleUnit?.stepId
+    group.attempts.at(-1)?.stepId === (state.run.singleUnit?.stepId ?? state.run.unitPlan?.stepId)
   );
 }
 

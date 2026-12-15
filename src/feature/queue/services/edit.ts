@@ -139,6 +139,7 @@ export class QueueEdit {
       params.provider === undefined ? existing.provider : params.provider,
       existing.singleUnit ?? undefined,
       existing.implementationContinuation,
+      existing.unitPlan,
     );
   }
 

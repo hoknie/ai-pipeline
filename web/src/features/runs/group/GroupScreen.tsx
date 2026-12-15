@@ -8,6 +8,7 @@ import { GroupDialogs } from './screen/GroupDialogs.tsx';
 import { GroupHeader } from './screen/GroupHeader.tsx';
 import { GroupNotices } from './screen/GroupNotices.tsx';
 import { GroupTabsView } from './screen/GroupTabsView.tsx';
+import { UnitPlan } from './screen/UnitPlan.tsx';
 import type { GroupScreenProps } from './screen/types.ts';
 import { useGroupCtx } from './screen/useGroupCtx.ts';
 
@@ -29,6 +30,7 @@ export function GroupScreen(props: GroupScreenProps) {
       <DeliveryFailed ctx={ctx} />
       <GroupDialogs ctx={ctx} />
       <GroupNotices ctx={ctx} />
+      <UnitPlan view={ctx.view} step={props.openStep ?? ctx.view?.attempts.at(-1)?.stepId} />
       <GroupTabsView ctx={ctx} />
     </section>
   );

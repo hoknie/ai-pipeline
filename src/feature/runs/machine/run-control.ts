@@ -32,6 +32,7 @@ import {
   revokeContinuationIntent,
 } from './unit/continuation.ts';
 import { retryCancelled } from './issuance/retry-cancelled.ts';
+import { interruptFinalGate } from './unit-plan/interruption.ts';
 import {
   continueAfterMessage,
   continueAfterPause,
@@ -129,6 +130,7 @@ export function cancelGroups(m: Ctx, only: string | null, reason?: string): void
 
 /** The attempts of a group that were running when the daemon stopped. */
 function interruptGroup(m: Ctx, group: Group): void {
+  interruptFinalGate(m, group);
   let wasRunning = interruptHandoff(group);
   for (const attempt of group.attempts) {
     // Startup has stopped the old daemon's processes; their pending exits cannot arrive now.

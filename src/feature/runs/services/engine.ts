@@ -25,6 +25,7 @@ import {
 import type { RunStates } from './states.ts';
 import { restoreState, saveScheduled } from './unit/rollback.ts';
 import type { VerificationReportContext } from '../types/verification/reports.ts';
+import { publishDurable } from './engine/publication.ts';
 
 /** Computes per-use facts, never a persisted permission to reuse old evidence. */
 export interface VerificationPreflight {
@@ -122,7 +123,7 @@ export class RunEngine {
 
   async apply(state: RunState, event: Event): Promise<void> {
     const previousTerminal =
-      state.run.singleUnit &&
+      (state.run.singleUnit || state.run.unitPlan) &&
       (event.kind === 'unit_writer_exited' || event.kind === 'attempt_exited')
         ? structuredClone(state)
         : undefined;
@@ -156,7 +157,9 @@ export class RunEngine {
     // durable reservation before its caller transfers it to the physical owner.
     if (
       event.kind.startsWith('verification_') ||
-      (event.kind.startsWith('unit_') && event.kind !== 'unit_writer_exited')
+      (event.kind.startsWith('unit_') &&
+        event.kind !== 'unit_writer_exited' &&
+        event.kind !== 'unit_final_finished')
     ) {
       this.publishSaved(state);
       return;
@@ -175,19 +178,13 @@ export class RunEngine {
 
   private publishSaved(state: RunState): void {
     const { publish, queue, observe, notify } = this.dependencies;
-    for (const deliver of [
+    publishDurable([
       () => publish.runSaved(state),
       () => queue.runChanged(state),
       () => notify.runChanged(state),
       () => observe.request(),
       () => this.probes?.request(),
-    ]) {
-      try {
-        deliver();
-      } catch {
-        // State is durable. A subscriber cannot suppress effects or other subscribers.
-      }
-    }
+    ]);
   }
 
   async schedule(): Promise<void> {

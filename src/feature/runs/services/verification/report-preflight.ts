@@ -8,6 +8,8 @@ import { intactVerificationLog } from './integrity.ts';
 import { approveVerificationInputs } from './inputs.ts';
 import type { RunVerificationDependencies } from './service.ts';
 import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
+import { verificationReportEvent } from './report-inputs/event.ts';
+import { assertFinalSubmission } from './unit-plan/submission.ts';
 
 /** A supplied lease belongs to the commit handoff and outlives this individual preflight. */
 export async function prepareVerificationReport(
@@ -16,8 +18,11 @@ export async function prepareVerificationReport(
   event: Event,
   suppliedLease?: VerificationInputLease,
 ): ReturnType<VerificationPreflight['prepare']> {
+  const normalized = verificationReportEvent(state, event);
+  if (!normalized) return undefined;
+  event = normalized;
   if (
-    !['report', 'attempt_exited', 'commit_succeeded'].includes(event.kind) ||
+    !['report', 'attempt_exited', 'commit_succeeded', 'unit_final_finished'].includes(event.kind) ||
     !('group' in event) ||
     !('seq' in event)
   )
@@ -36,9 +41,11 @@ export async function prepareVerificationReport(
   const report = event.kind === 'report' ? event.report : attempt.report;
   if (!report || report.verdict !== 'done') return undefined;
   const ids = new Set(
-    report.implementation?.checks.flatMap((check) =>
-      'receiptId' in check ? [check.receiptId] : [],
-    ) ?? [],
+    event.kind === 'unit_final_finished'
+      ? event.receiptIds
+      : (report.implementation?.checks.flatMap((check) =>
+          'receiptId' in check ? [check.receiptId] : [],
+        ) ?? []),
   );
   const receipts = state.verificationReceipts ?? [];
   const current: Record<string, VerificationReceiptV1['before']> = {};
@@ -51,6 +58,8 @@ export async function prepareVerificationReport(
     )) {
       if (lease) {
         const options = lease.options(receipt);
+        if (event.kind === 'unit_final_finished')
+          await assertFinalSubmission(state, group, attempt, options);
         await approveVerificationInputs(state, group, options, receipt.cwd, receipt.argv);
         current[receipt.id] = await collectVerificationInputs({
           ...options,

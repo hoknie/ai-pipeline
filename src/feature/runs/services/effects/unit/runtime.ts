@@ -23,7 +23,11 @@ export function writerTimeout(deps: EffectDependencies, prepared: Prepared): num
 export async function claimWriter(deps: EffectDependencies, prepared: Prepared): Promise<boolean> {
   const { state, group, attempt } = prepared;
   const scope = singleUnitScope(state, group, attempt);
-  if (!scope) return isServiceGroup(group) || state.run.singleUnit?.stepId !== attempt.stepId;
+  if (!scope)
+    return (
+      isServiceGroup(group) ||
+      (state.run.singleUnit?.stepId ?? state.run.unitPlan?.stepId) !== attempt.stepId
+    );
   const owner = group.singleUnit?.admissions.at(-1);
   if (
     deps.context.stopping ||

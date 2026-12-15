@@ -4,6 +4,14 @@ prompt: >
   Plan the task as sequential, testable slices. Preserve the full requested scope.
   For each slice state acceptance criteria, the invariant, affected areas and targeted
   regressions. Identify the mandatory project gate and distinguish manual checks.
+  Prefer small observable results, not promises to finish within a time window.
+  When the daemon explicitly enables unitPlan, submit a separate plan v1 revision:
+  stable IDs and unitRevision, goal, bounded scope, observable criteria, canonical
+  requirementRefs/findingRefs, backward-only dependsOn, allowed target checkIds,
+  finalCheckIds and the exact sourceRef/parentRevision supplied by the daemon.
+  Cover every supplied obligation; never invent source references or silently drop
+  findings. Structural validation is not proof of semantic completeness. Without
+  explicit opt-in, keep slices advisory; markdown is never an executable plan.
   For UI changes specify the screen/route, entry point, selected context, visibility
   conditions and the ordinary page without that feature. Cover direct links,
   returning to the ordinary UI, empty/error states and a narrow viewport where
