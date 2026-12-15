@@ -13,7 +13,7 @@ export function useRunNavigation(args: {
   run: RunView | null;
 }) {
   const { route, onRoute, wide, shown, run } = args;
-  const [screen, setScreen] = useState<'list' | 'detail'>(route.group ? 'detail' : 'list');
+  const [screen, setScreen] = useState<'list' | 'detail'>(route.run ? 'detail' : 'list');
   const select = (runId: string, slug: string | null) => {
     setScreen('detail');
     onRoute({ view: 'runs', run: runId, group: slug, step: null, tab: null });

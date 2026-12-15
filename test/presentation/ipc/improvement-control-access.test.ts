@@ -15,6 +15,7 @@ function fixture() {
     actor: { kind: 'user', user: { id: 'operator' } },
     log: vi.fn(),
     services: {
+      improvementsEnabled: true,
       now: () => 1,
       config: { serverSettings: () => ({ enabled: true }) },
       registry: { resolve: async () => '/repo', entry: () => undefined },

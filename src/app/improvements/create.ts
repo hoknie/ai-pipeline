@@ -74,6 +74,7 @@ export function createImprovements(
     log?: (message: string) => void;
     publish?: import('../../feature/improvements/ports/index.ts').ImprovementsPublishPort;
   },
+  enabled = true,
 ) {
   let budget: PolicyBudgetService;
   const reserveAgent = async (request: PolicyBudgetRequest) => {
@@ -83,6 +84,7 @@ export function createImprovements(
   const services = createImprovementsServices({
     database,
     now,
+    recoverProbeBackfill: enabled,
     ...execution,
     reserveAgent,
     admissionCondition: admissionCondition(config, availability),

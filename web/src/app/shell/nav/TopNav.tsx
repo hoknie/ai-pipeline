@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { modLabel } from '../../../shared/lib/browser/hotkeys.ts';
 import { cn } from '../../../shared/lib/browser/cn.ts';
-import { SECTIONS, showsView } from '../../sections.ts';
+import { useSections, showsView } from '../../sections.ts';
 import { Badge } from '../../../shared/ui/feedback/badge.tsx';
 import { Button } from '../../../shared/ui/forms/button.tsx';
 import { Kbd } from '../../../shared/ui/feedback/kbd.tsx';
@@ -32,6 +32,7 @@ export function TopNav({
   repository,
 }: NavProps) {
   const { t } = useTranslation();
+  const sections = useSections();
   const counter = (target: string): number =>
     target === 'runs' ? working : target === 'queue' ? queued : 0;
   return (
@@ -53,7 +54,7 @@ export function TopNav({
         <RepositoryMenu choice={repository} compact />
       </div>
       <nav aria-label={t('nav.sections')} className="flex shrink-0 items-center gap-1">
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <TopNavSection
             key={section.labelKey}
             target={section.view}

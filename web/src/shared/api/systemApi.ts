@@ -12,6 +12,7 @@ import type {
   UserDirectoryEntry,
 } from './types.ts';
 import { ApiError, call, enc, json, post, withRepository } from './http.ts';
+import type { PingResult } from '../../../../src/presentation/ipc/contract/index.ts';
 
 /** The view in an answer; an answer that is not one is a failure. */
 function viewOf(body: unknown): ObserversView {
@@ -66,6 +67,8 @@ export interface DirectoryListing {
 }
 
 export interface SystemApi {
+  /** Availability confirmed by the current daemon; older answers fail closed in the panel. */
+  daemonStatus(): Promise<Partial<Pick<PingResult, 'improvementsEnabled'>>>;
   /** The daemon's list of repositories with counters. */
   repositories(): Promise<RepositoryView[]>;
   /** Adds the git repository of a path to the daemon's list; returns the new list. */
@@ -109,6 +112,10 @@ export interface SystemApi {
 
 export function systemApi(): SystemApi {
   return {
+    daemonStatus: async () => {
+      const view = await call<SystemView>('/api/system');
+      return { improvementsEnabled: view.daemon?.improvementsEnabled };
+    },
     repositories: () => call('/api/repositories'),
     addRepository: (path, attributes = {}) => post('/api/repositories', { path, ...attributes }),
     updateRepository: (path, changes) =>

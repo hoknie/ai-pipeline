@@ -10,6 +10,7 @@ it('failed managed-tree reconciliation does not skip independent shutdown owners
       order.push(name);
     });
   const services = {
+    improvementsEnabled: true,
     runs: {
       engine: { halt: stop('halt'), drain: stop('agents') },
       checks: {

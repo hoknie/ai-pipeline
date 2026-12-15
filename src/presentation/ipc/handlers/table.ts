@@ -1,4 +1,5 @@
 import type { Method, Request } from '../contract/index.ts';
+import { rejected } from '../../../platform/errors/index.ts';
 
 import { auditHandlers, audited } from './audit/index.ts';
 import { configHandlers } from './config.ts';
@@ -61,6 +62,7 @@ export function handle(request: Request, context: IpcContext): Promise<unknown> 
     requireImprovementUser(request, context);
     if (
       request.method.startsWith('improvement_') &&
+      context.services.improvementsEnabled === true &&
       'repository' in request.params &&
       typeof request.params.repository === 'string'
     ) {
@@ -73,6 +75,8 @@ export function handle(request: Request, context: IpcContext): Promise<unknown> 
       } as Request;
     }
     guard(request, context);
+    if (request.method.startsWith('improvement_') && context.services.improvementsEnabled !== true)
+      throw rejected('Improvements are disabled');
     const handler = handlers[request.method] as Handler<Method>;
     return handler(request.params as never, context);
   });

@@ -8,6 +8,7 @@ import type {
 import { startWebServer } from '../../src/presentation/web/server.ts';
 import type { Harness } from './harness.ts';
 import { decisionStates } from './improvement-decision-fixture.ts';
+import { browserGate } from './improvement-browser-gate.ts';
 import type { createDecisionAuthorization } from '../../src/app/improvements/decisions/authorization.ts';
 
 export function lifecycleAuthority(h: Harness) {
@@ -16,6 +17,20 @@ export function lifecycleAuthority(h: Harness) {
       typeof createDecisionAuthorization
     >
   ).localPanelAuthority;
+}
+
+/** Run before starting the pinned ordinary task: changing the daemon flag requires a restart. */
+export async function browserAvailability(
+  h: Harness,
+  sourceRunId: string,
+  action: 'accept' | 'reject',
+) {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    await browserGate(h, browser, decisionStates(h)[0]!.id, sourceRunId, action);
+  } finally {
+    await browser.close();
+  }
 }
 
 /** Opt-in application acceptance against built assets, never the component fixture server. */

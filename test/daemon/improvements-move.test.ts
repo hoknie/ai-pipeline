@@ -11,7 +11,7 @@ afterEach(async () => {
 });
 
 it('reconciles old evidence and a new independent root after repository_move and restart', async () => {
-  const h = (current = await harness());
+  const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
   await h.call('repository_add', { path: h.repo });
   h.script({ review: [{ verdict: 'rejected', feedback: 'retry' }, {}] });
   const first = await startRun(h, { repository: h.repo, pipeline: 'feature', task: 'old' });
@@ -60,7 +60,7 @@ it('reconciles old evidence and a new independent root after repository_move and
 });
 
 it('rolls back the ordinary repository_move when improvements storage fails', async () => {
-  const h = (current = await harness());
+  const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
   await h.call('repository_add', { path: h.repo });
   const app = h.running.application;
   app.services.improvements.detection.recordTerminal({

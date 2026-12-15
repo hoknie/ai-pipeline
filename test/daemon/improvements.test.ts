@@ -13,6 +13,12 @@ import type {
 import { request } from '../../src/presentation/ipc/client/index.ts';
 import { CODE_ONLY_CONFIG, harness, type Harness } from './harness.ts';
 import { copyTemplateRepo } from '../fixtures/template-repo.ts';
+import { executableCandidate } from '../feature/improvements/fixtures.ts';
+import { buildCandidateSnapshots } from '../../src/feature/improvements/services/generation/snapshots.ts';
+import {
+  materializeImprovementCandidate,
+  parseYaml,
+} from '../../src/feature/swarm-config/services/index.ts';
 
 let current: Harness | null = null;
 afterEach(async () => {
@@ -129,17 +135,39 @@ async function recordChain(
     }) as Extract<ImprovementEntity, { kind: 'hypothesis' }>,
   });
   await record({ type: 'generate' });
+  const candidate = executableCandidate();
+  const materialized = materializeImprovementCandidate({
+    tree: parseYaml(
+      `swarm:
+  specialists:
+    reviewer: { name: Reviewer, model: sonnet, permissions: read }
+  pipelines:
+    feature:
+      steps: [{ id: review, specialist: reviewer, human_review: true, additional_prompt: old }]
+`,
+      'test',
+    ),
+    pipeline: 'feature',
+    step: 'review',
+    operation: candidate.provenance.operation,
+    skills: [],
+    modelAvailable: () => true,
+  });
+  const snapshots = buildCandidateSnapshots(materialized.baseSnapshot, materialized.resultSnapshot);
   await record({
     type: 'candidate',
     entity: entity({
       kind: 'candidate',
       id: 'candidate',
       hypothesisId: 'hypothesis',
-      baseDigest: 'base',
-      resultDigest: 'result',
-      baseSnapshot: 'old',
-      resultSnapshot: 'new',
-      diff: '-old\n+new',
+      ...snapshots,
+      provenance: {
+        ...candidate.provenance,
+        target: { pipeline: 'feature', step: 'review', changeKind: 'additional_prompt' },
+        evidence: ['fact', 'fact2'],
+        expectedSignal: 'passes',
+        generator: { ...candidate.provenance.generator, policyRevision: policy.revision },
+      },
     }) as Extract<ImprovementEntity, { kind: 'candidate' }>,
   });
   await record({
@@ -177,7 +205,7 @@ async function recordChain(
       actor: 'operator',
       outcome: 'accepted',
       at: 1,
-      shownDigest: 'result',
+      shownDigest: snapshots.resultDigest,
       shownRevision: revision,
     }) as Extract<ImprovementEntity, { kind: 'decision' }>,
   });
@@ -186,7 +214,7 @@ async function recordChain(
 
 describe('improvement daemon transport', () => {
   it('distinguishes an unavailable catalog model and a damaged source from valid policy', async () => {
-    const h = (current = await harness());
+    const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
     await enable(h);
     const available = await settings(h);
     expect(available.effective.mode).toBe('automatic_probes');
@@ -212,9 +240,11 @@ describe('improvement daemon transport', () => {
   });
 
   it('persists policy and the full chain after restart without execution or spending', async () => {
-    const h = (current = await harness());
+    const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
     await enable(h);
     const admission = await recordChain(h);
+    // The synthetic chain predates durable probe intents; backfill its terminal metadata first.
+    await h.restart();
     const params = { repository: h.repo, id: 'i1' };
     const before = await h.call('improvement_show', params);
     const policy = await settings(h);
@@ -272,9 +302,10 @@ describe('improvement daemon transport', () => {
   it.each(['unsafe', 'insufficient'] as const)(
     'reads a concluded %s history through IPC after restart',
     async (outcome) => {
-      const h = (current = await harness());
+      const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
       await enable(h);
       await recordChain(h, outcome);
+      await h.restart();
       const params = { repository: h.repo, id: 'i1' };
       const before = await request(h.socket, 'improvement_show', params);
       expect(before).toMatchObject({
@@ -292,7 +323,7 @@ describe('improvement daemon transport', () => {
   );
 
   it('returns conflict without writing and rejects malformed scopes', async () => {
-    const h = (current = await harness());
+    const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
     const first = await settings(h);
     expect(
       await h.call('improvement_settings_set', {
@@ -325,7 +356,7 @@ describe('improvement daemon transport', () => {
   });
 
   it('checks viewer, project-only writer and disabled identity in server mode', async () => {
-    const h = (current = await harness());
+    const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
     await h.call('repository_add', { path: h.repo });
     const directory = join(String(h.environment.XDG_CONFIG_HOME), 'aip');
     mkdirSync(directory, { recursive: true });

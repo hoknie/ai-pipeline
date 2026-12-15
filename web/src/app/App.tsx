@@ -17,6 +17,8 @@ import { usePanelNav } from './state/usePanelNav.ts';
 import { useRepositoryActions } from './state/useRepositoryActions.ts';
 import { useTaskMentions } from './state/useTaskMentions.ts';
 import { Loading } from './pages/Loading.tsx';
+import { ImprovementAvailabilityProvider } from '../shared/lib/improvements/availability.tsx';
+import { ImprovementGate } from '../shared/lib/improvements/ImprovementGate.tsx';
 import {
   TaskMentionsProvider,
   QueueMentionTargetContext,
@@ -30,7 +32,9 @@ const DecisionPanel = lazy(() =>
 export function App(props: { api: Api; openStream?: SocketFactory }) {
   return (
     <ConfirmProvider>
-      <Panel {...props} />
+      <ImprovementAvailabilityProvider api={props.api}>
+        <Panel {...props} />
+      </ImprovementAvailabilityProvider>
     </ConfirmProvider>
   );
 }
@@ -81,9 +85,11 @@ function Panel({ api, openStream = browserSocket }: { api: Api; openStream?: Soc
             <Overlays panel={panel} />
             <DaemonBanner daemon={state.daemon} />
             {improvementConfirmation ? (
-              <Suspense fallback={<Loading what={t('nav.improvements')} />}>
-                <DecisionPanel api={api} confirmationId={improvementConfirmation} />
-              </Suspense>
+              <ImprovementGate>
+                <Suspense fallback={<Loading what={t('nav.improvements')} />}>
+                  <DecisionPanel api={api} confirmationId={improvementConfirmation} />
+                </Suspense>
+              </ImprovementGate>
             ) : null}
             <h1 className="sr-only">{sectionLabel(route.view, t)}</h1>
             <PageSwitch panel={panel} actions={actions} />

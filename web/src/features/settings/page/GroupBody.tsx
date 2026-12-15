@@ -22,6 +22,7 @@ import { RuntimesGroup } from '../runtimes/RuntimesGroup.tsx';
 import { ImprovementSettings } from '../improvements/ImprovementSettings.tsx';
 import type { SettingsPageProps } from './types.ts';
 import type { SettingsConfig } from './useSettingsConfig.ts';
+import { ImprovementGate } from '../../../shared/lib/improvements/ImprovementGate.tsx';
 
 function Loading() {
   const { t } = useTranslation();
@@ -131,12 +132,14 @@ export function GroupBody({ props, settings }: BodyProps) {
   const { api, group, repository } = props;
   if (group === 'improvements') {
     return (
-      <ImprovementSettings
-        api={api}
-        scope={props.scope}
-        repository={repository}
-        onDirty={settings.setDirty}
-      />
+      <ImprovementGate exit={`#settings/${props.scope}/general`}>
+        <ImprovementSettings
+          api={api}
+          scope={props.scope}
+          repository={repository}
+          onDirty={settings.setDirty}
+        />
+      </ImprovementGate>
     );
   }
   if (group === 'tags') {

@@ -51,9 +51,10 @@ export function createLifecycle(
         queue.scope.sync();
         tags.load();
         registry.load();
-        await Promise.all(
-          registry.entries().map((entry) => services.improvementAvailability(entry.path)),
-        );
+        if (services.improvementsEnabled)
+          await Promise.all(
+            registry.entries().map((entry) => services.improvementAvailability(entry.path)),
+          );
         await attachments.sweep({
           items: new Set(queue.store.all().flatMap((one) => one.items.map((item) => item.id))),
           hasRun: (id) => runs.states.lookup(id) !== undefined,
@@ -78,8 +79,10 @@ export function createLifecycle(
       await notifications.channels.start();
       auditPruner.start();
       skillCachePruner.start();
-      services.improvements.generation.recover();
-      services.improvements.discovery.start();
+      if (services.improvementsEnabled) {
+        services.improvements.generation.recover();
+        services.improvements.discovery.start();
+      }
       warnAboutUsersWithoutRole(services, log);
     },
     async stop() {
@@ -98,7 +101,7 @@ async function stopServices(services: DaemonServices, database: Database): Promi
   for (const stop of [
     () => services.runs.requests.drain(),
     () => services.runs.checks.stop(),
-    () => services.improvements.discovery.stop(),
+    ...(services.improvementsEnabled ? [() => services.improvements.discovery.stop()] : []),
     () => services.notifications.channels.stop(),
     () => services.notifications.dispatcher.stop(),
     () => services.network.stop(),

@@ -278,6 +278,8 @@ export interface SystemView {
   me?: { email: string; name: string; admin: boolean } | null;
   attachments: { s3Credentials: boolean };
   daemon: {
+    /** Experiment availability from the daemon's ping, absent in older panels. */
+    improvementsEnabled?: boolean;
     running: boolean;
     pid: number | null;
     version: string | null;

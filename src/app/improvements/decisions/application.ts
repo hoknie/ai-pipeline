@@ -25,6 +25,7 @@ export function createApplicationImprovements(
   access: AccessService,
   reserve: Parameters<typeof improvementAdmission>[0]['reserve'],
   current: () => DaemonServices['improvements'],
+  enabled: boolean,
 ) {
   const admission = improvementAdmission({
     config: lower.config,
@@ -50,7 +51,7 @@ export function createApplicationImprovements(
       };
     },
   });
-  context.options.panel?.installDecisionAuthority?.(contexts.localPanelAuthority);
+  if (enabled) context.options.panel?.installDecisionAuthority?.(contexts.localPanelAuthority);
   const services = createImprovements(
     context.database,
     lower.config,
@@ -58,15 +59,19 @@ export function createApplicationImprovements(
     availability.cached,
     availability.read,
     {
-      ...improvementExecution(context, lower, runs, availability, current, admission),
+      ...(enabled
+        ? improvementExecution(context, lower, runs, availability, current, admission)
+        : {}),
       decisionEditor: decisionEditor(lower),
       decisionComparison: decisionComparison(runs),
       decisionAuthorization: contexts.authorization,
       publish: context.ports.improvements.port,
     },
+    enabled,
   );
+  // Accepted managed configuration remains effective for ordinary runs while the experiment is off.
   installDecisionOverlays(lower, (repository) => services.decisions?.active(repository) ?? []);
-  services.decisions?.recover();
+  if (enabled) services.decisions?.recover();
   return {
     improvements: { ...services, admission },
     improvementResearchComparison: researchComparison(runs),

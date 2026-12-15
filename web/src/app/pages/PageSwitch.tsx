@@ -8,6 +8,7 @@ import type { useRepositoryActions } from '../state/useRepositoryActions.ts';
 import type { LinkKind } from '../../features/runs/index.ts';
 import type { RunView } from '../../shared/api/types.ts';
 import type { TFunction } from 'i18next';
+import { ImprovementGate } from '../../shared/lib/improvements/ImprovementGate.tsx';
 
 type RepositoryActions = ReturnType<typeof useRepositoryActions>;
 
@@ -93,7 +94,7 @@ function SettingsCase({
   common: ReturnType<typeof commonProps>;
 }) {
   const { state } = panel;
-  return (
+  const content = (
     <SettingsRoute
       common={common}
       streamedObservers={state.streamedObservers}
@@ -113,6 +114,15 @@ function SettingsCase({
       onError={notifyError}
     />
   );
+  return common.route.run === 'improvements' ? (
+    <ImprovementGate
+      exit={`#settings/${common.route.group === 'project' ? 'project' : 'global'}/general`}
+    >
+      {content}
+    </ImprovementGate>
+  ) : (
+    content
+  );
 }
 
 /** The page of the open section. */
@@ -124,12 +134,14 @@ export function PageSwitch({ panel, actions }: { panel: PanelData; actions: Repo
   switch (route.view) {
     case 'improvements':
       return (
-        <ImprovementsRoute
-          common={common}
-          repository={state.selected}
-          repositories={state.repositories}
-          onOpenSettings={openImprovementSettings(actions)}
-        />
+        <ImprovementGate>
+          <ImprovementsRoute
+            common={common}
+            repository={state.selected}
+            repositories={state.repositories}
+            onOpenSettings={openImprovementSettings(actions)}
+          />
+        </ImprovementGate>
       );
     case 'queue':
       return (

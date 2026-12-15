@@ -124,7 +124,11 @@ async function replayAfterRestart(h: Harness, receipt: DecisionReceipt) {
 
 describe('daemon improvement decisions', () => {
   it('accepts a real recommendation only for future tasks and preserves git and existing snapshots', async () => {
-    const h = (current = await harness(DECISION_CONFIG, {}, decisionAgents()));
+    const h = (current = await harness(
+      DECISION_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      decisionAgents(),
+    ));
     await decisionPolicy(h);
     const head = git(h.repo, 'rev-parse', 'HEAD');
     const index = git(h.repo, 'ls-files', '--stage');
@@ -194,7 +198,11 @@ describe('daemon improvement decisions', () => {
 
   it('rejects without a reason and suppresses repeated known evidence after restart', async () => {
     const agents = decisionAgents();
-    const h = (current = await harness(DECISION_CONFIG, {}, agents));
+    const h = (current = await harness(
+      DECISION_CONFIG,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+      agents,
+    ));
     await decisionPolicy(h);
     const head = git(h.repo, 'rev-parse', 'HEAD');
     const index = git(h.repo, 'ls-files', '--stage');

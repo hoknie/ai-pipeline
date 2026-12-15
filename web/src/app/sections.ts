@@ -11,6 +11,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import type { Route, View } from '../shared/lib/nav/route.ts';
+import { useImprovementAvailability } from '../shared/lib/improvements/availability.tsx';
 
 export interface Section {
   /** The view a click on the section opens (the section «Swarm» opens its last tab). */
@@ -33,6 +34,11 @@ export const SECTIONS: Section[] = [
   { view: 'improvements', views: ['improvements'], labelKey: 'improvements', icon: Sparkles },
   { view: 'settings', views: ['settings'], labelKey: 'settings', icon: Settings },
 ];
+
+export function useSections(): Section[] {
+  const enabled = useImprovementAvailability().status === 'enabled';
+  return SECTIONS.filter((section) => section.view !== 'improvements' || enabled);
+}
 
 /** Whether a section shows a view. */
 export const showsView = (section: Section, view: View): boolean => section.views.includes(view);

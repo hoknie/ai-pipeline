@@ -1,6 +1,7 @@
 import type { Api } from '../api.ts';
 import { liveTopics } from '../live/topics.ts';
 import { improvementUpdates } from '../live/improvements.ts';
+import { improvementAvailability } from '../live/improvementAvailability.ts';
 import { connectLive, createFallback, type SocketFactory } from '../stream.ts';
 import type { GlobalQueueView, QueueView, RunView } from '../types.ts';
 import { applyEvent, type RunsSetters } from './streamEvents.ts';
@@ -65,6 +66,7 @@ async function loadTags({ api, set, refs, closed }: Connection): Promise<void> {
 
 async function poll(connection: Connection): Promise<void> {
   const { api, set, closed } = connection;
+  improvementAvailability.refresh();
   try {
     const list = await api.runs();
     if (closed()) return;
@@ -89,11 +91,13 @@ export function connectRuns(
   refs: RunsRefs,
 ): () => void {
   let closed = false;
+  let polling = false;
   const connection: Connection = { api, set, refs, closed: () => closed };
   void loadQueue(connection);
   const fallback = createFallback(
     () => poll(connection),
     () => {
+      polling = true;
       set.setConnection('polling');
       liveTopics.polling();
       improvementUpdates.invalidate();
@@ -103,16 +107,21 @@ export function connectRuns(
   const live = connectLive(openStream, fallback, {
     live: () => set.setConnection('live'),
     opened: () => {
+      polling = false;
+      improvementAvailability.invalidate();
       liveTopics.opened((message) => live.send(message));
       improvementUpdates.invalidate();
     },
     event: (event) => {
+      if (event.event === 'snapshot') improvementAvailability.invalidate();
       if (event.event === 'improvements' || event.event === 'snapshot' || event.event === 'run')
         improvementUpdates.invalidate();
       if (liveTopics.message(event)) return;
       applyEvent(event, set, (list) => refreshOpened(connection, list));
     },
     broken: () => {
+      // Failed WebSocket retries do not end an otherwise working HTTP polling session.
+      if (!polling) improvementAvailability.invalidate(false);
       liveTopics.down();
       set.setConnection((current) => (current === 'polling' ? current : 'reconnecting'));
     },

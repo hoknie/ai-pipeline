@@ -15,7 +15,7 @@ afterEach(async () => {
 
 describe('server-owned improvement probe ceilings', () => {
   it('reconciles legacy active completed probes on restart without refunding window spending', async () => {
-    const h = (current = await harness());
+    const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
     const source = await startRun(h, {
       repository: h.repo,
       pipeline: 'feature',
@@ -80,10 +80,13 @@ describe('server-owned improvement probe ceilings', () => {
   });
 
   it('blocks both assembled manual production paths before creating probes when project quota is zero', async () => {
-    const h = (current = await harness(`${PIPELINE_CONFIG}      variants:
+    const h = (current = await harness(
+      `${PIPELINE_CONFIG}      variants:
         base: { steps: { code: { model: sonnet } } }
         strong: { steps: { code: { model: opus } } }
-`));
+`,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+    ));
     const source = await startRun(h, {
       repository: h.repo,
       pipeline: 'feature',
@@ -123,10 +126,13 @@ describe('server-owned improvement probe ceilings', () => {
     'ordinary-id-collision',
     'contrast-member-id-collision',
   ] as const)('assembles automatic admission: %s', async (scenario) => {
-    const h = (current = await harness(`${PIPELINE_CONFIG}      variants:
+    const h = (current = await harness(
+      `${PIPELINE_CONFIG}      variants:
         base: { steps: { code: { model: sonnet } } }
         strong: { steps: { code: { model: opus } } }
-`));
+`,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
+    ));
     const source = await startRun(h, {
       repository: h.repo,
       pipeline: 'feature',
@@ -293,7 +299,7 @@ describe('server-owned improvement probe ceilings', () => {
   });
 
   it('does not require automation opt-in for B.3, and does not multiply the shared quota by project', async () => {
-    const h = (current = await harness());
+    const h = (current = await harness(undefined, { EXPERIMENTAL_IMPROVEMENTS: '1' }));
     h.running.application.services.registry.remember(h.repo);
     const config = h.running.application.services.config;
     expect(probeAdmissionPolicy(config, h.repo)).toEqual({

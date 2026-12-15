@@ -14,6 +14,7 @@ export type ServedBy = 'daemon' | 'standalone' | 'standby';
 
 export interface SystemView {
   daemon: {
+    improvementsEnabled: boolean;
     running: boolean;
     pid: number | null;
     version: string | null;
@@ -67,6 +68,7 @@ export function systemView(input: SystemInput): SystemView {
   const { ping, check, panelBuild, panel } = input;
   return {
     daemon: {
+      improvementsEnabled: ping?.improvementsEnabled === true,
       running: ping !== null,
       pid: ping?.pid ?? null,
       version: ping?.build?.version ?? null,

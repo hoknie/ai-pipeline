@@ -167,7 +167,7 @@ describe('daemon automatic probe improvement', () => {
     const gen = generator();
     const h = (current = await harness(
       PROBE_CONFIG,
-      {},
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
       {
         improvementAnalyzer: fake,
         improvementGenerator: gen,
@@ -285,8 +285,11 @@ describe('daemon automatic probe improvement', () => {
     const fake = analyzer();
     const gen = generator();
     const h = (current = await harness(
-      PROBE_CONFIG,
-      {},
+      `${PROBE_CONFIG}      variants:
+        base: { steps: { code: { model: sonnet } } }
+        strong: { steps: { code: { model: opus } } }
+`,
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
       {
         improvementAnalyzer: fake,
         improvementGenerator: gen,
@@ -326,14 +329,74 @@ describe('daemon automatic probe improvement', () => {
       ),
     ).toMatchObject({ status: 'stopped' });
 
+    const savedStates = structuredClone(states(h));
+    const savedIntents = structuredClone(intentsOf(h));
+    const savedReservations = rows(h, 'probe_admissions');
+    const configuration = h.running.application.services.config.load(h.repo);
+    await h.restart(() => {
+      h.environment.EXPERIMENTAL_IMPROVEMENTS = '0';
+    });
+    await h.running.application.services.improvements.discovery.tick();
+    await h.running.application.services.runs.engine.serial(async () => {
+      await h.running.application.services.runs.probes.advance();
+      await h.running.application.services.runs.engine.schedule();
+    });
+    await pause(1100);
+    expect(probeRuns(h)).toEqual([]);
+    expect(states(h)).toEqual(savedStates);
+    expect(intentsOf(h)).toEqual(savedIntents);
+    expect(rows(h, 'probe_admissions')).toEqual(savedReservations);
+    expect(h.running.application.services.config.load(h.repo)).toEqual(configuration);
+    expect(fake.analyze).toHaveBeenCalledTimes(1);
+    expect(gen.generate).toHaveBeenCalledTimes(1);
+
+    // Manual work has durable manual provenance, so neither its first nor later batch is gated.
+    await h.call('queue_settings', { repository: h.repo, autopilot: true });
+    const manual = (await h.call('run_contrast', {
+      runId: 'source-two',
+      candidates: ['base', 'strong'],
+      repetitions: 2,
+      maxRuns: 4,
+    })) as { experiment: { id: string } };
+    // Both plans now share the same database: off recovery must resume only the manual one.
+    await h.restart();
+    await until(
+      'manual repetitions finish with the experiment disabled',
+      () => {
+        const plan = h.running.application.services.runs.probes.find(manual.experiment.id);
+        return (
+          plan?.runs.length === 4 &&
+          plan.runs.every(
+            (member) =>
+              h.running.application.services.runs.states.get(member.runId).run.finishedAt !== null,
+          )
+        );
+      },
+      30_000,
+    );
+    const ordinary = await startRun(h, {
+      repository: h.repo,
+      pipeline: 'feature',
+      autoDeliver: false,
+      groups: [{ title: 'Ordinary while disabled', task: 'ordinary execution still works' }],
+    });
+    await h.waitFor(ordinary.runId, (view) => view.finished);
+    expect(experiment().runs).toEqual([]);
+    expect(intentsOf(h)).toEqual(savedIntents);
+    await h.restart(() => {
+      h.environment.EXPERIMENTAL_IMPROVEMENTS = '1';
+    });
+
     // The operator turns the autopilot on: the queue runs again and keeps running while idle,
     // and the same plan continues to the same conclusion.
     await h.call('queue_settings', { repository: h.repo, autopilot: true });
-    await until('every probe run created', () => probeRuns(h).length === 12, 60_000);
+    await until('every probe run created', () => experiment().runs.length === 12, 60_000);
     await until('the held plan to conclude', () => states(h)[0]?.stage === 'insufficient', 60_000);
     expect(experiment().waiting ?? null).toBeNull();
     expect(fake.analyze).toHaveBeenCalledTimes(1);
     expect(gen.generate).toHaveBeenCalledTimes(1);
+    expect(intentsOf(h)).toHaveLength(1);
+    expect(probeRuns(h)).toHaveLength(16);
   }, 180_000);
 
   it.each(['manual', 'automatic'] as const)(
@@ -341,7 +404,7 @@ describe('daemon automatic probe improvement', () => {
     async (winner) => {
       const h = (current = await harness(
         PROBE_CONFIG,
-        {},
+        { EXPERIMENTAL_IMPROVEMENTS: '1' },
         {
           improvementAnalyzer: analyzer(),
           improvementGenerator: generator(),
@@ -476,7 +539,7 @@ describe('daemon automatic probe improvement', () => {
     async (hold) => {
       const h = (current = await harness(
         PROBE_CONFIG,
-        {},
+        { EXPERIMENTAL_IMPROVEMENTS: '1' },
         {
           improvementAnalyzer: analyzer(),
           improvementGenerator: generator(),
@@ -640,7 +703,7 @@ describe('daemon automatic probe improvement', () => {
   it('cancels live probes without cancelling ordinary work or refunding the plan', async () => {
     const h = (current = await harness(
       PROBE_CONFIG,
-      {},
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
       {
         improvementAnalyzer: analyzer(),
         improvementGenerator: generator(),
@@ -701,7 +764,7 @@ describe('daemon automatic probe improvement', () => {
   it('starts ordinary work before waiting automatic probe attempts when a slot is released', async () => {
     const h = (current = await harness(
       PROBE_CONFIG.replace('max: 3', 'max: 1'),
-      {},
+      { EXPERIMENTAL_IMPROVEMENTS: '1' },
       {
         improvementAnalyzer: analyzer(),
         improvementGenerator: generator(),

@@ -5,6 +5,34 @@ for improvement analysis and contrast probes. It is **off by default**, includin
 existing projects after an upgrade. Saving this policy does not start an agent or apply
 a change. Manual contrast probes do not require automatic improvements to be enabled.
 
+## Daemon opt-in
+
+Before opening the settings or using any improvement client, wait for active work
+to finish and restart the daemon with:
+
+```sh
+EXPERIMENTAL_IMPROVEMENTS=1 aip daemon restart
+```
+
+Only `1` and `true` (case-insensitive, with surrounding whitespace ignored) enable
+the experiment. This is a daemon startup snapshot, not a project setting or client
+toggle. Both YAML consents below are still required for automatic work, alongside
+permissions and budgets. A flag-enabled daemon with policy `off` still allows history
+reads but performs no new automatic work.
+
+Existing installations also need the flag after upgrading. Without it, settings,
+history and commands are unavailable and automatic work does not start or resume;
+saved policy, history and reservations are not deleted. To disable, remove the flag
+from shell exports or service configuration and restart, or explicitly run:
+
+```sh
+EXPERIMENTAL_IMPROVEMENTS=0 aip daemon restart
+```
+
+Re-enabling uses the same saved state and normal recovery rules, not fresh budgets.
+Changing only a connected client's environment has no effect. See
+[daemon operation](../usage/daemon.md#experimental-feature-flags).
+
 ## Explicit consent at both levels
 
 Set a non-`off` mode in both the shared settings and the project's `aip/` configuration

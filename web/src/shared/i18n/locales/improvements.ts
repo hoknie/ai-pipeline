@@ -2,6 +2,13 @@ import { researchEn, researchRu, researchEs, researchZh } from './improvementRes
 
 export const improvementsEn = {
   ...researchEn,
+  availability: {
+    loading: 'Checking improvement availability…',
+    disabled: 'Improvements are disabled by this daemon. Saved policy and history are unchanged.',
+    error: 'Could not confirm improvement availability. Retry to check the current daemon.',
+    exit: 'Back to tasks',
+    settings: 'Back to ordinary settings',
+  },
   title: 'Improvement decisions',
   sourceFilter: 'Source filter',
   clearSource: 'Clear source filter',
@@ -37,6 +44,13 @@ export const improvementsEn = {
 };
 export const improvementsRu: typeof improvementsEn = {
   ...researchRu,
+  availability: {
+    loading: 'Проверяем доступность улучшений…',
+    disabled: 'Улучшения отключены в этом демоне. Сохранённые политика и история не изменены.',
+    error: 'Не удалось подтвердить доступность улучшений. Повторите проверку текущего демона.',
+    exit: 'К обычным задачам',
+    settings: 'К обычным настройкам',
+  },
   title: 'Решения по улучшениям',
   sourceFilter: 'Фильтр источника',
   clearSource: 'Снять фильтр источника',
@@ -72,6 +86,15 @@ export const improvementsRu: typeof improvementsEn = {
 };
 export const improvementsEs: typeof improvementsEn = {
   ...researchEs,
+  availability: {
+    loading: 'Comprobando la disponibilidad de mejoras…',
+    disabled:
+      'Las mejoras están desactivadas en este daemon. La política y el historial guardados no cambian.',
+    error:
+      'No se pudo confirmar la disponibilidad de mejoras. Reintente consultar el daemon actual.',
+    exit: 'Volver a las tareas',
+    settings: 'Volver a la configuración habitual',
+  },
   title: 'Decisiones de mejoras',
   sourceFilter: 'Filtro de origen',
   clearSource: 'Quitar filtro de origen',
@@ -107,6 +130,13 @@ export const improvementsEs: typeof improvementsEn = {
 };
 export const improvementsZh: typeof improvementsEn = {
   ...researchZh,
+  availability: {
+    loading: '正在检查改进功能的可用性…',
+    disabled: '此守护进程已禁用改进功能。保存的策略和历史记录保持不变。',
+    error: '无法确认改进功能的可用性。请重试以检查当前守护进程。',
+    exit: '返回普通任务',
+    settings: '返回普通设置',
+  },
   title: '改进决策',
   sourceFilter: '来源筛选',
   clearSource: '清除来源筛选',
