@@ -3,6 +3,7 @@ import { isRejected, rejected } from '../../../platform/errors/index.ts';
 import { expireUnitPreparation } from './unit/preparation.ts';
 import { interruptObservations, recordObservation } from './observations/record.ts';
 import { observeEvidence } from './observations/evidence.ts';
+import { applyProgressDecision, decisionEdge } from './observations/apply-decision.ts';
 import {
   accountUnitElapsed,
   claimUnitSpawn,
@@ -274,8 +275,10 @@ export function transition(
   const wasFinished = state.run.finishedAt !== null;
   const wasDone = afterDeliveryDone(state);
   const heldBefore = state.run.hold !== null;
+  const edge = decisionEdge(state, event);
   apply(m, event);
   observeEvidence(m, event);
+  applyProgressDecision(m, edge);
   // Telemetry is deliberately not a scheduler tick or a policy decision.
   if (event.kind === 'attempt_observation') return [];
   if (event.kind === 'conversation_unavailable')

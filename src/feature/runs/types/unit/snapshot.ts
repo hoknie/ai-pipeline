@@ -1,23 +1,31 @@
 import { findPipeline, type ResolvedConfig } from '../../../swarm-config/types/index.ts';
-import type { NewRun, RunRequest } from '../create.ts';
-import { checkedImplementationContinuation } from './continuation.ts';
+import type { Run } from '../run.ts';
+import type { SingleUnitDescriptor } from './model.ts';
+import type { UnitPlanPolicy } from '../unit-plan/model.ts';
+import type { ProgressObservations } from '../observations/model.ts';
+import {
+  checkedImplementationContinuation,
+  type ImplementationContinuation,
+} from './continuation.ts';
 import { checkedSingleUnit } from './validate.ts';
 import { checkedUnitPlan } from '../unit-plan/validate.ts';
 import { checkedProgressObservations } from '../observations/policy.ts';
+import {
+  captureImplementationProgress,
+  type ImplementationProgressPolicy,
+} from './implementation-progress.ts';
+
+export interface UnitPolicyInput {
+  singleUnit?: SingleUnitDescriptor | undefined;
+  unitPlan?: UnitPlanPolicy | undefined;
+  implementationContinuation?: ImplementationContinuation | undefined;
+  progressObservations?: ProgressObservations | undefined;
+  implementationProgress?: ImplementationProgressPolicy | undefined;
+}
 
 /** Capture independent opt-ins once, using the effective pipeline, never a refreshed snapshot. */
 export function captureUnitPolicies(
-  input:
-    | Pick<
-        NewRun,
-        | 'pipeline'
-        | 'singleUnit'
-        | 'unitPlan'
-        | 'progressObservations'
-        | 'implementationContinuation'
-        | 'continuationEnvelope'
-      >
-    | RunRequest,
+  input: UnitPolicyInput & { pipeline: string; continuationEnvelope?: Run['continuationEnvelope'] },
   config: ResolvedConfig,
 ) {
   const singleUnit = checkedSingleUnit(input.singleUnit, config, input.pipeline);
@@ -35,6 +43,14 @@ export function captureUnitPolicies(
       : (configured ?? null),
   );
   return {
+    implementationProgress: captureImplementationProgress(
+      input.implementationProgress,
+      config,
+      input.pipeline,
+      singleUnit?.stepId ?? unitPlan?.stepId,
+      !!input.progressObservations,
+      !!input.implementationContinuation,
+    ),
     singleUnit,
     progressObservations: checkedProgressObservations(
       input.progressObservations,

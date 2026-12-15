@@ -1,7 +1,8 @@
 import type { Group, RunState } from '../../types/index.ts';
+import type { UnitAdmission } from '../../types/unit/model.ts';
 import { stepsOf } from '../../types/index.ts';
 import { askHuman } from '../steps.ts';
-import { unitDescriptor } from '../../types/unit-plan/current.ts';
+import { recoveryDescriptor, unitDescriptor } from '../../types/unit-plan/current.ts';
 import { finalBudgetSpent } from '../unit-plan/final-budget.ts';
 
 /** The snapshot alone opts in; a cursor or envelope never enables this policy. */
@@ -22,11 +23,14 @@ export function continuationBudget(
   state: RunState,
   group: Group,
   now: number,
+  confirmedOnly = false,
 ): { reserveMs: number; reason: string | null } {
   const policy = state.run.implementationContinuation!;
   const unit = group.singleUnit;
   const allAdmissions = unit?.admissions ?? [];
-  const descriptor = unitDescriptor(state, group);
+  const descriptor =
+    unitDescriptor(state, group) ??
+    (group.pending?.recoveryFor ? recoveryDescriptor(state, group) : undefined);
   const admissions = state.run.unitPlan
     ? allAdmissions.filter(
         (a) =>
@@ -44,14 +48,7 @@ export function continuationBudget(
   if (admissions.length > 0 && continuations >= policy.maxContinuations)
     return denied('max_continuations');
   const wall = Math.max(0, now - (wallet?.firstAdmittedAt ?? now));
-  const reserved = admissions.reduce(
-    (sum, admission) =>
-      sum +
-      (!admission.runtimeExited && (admission.spawned || !admission.exited)
-        ? Math.max(0, (admission.reservedMs ?? 0) - admission.elapsedMs)
-        : 0),
-    0,
-  );
+  const reserved = confirmedOnly ? 0 : unusedReservations(admissions);
   const spent =
     (state.run.unitPlan
       ? admissions.reduce((sum, a) => sum + a.elapsedMs, 0)
@@ -69,6 +66,7 @@ export function continuationBudget(
     // An unstarted attempt with proven no-spawn consumed no tokens. Otherwise
     // unsupported telemetry is unknown, not a fabricated zero.
     if (!admission.spawned && admission.exited) continue;
+    if (confirmedOnly && !admission.runtimeExited) continue;
     if (
       !admission.runtimeExited ||
       !admission.tokenUsageKnown ||
@@ -79,19 +77,38 @@ export function continuationBudget(
   }
   if (tokens >= policy.unitTokens) return denied('unit_tokens');
   const stepTokens = allAdmissions.reduce((sum, a) => sum + (a.finalTokens ?? 0), 0);
-  if (allAdmissions.some((a) => a.spawned && (!a.runtimeExited || !a.tokenUsageKnown)))
+  if (
+    allAdmissions.some((a) => a.spawned && (a.runtimeExited ? !a.tokenUsageKnown : !confirmedOnly))
+  )
     return denied('tokens_unknown');
   if (stepTokens >= policy.stepTokens) return denied('step_tokens');
   const windows = [
     { reason: 'attempt_timeout', value: policy.attemptTimeoutMs },
     { reason: 'unit_wall', value: policy.unitWallMs - wall },
     { reason: 'step_wall', value: policy.stepWallMs - stepWall },
-    { reason: 'unit_agent', value: (descriptor?.budgetMs ?? 0) - spent },
-    { reason: 'step_agent', value: policy.stepAgentMs - stepSpent },
+    {
+      reason: 'unit_agent',
+      value: (descriptor?.budgetMs ?? 0) - spent,
+    },
+    {
+      reason: 'step_agent',
+      value: policy.stepAgentMs - stepSpent,
+    },
   ];
   const window = windows.reduce((left, right) => (left.value <= right.value ? left : right));
   if (window.value < policy.minAttemptMs || window.value <= 0) return denied(window.reason);
   return { reserveMs: window.value, reason: null };
+}
+
+function unusedReservations(admissions: UnitAdmission[]): number {
+  return admissions.reduce(
+    (sum, a) =>
+      sum +
+      (!a.runtimeExited && (a.spawned || !a.exited)
+        ? Math.max(0, (a.reservedMs ?? 0) - a.elapsedMs)
+        : 0),
+    0,
+  );
 }
 
 /** Sticky human-only stop: answering, retry and restart cannot refill the wallet. */

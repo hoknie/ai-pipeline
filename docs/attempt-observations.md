@@ -7,6 +7,27 @@ and in the run snapshot. Runs without this field do not collect observations;
 refresh-config does not enable collection. Reading observations does not change
 installed settings or active processes.
 
+### Selecting a progress policy
+
+Observation collection alone does not enable progress decisions. For a trial,
+add these fields to the creation request for a managed implementation run:
+
+```json
+{
+  "progressObservations": { "v": 1 },
+  "implementationProgress": { "v": 1, "mode": "observe" }
+}
+```
+
+`observe` records recommendations without changing execution; `enforce` permits
+the policy to act within the run's existing limits. Both require a valid
+`singleUnit` or `unitPlan`, a version-1 continuation envelope, finite
+`implementationContinuation` budgets and exactly one managed review cycle for
+the assigned implementation step after applying the variant and skips. Invalid
+requests are rejected before enqueue. Omit `implementationProgress` or choose
+`off` to keep ordinary behavior. Retry, restart and refresh-config preserve the
+original mode; to change it, choose a different mode for a new run.
+
 For an existing run and group, use the CLI:
 
 ```sh

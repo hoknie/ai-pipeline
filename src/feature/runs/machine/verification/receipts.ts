@@ -134,8 +134,11 @@ export function verificationFinished(
   scope: VerificationScope,
   completion: VerificationCompletion,
 ): void {
-  fence(m, scope);
   const receipt = m.state.verificationReceipts?.find((r) => r.id === id);
+  // An enforced completion can retire its own writer. Only exact replay of
+  // that terminal record remains valid after the fence closed.
+  if (!receipt?.completion || m.state.run.implementationProgress?.mode !== 'enforce')
+    fence(m, scope);
   if (!receipt || !sameVerificationScope(receipt, scope))
     throw rejected('unknown verification invocation');
   if (receipt.completion) {

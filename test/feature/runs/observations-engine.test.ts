@@ -5,6 +5,8 @@ import type { RunState } from '../../../src/feature/runs/types/index.ts';
 import { transition } from '../../../src/feature/runs/machine/index.ts';
 import { observation } from './verification/helpers.ts';
 import { temporaryStorage } from '../storage.ts';
+import { setup, failures } from './progress-recovery-helpers.ts';
+import type { Event } from '../../../src/feature/runs/machine/events.ts';
 
 function engineFor(state: RunState, write: (state: RunState) => void = vi.fn()) {
   const callbacks = {
@@ -30,6 +32,21 @@ function engineFor(state: RunState, write: (state: RunState) => void = vi.fn()) 
   const schedule = vi.spyOn(engine, 'schedule');
   return { engine, callbacks, schedule, write };
 }
+
+it('cannot stop a writer or retain a recovery intent before its threshold receipt is durable', async () => {
+  const state = setup('enforce');
+  let edge!: Event;
+  failures(state, (event) => {
+    edge = event;
+  });
+  const before = structuredClone(state);
+  const { engine, callbacks } = engineFor(state, () => {
+    throw new Error('disk full');
+  });
+  await expect(engine.apply(state, edge)).rejects.toThrow('disk full');
+  expect(state).toEqual(before);
+  expect(callbacks.perform).not.toHaveBeenCalled();
+});
 
 it('saves physical output without waking scheduler or any controlling subscriber', async () => {
   const { state, attempt } = observation();

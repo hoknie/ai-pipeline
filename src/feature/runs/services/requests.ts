@@ -150,6 +150,7 @@ export class RunRequests {
       unitPlan: params.unitPlan,
       implementationContinuation: params.implementationContinuation,
       progressObservations: params.progressObservations,
+      implementationProgress: params.implementationProgress,
       baseCommit: prepared.baseCommit,
       config,
       dirtyWarning: prepared.dirty,

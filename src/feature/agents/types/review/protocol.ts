@@ -54,6 +54,8 @@ export interface ReviewRevision {
 }
 
 export interface ReviewAssignment {
+  /** Daemon-issued origin of an early strategy assignment; never a review rejection. */
+  progressRecovery?: { sourceSeq: number; decisionId: string };
   /** Assigned by the daemon at spawn; absent in older snapshots. */
   revision?: ReviewRevision;
   role: 'review' | 'implementation' | 'recovery';

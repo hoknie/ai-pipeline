@@ -11,6 +11,8 @@ import {
 import type { Ctx } from '../events.ts';
 import type { Step } from '../../../swarm-config/types/index.ts';
 import { replanningStep } from '../unit-plan/replanning.ts';
+import { decideImplementationProgress } from '../observations/decision.ts';
+import { continuationBudget } from '../unit/budget.ts';
 
 export function finishRecovery(group: Group, attempt: Attempt, steps: Step[]): boolean {
   if (attempt.input.review?.role !== 'recovery') return false;
@@ -42,30 +44,86 @@ export function managedRejection(
   const stagnant = stagnantRounds(group, attempt.stepId) >= policy.stagnantRounds;
   const exhausted = rounds > reject.maxRounds;
   const planner = replanningStep(m, group, attempt);
+  const recovery = recoveryAdmission(group, steps, attempt.stepId, rounds);
+  const plannerSpent =
+    planner >= 0 &&
+    group.attempts.some(
+      (a) => a.input.review?.reviewerStep === attempt.stepId && !!a.input.review.progressRecovery,
+    );
+  // A closure resets the legacy whole-round heuristic, not the evidence for
+  // another still-open finding. Only enforce may change the normal retry.
+  const decision =
+    m.state.run.implementationProgress?.mode === 'enforce' && !group.humanOnly && !m.state.run.hold
+      ? decideImplementationProgress(m.state, group, attempt)
+      : null;
+  const repeat = decision?.action === 'recovery' ? decision : null;
+  if (repeat)
+    feedback = `${feedback}\n${repeat.reason}\nEvidence: ${repeat.refs.join(', ')}`.trim();
   group.pending = {
     ...freshPending(planner >= 0 ? planner : target),
     feedback,
     ...(planner >= 0 ? { recoveryFor: attempt.stepId } : { managedResume: true }),
   };
-  if (!exhausted && !stagnant) {
+  if (!exhausted && !stagnant && !plannerSpent && !repeat) {
     group.status = 'queued';
     return true;
   }
-  const recovery = policy.recoveryStep
-    ? steps.findIndex((step) => step.id === policy.recoveryStep)
-    : -1;
-  if (!exhausted && recovery >= 0 && !recoveryUsed(group, attempt.stepId)) {
+  if (typeof recovery === 'number') {
     group.status = 'queued';
     group.pending = { ...freshPending(recovery), feedback, recoveryFor: attempt.stepId };
+    // Preserve the ownership of an already-required review recovery/replan.
+    // When P.7 alone intervenes, reuse its revocable, non-escalating admission.
+    if (repeat && !stagnant && planner < 0) {
+      group.pending.progressRecovery = { sourceSeq: attempt.seq, decisionId: repeat.id };
+      attempt.progressDecision = {
+        ...repeat,
+        mode: 'enforce',
+        disposition: 'awaiting_exit',
+        budget: {
+          ...continuationBudget(m.state, group, m.now),
+          roundsRemaining: reject.maxRounds - rounds,
+        },
+      };
+    }
     return true;
   }
   const reason = exhausted
     ? `review limit exhausted (${rounds} rejections, limit ${reject.maxRounds})`
-    : `review stalled for ${policy.stagnantRounds} revisions${recoveryUsed(group, attempt.stepId) ? ' after strategy recovery' : ''}`;
+    : plannerSpent
+      ? 'The required plan revision needs human authorization after strategy recovery'
+      : `review stalled for ${policy.stagnantRounds} revisions${recoveryUsed(group, attempt.stepId) ? ' after strategy recovery' : ''}`;
+  if (repeat) {
+    attempt.progressDecision = {
+      ...repeat,
+      mode: 'enforce',
+      disposition: 'human_only',
+      budget: {
+        reserveMs: 0,
+        reason: recovery,
+        roundsRemaining: Math.max(0, reject.maxRounds - rounds),
+      },
+    };
+  }
   group.status = 'needs_human';
   group.humanOnly = 'review_cycle';
   group.question = `${reason}. Choose a revised scope, a different implementation strategy or specialist, or explicitly authorize one more attempt. Counters are not reset.\n\n${findingsText(openFindings(group, attempt.stepId))}`;
   group.questions = null;
   group.pending.askedBy = attempt.seq;
   return true;
+}
+
+/** Both entry points spend the same strategy opportunity. A pre-review request
+ * supplies the prospective round, without incrementing actual rejections. */
+export function recoveryAdmission(
+  group: Group,
+  steps: Step[],
+  reviewer: string,
+  round: number,
+): number | string {
+  const reject = steps.find((step) => step.id === reviewer)?.onReject;
+  if (!reject || round > reject.maxRounds) return 'max_rounds';
+  if (group.pending?.recoveryFor === reviewer || recoveryUsed(group, reviewer))
+    return 'recovery_used';
+  const index = steps.findIndex((step) => step.id === reject.review?.recoveryStep);
+  return index >= 0 ? index : 'no_recovery_step';
 }

@@ -34,6 +34,7 @@ export interface Pending {
   managedResume?: boolean;
   /** The reviewer that requested this one bounded strategy recovery. */
   recoveryFor?: string;
+  progressRecovery?: { sourceSeq: number; decisionId: string };
   /** Accepted managed handoff whose verdict waits for an outside-change answer. */
   deferredVerdict?: number;
   stepIndex: number;
