@@ -62,6 +62,7 @@ export function hydrateRun(database: Database, row: Row): RunState {
       singleUnit: nullable(row.single_unit_json ?? null),
       unitPlan: nullable(row.unit_plan_json ?? null),
       implementationContinuation: nullable(row.implementation_continuation_json ?? null),
+      progressObservations: nullable(row.progress_observations_json ?? null),
       deliveryBranch: nullable(row.delivery_branch_json ?? null),
       sourceCommit: text(row.source_commit ?? null),
       sourceBranch: text(row.source_branch ?? null),
@@ -160,10 +161,10 @@ function hydrateGroup(group: Row, attemptRows: Row[]): Group {
 }
 
 function hydrateAttempt(row: Row): Attempt {
-  const storedInput = parse<Attempt['input'] | Pick<Attempt, 'input' | 'unspawnedPending'>>(
-    row.input_json ?? null,
-  );
-  const envelope: Pick<Attempt, 'input' | 'unspawnedPending'> =
+  const storedInput = parse<
+    Attempt['input'] | Pick<Attempt, 'input' | 'unspawnedPending' | 'observations'>
+  >(row.input_json ?? null);
+  const envelope: Pick<Attempt, 'input' | 'unspawnedPending' | 'observations'> =
     'input' in storedInput ? storedInput : { input: storedInput };
   const outside = row.outside_changes_json
     ? parse<string[] | { paths: string[]; unknown: boolean } | null>(row.outside_changes_json)
@@ -192,6 +193,7 @@ function hydrateAttempt(row: Row): Attempt {
     status: String(row.status) as AttemptStatus,
     input: envelope.input,
     ...(envelope.unspawnedPending ? { unspawnedPending: envelope.unspawnedPending } : {}),
+    ...(envelope.observations ? { observations: envelope.observations } : {}),
     resumeSession: text(row.resume_session ?? null),
     sessionId: text(row.session_id ?? null),
     report: nullable(row.report_json ?? null),

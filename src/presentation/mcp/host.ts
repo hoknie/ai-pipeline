@@ -43,6 +43,7 @@ export function createHostServer(options: HostOptions): McpServer {
     registerRun,
     registerImprovements,
     registerStatus,
+    registerObservations,
     registerGroup,
     registerCancel,
     registerRetry,
@@ -70,3 +71,4 @@ export function createHostServer(options: HostOptions): McpServer {
   }
   return kit.server;
 }
+import { registerObservations } from './observations/register.ts';

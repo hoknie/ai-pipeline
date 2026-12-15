@@ -98,6 +98,9 @@ export interface RunOutcome {
 }
 
 export interface OutputParser {
+  observationCapabilities?: import('./observations/model.ts').ObservationCapabilities;
+  /** Drain facts produced by the last push; optional means unsupported, not zero. */
+  observations?(): import('./observations/model.ts').AgentObservation[];
   push(line: string): void;
   outcome(): RunOutcome;
   /** Usage so far; the same value `outcome().usage` has at the end. */
@@ -114,7 +117,8 @@ export interface Runtime {
   historyFingerprint?(directory: string, sessionId: string): string | null;
   /** A single question to a model without tools or MCP servers; files go to `directory`. */
   buildOneShot(request: OneShotRequest): Launch;
-  createParser(): OutputParser;
+  /** Structured observations are opt-in under the run's frozen policy. */
+  createParser(observationsEnabled?: boolean): OutputParser;
   /** Readable entries of an attempt log written by this runtime. */
   /** `times[i]` is the moment (ms) the daemon received `lines[i]`, when known. */
   transcript(lines: string[], times?: (number | null)[]): TranscriptEntry[];

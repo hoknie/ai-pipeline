@@ -88,6 +88,7 @@ export async function startWithSkills(
   directory: string,
   begin: (skills: AttemptSkills) => Promise<void>,
   fail: (message: string) => Promise<void>,
+  settled: () => void = () => {},
 ): Promise<void> {
   const plan = planSkills(state, specialist, runtime);
   if (plan.kind === 'registry') {
@@ -99,9 +100,13 @@ export async function startWithSkills(
       directory,
       (skills) => begin(withLessons(directory, runtime, lessons, skills)),
       fail,
-    );
+    ).finally(settled);
     return;
   }
   const warnings = plan.kind === 'unsupported' ? plan.warnings : [];
-  await begin(withLessons(directory, runtime, lessons, { directory: null, warnings }));
+  try {
+    await begin(withLessons(directory, runtime, lessons, { directory: null, warnings }));
+  } finally {
+    settled();
+  }
 }

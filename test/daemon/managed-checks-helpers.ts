@@ -53,12 +53,26 @@ function fakeCalls(h: Harness): { step: string; workerToken: string; cwd: string
     : [];
 }
 
-export async function heldImplementation(h: Harness, groups = 1) {
+export async function heldImplementation(h: Harness, groups = 1, observations = false) {
   const previous = fakeCalls(h).filter((call) => call.step === 'code').length;
   h.script({ plan: [{}], code: [{ waitFor: h.gate('implementation'), noReport: true }] });
   const created = await startRun(h, {
     repository: h.repo,
     pipeline: 'feature',
+    ...(observations
+      ? {
+          progressObservations: { v: 1 as const },
+          singleUnit: {
+            v: 1 as const,
+            stepId: 'code',
+            unitId: 'one',
+            planRevision: 'p1',
+            unitRevision: 'u1',
+            inputRev: 'i1',
+            budgetMs: 100000,
+          },
+        }
+      : {}),
     ...(groups === 1
       ? { task: `Managed check integration fixture ${previous + 1}` }
       : {

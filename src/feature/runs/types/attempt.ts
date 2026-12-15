@@ -211,6 +211,7 @@ export interface ProposedGroup {
 }
 
 export interface Attempt {
+  observations?: import('./observations/model.ts').AttemptObservations;
   /** Scheduler reservation restored if policy changes before a child is spawned. */
   unspawnedPending?: Pending;
   seq: number;

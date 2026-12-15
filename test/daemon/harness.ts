@@ -127,6 +127,7 @@ export async function harness(
     | 'snapshotProcesses'
     | 'timings'
     | 'now'
+    | 'observationClock'
     | 'integrations'
     | 'notifications'
     | 'log'
@@ -134,13 +135,18 @@ export async function harness(
     | 'improvementGenerator'
     | 'verificationInputs'
   > = {},
-  runtime?: { startDaemon: typeof startDaemon; entry: string[]; temporaryDirectory?: string },
+  runtime?: {
+    startDaemon: typeof startDaemon;
+    entry: string[];
+    temporaryDirectory?: string;
+    cliState?: boolean;
+  },
 ): Promise<Harness> {
   const temporaryDirectory = runtime?.temporaryDirectory ?? tmpdir();
   mkdirSync(temporaryDirectory, { recursive: true });
   const base = realpathSync(mkdtempSync(join(temporaryDirectory, 'aip-daemon-')));
   const repo = join(base, 'repo');
-  const state = join(base, 'state');
+  const state = runtime?.cliState ? join(base, 'xdg-state', 'aip') : join(base, 'state');
   const fakeState = join(base, 'fake');
   mkdirSync(join(base, 'xdg'), { recursive: true });
   copyTemplateRepo(repo, config, { 'lib.ts': 'export const value = 1;\n' }, temporaryDirectory);

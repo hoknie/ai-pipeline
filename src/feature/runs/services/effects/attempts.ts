@@ -24,7 +24,6 @@ import {
   conversationFolder,
   ensureConversation,
   effectiveSpecialist,
-  startWithRegistryProject,
   withBridges,
   workerCommand,
 } from './conversations.ts';
@@ -41,6 +40,10 @@ import { loadContinuationFacts, launchInput } from './prepare/continuation.ts';
 import { claimWriter, watchWriter, writerTimeout } from './unit/runtime.ts';
 import { saveProvenance } from './conversations/provenance.ts';
 import { readyWorkspace } from './prepare/workspace.ts';
+import { launchObservations } from './observations/launch.ts';
+import { failedPreparation } from './observations/preparation.ts';
+import { prepareWithRegistryProject } from './observations/registry.ts';
+import { failBeforeSpawn } from './unit/failure.ts';
 
 /** The parts of the effects an attempt of a specialist uses. */
 export interface AttemptParts {
@@ -62,38 +65,48 @@ export class AttemptStarter {
 
   /** Starts the attempt; the wait for the registry project happens outside the queue. */
   async start(state: RunState, slug: string, seq: number): Promise<void> {
-    return startWithRegistryProject(this.dependencies, state, slug, seq, () =>
+    return prepareWithRegistryProject(this.dependencies, state, slug, seq, () =>
       this.startNow(state, slug, seq),
     );
   }
 
   private async startNow(state: RunState, slug: string, seq: number): Promise<void> {
-    if (
-      findGroup(state, slug)?.singleUnit?.admissions.find((item) => item.attemptSeq === seq)
-        ?.spawned
-    )
-      return;
-    if (!(await guardProbeInput(this.dependencies, state, { run: state.run.id, group: slug, seq })))
-      return;
-    const prepared = await this.prepare(state, slug, seq);
-    if (prepared === null) return;
-    const { key, specialist, runtime } = prepared;
-    await loadCheckpoint(this.dependencies, prepared);
-    const directory = attemptDirectory(workspaceOf(state), state.run.id, slug, seq);
-    mkdirSync(directory, { recursive: true });
-    const lessons = this.dependencies.lessons.blockFor(state.run, specialist.slug);
-    // the network of the registry runs outside the serial queue, inside `startWithSkills`
-    await startWithSkills(
-      this.dependencies,
-      state,
-      key,
-      specialist,
-      runtime,
-      lessons,
-      directory,
-      (skills) => this.begin(prepared, directory, logPath(state, slug, seq), skills),
-      (message) => this.fail(state, key, { kind: 'spawn', message }),
-    );
+    let skillsOwnPreparation = false;
+    try {
+      if (
+        findGroup(state, slug)?.singleUnit?.admissions.find((item) => item.attemptSeq === seq)
+          ?.spawned
+      )
+        return;
+      if (
+        !(await guardProbeInput(this.dependencies, state, { run: state.run.id, group: slug, seq }))
+      )
+        return;
+      const prepared = await this.prepare(state, slug, seq);
+      if (prepared === null) return;
+      const { key, specialist, runtime } = prepared;
+      await loadCheckpoint(this.dependencies, prepared);
+      const directory = attemptDirectory(workspaceOf(state), state.run.id, slug, seq);
+      mkdirSync(directory, { recursive: true });
+      const lessons = this.dependencies.lessons.blockFor(state.run, specialist.slug);
+      // the network of the registry runs outside the serial queue, inside `startWithSkills`
+      await startWithSkills(
+        this.dependencies,
+        state,
+        key,
+        specialist,
+        runtime,
+        lessons,
+        directory,
+        (skills) => this.begin(prepared, directory, logPath(state, slug, seq), skills),
+        (message) => this.fail(state, key, { kind: 'spawn', message }),
+        () => failedPreparation(this.dependencies, state, key),
+      );
+      skillsOwnPreparation = true;
+    } finally {
+      if (!skillsOwnPreparation)
+        failedPreparation(this.dependencies, state, { run: state.run.id, group: slug, seq });
+    }
   }
 
   /** Writes the warnings, issues the token and launches the agent. */
@@ -274,7 +287,7 @@ export class AttemptStarter {
     return launchProcess(launch, {
       cwd: worktree,
       logPath: log,
-      parser: runtime.createParser(),
+      ...launchObservations(this.dependencies, prepared),
       environment,
       graceMs,
       drainMs: timings.drainMs,
@@ -300,17 +313,6 @@ export class AttemptStarter {
     )
       return;
     this.parts.outside.forget(key);
-    await this.dependencies.context.apply(state, {
-      kind: 'attempt_exited',
-      group: key.group,
-      seq: key.seq,
-      exit: {
-        ...(state.run.singleUnit || state.run.unitPlan ? { writerTreeExited: true } : {}),
-        sessionId: null,
-        usage: null,
-        failure,
-        outsideChanges: [],
-      },
-    });
+    await failBeforeSpawn(this.dependencies, state, key, failure);
   }
 }

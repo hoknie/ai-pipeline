@@ -8,7 +8,10 @@ export function checkUnitPolicies(
   pipeline: string,
   variant: string,
   skipped: string[],
-  policies: Pick<ItemFields, 'singleUnit' | 'unitPlan' | 'implementationContinuation'>,
+  policies: Pick<
+    ItemFields,
+    'singleUnit' | 'unitPlan' | 'implementationContinuation' | 'progressObservations'
+  >,
 ): void {
   if (Object.values(policies).every((value) => value === undefined)) return;
   const effective = applySkip(applyVariant(config, pipeline, variant), pipeline, skipped);

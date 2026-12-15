@@ -10,7 +10,7 @@ import { QueueRepository, TaskLinksRepository } from '../repositories/index.ts';
 import { QueueAdvance } from './advance.ts';
 import { QueueControl } from './control.ts';
 import { QueueEdit } from './edit.ts';
-import { QueueItems } from './items.ts';
+import { QueueItems, type QueueItemsDependencies } from './items.ts';
 import { TaskLinks } from './links.ts';
 import { QueueProjects } from './projects.ts';
 import { QueueScope } from './scope.ts';
@@ -38,6 +38,7 @@ export function queuedRunIds(database: Database): Set<string> {
 }
 
 export function createQueueServices(dependencies: {
+  observationClock?: QueueItemsDependencies['observationClock'];
   database: Database;
   runs: RunsServices;
   attachments: AttachmentService;
@@ -67,6 +68,7 @@ export function createQueueServices(dependencies: {
     ...{ store, scope, registry, runs, tags, attachments, config, repair, observe, links, now },
   });
   const shared = {
+    observationClock: dependencies.observationClock,
     database,
     store,
     advance,

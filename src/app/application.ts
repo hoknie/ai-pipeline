@@ -53,6 +53,7 @@ export interface ApplicationOptions {
   entry: string[];
   environment?: NodeJS.ProcessEnv;
   now?: () => number;
+  observationClock?: ApplicationContext['observationClock'];
   /** Receives the messages of the daemon (a provider that cannot be reached); defaults to stderr. */
   log?: (message: string) => void;
   /** Time between the stop signal and SIGKILL for an agent; overrides `timings.stopGraceMs`. */
@@ -123,6 +124,7 @@ function createRuns(context: ApplicationContext, lower: Lower) {
     publish: ports.processes.port,
   });
   const assembled = createRunsServices({
+    checkFailureFingerprint: checkErrorFingerprint,
     ...context,
     ...lower,
     stateDirectory: options.stateDirectory,
@@ -187,6 +189,7 @@ function createUpper(
     log: stderr,
   });
   const queue = createQueueServices({
+    observationClock: context.observationClock,
     ...{ database, runs, tags, registry, config, now, attachments, log: stderr },
     repair: ports.repair.port,
     observe: ports.observe.port,
@@ -234,6 +237,10 @@ function createUpper(
 /** Shared settings and resources for constructing the application services. */
 function createContext(options: ApplicationOptions, ports: Ports): ApplicationContext {
   return {
+    observationClock: options.observationClock ?? {
+      epoch: crypto.randomUUID(),
+      now: () => performance.now(),
+    },
     options,
     environment: options.environment ?? process.env,
     timings: { ...DEFAULT_TIMINGS, ...options.timings },
@@ -314,3 +321,4 @@ async function startApplication(
   services.runs.probes.restore();
   await lifecycle.start();
 }
+import { checkErrorFingerprint } from '../feature/agents/clients/policy/index.ts';

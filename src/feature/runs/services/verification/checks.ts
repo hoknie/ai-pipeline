@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { checkObservation } from '../effects/observations/check.ts';
 import { executeVerification } from '../effects/verification-execution/execute.ts';
 import { recoverManagedChecks } from '../effects/verification-execution/recover.ts';
 import { type RunState, type UnitScope } from '../../types/index.ts';
@@ -10,7 +11,8 @@ import type {
   VerificationExecutionLease,
 } from '../../ports/verification/execution.ts';
 import type { WorkerCheckRequest, WorkerCheckResult } from '../../types/verification/worker.ts';
-import type { RunVerificationService } from './service.ts';
+import type { RunChecksDependencies } from './observations/context.ts';
+export type { RunChecksDependencies } from './observations/context.ts';
 import { beginVerification } from './begin.ts';
 import { authorizeCheck } from './authorization.ts';
 import { activeCheckWorker } from './worker-context.ts';
@@ -23,12 +25,6 @@ import {
   checkStillAuthorized,
   checksAreActive,
 } from './unit-plan/final.ts';
-
-export interface RunChecksDependencies extends CheckReadDependencies {
-  verification: RunVerificationService;
-  execution?: VerificationExecutionPort;
-  now(): number;
-}
 
 /** Worker-facing managed path. No daemon observation or log-writing authority escapes it. */
 export class RunChecksService {
@@ -220,6 +216,8 @@ export class RunChecksService {
       registering: false,
     };
     const promise = executeVerification({
+      failureFingerprint: deps.checkFailureFingerprint,
+      observe: checkObservation(deps, receipt),
       process: deps.execution!,
       admission,
       receipt,

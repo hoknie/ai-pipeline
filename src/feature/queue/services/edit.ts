@@ -140,6 +140,7 @@ export class QueueEdit {
       existing.singleUnit ?? undefined,
       existing.implementationContinuation,
       existing.unitPlan,
+      existing.progressObservations,
     );
   }
 
