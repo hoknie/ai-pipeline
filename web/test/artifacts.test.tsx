@@ -92,12 +92,12 @@ describe('artifacts tab', () => {
     const restore = setWindowWidth(1600);
     mount([artifact()]);
     fireEvent.click(await screen.findByRole('button', { name: 'Open report.md' }));
-    const pane = await screen.findByRole('region', { name: 'Preview of report.md' });
+    const pane = await screen.findByRole('dialog', { name: 'Review summary' });
     expect(within(pane).getByText('Review summary')).toBeTruthy();
     expect(within(pane).getByText('report.md')).toBeTruthy();
     expect(within(pane).getByRole('link', { name: 'Download report.md' })).toBeTruthy();
-    fireEvent.click(within(pane).getByRole('button', { name: 'Close preview' }));
-    expect(screen.queryByRole('region', { name: 'Preview of report.md' })).toBeNull();
+    fireEvent.click(within(pane).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     restore();
   });
 
@@ -107,7 +107,7 @@ describe('artifacts tab', () => {
     expect(await screen.findByText('2 MB')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Open report.md' }));
     expect(await screen.findByText(/larger than 1 MB/)).toBeTruthy();
-    const previewPane = screen.getByRole('region', { name: 'Preview of report.md' });
+    const previewPane = screen.getByRole('dialog');
     const links = within(previewPane).getAllByRole('link', { name: 'Download report.md' });
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/api/runs/run1/groups/login/artifacts/a1',
@@ -147,6 +147,50 @@ describe('artifacts tab', () => {
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByRole('heading', { name: 'Heading' })).toBeTruthy();
     restore();
+  });
+
+  it.each([400, 1600])(
+    'opens images in a modal at %s px, without requesting text',
+    async (width) => {
+      const restore = setWindowWidth(width);
+      const { api } = mount([artifact({ fileName: 'screen.png', preview: 'image' })]);
+      const open = await screen.findByRole('button', { name: 'Open screen.png' });
+      open.focus();
+      fireEvent.click(open);
+      const dialog = await screen.findByRole('dialog', { name: 'Review summary' });
+      const image = within(dialog).getByRole('img', { name: 'Review summary' });
+      expect(image.getAttribute('src')).toBe('/api/runs/run1/groups/login/artifacts/a1?inline=1');
+      expect(within(dialog).getByRole('status')).toBeTruthy();
+      fireEvent.load(image);
+      expect(within(dialog).queryByRole('status')).toBeNull();
+      expect(api.artifactText).not.toHaveBeenCalled();
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await vi.waitFor(() => expect(document.activeElement).toBe(open));
+      restore();
+    },
+  );
+
+  it('shows image errors with a download and retries when reopened', async () => {
+    mount([artifact({ fileName: 'screen.webp', preview: 'image' })]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open screen.webp' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.error(within(dialog).getByRole('img'));
+    expect(within(dialog).getByRole('alert').textContent).toContain('Cannot display the image');
+    expect(within(dialog).getByRole('link', { name: 'Download screen.webp' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open screen.webp' }));
+    expect(within(screen.getByRole('dialog')).getByRole('img')).toBeTruthy();
+  });
+
+  it('does not load oversized images', async () => {
+    const { api } = mount([
+      artifact({ fileName: 'large.png', preview: 'image', size: 2 * 1024 * 1024 }),
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open large.png' }));
+    expect(await screen.findByText(/larger than 1 MB/)).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(api.artifactText).not.toHaveBeenCalled();
   });
 
   it('reports a failed list', async () => {

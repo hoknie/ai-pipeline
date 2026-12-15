@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ARTIFACT_FILE_NAME_LIMIT,
+  artifactImageType,
   artifactPreview,
   artifactTitle,
   validArtifactFileName,
@@ -21,6 +22,25 @@ describe('artifactPreview', () => {
     expect(artifactPreview('md')).toBeNull();
     expect(artifactPreview('.md')).toBeNull();
     expect(artifactPreview('log.txt')).toBeNull();
+    expect(artifactPreview('active.svg')).toBeNull();
+    expect(artifactPreview('.png')).toBeNull();
+  });
+
+  it.each([
+    ['screen.PNG', 'image/png'],
+    ['photo.jpg', 'image/jpeg'],
+    ['photo.JPEG', 'image/jpeg'],
+    ['animation.gif', 'image/gif'],
+    ['screen.webp', 'image/webp'],
+  ])('previews %s as a raster image', (fileName, mediaType) => {
+    expect(artifactPreview(fileName)).toBe('image');
+    expect(artifactImageType(fileName)).toBe(mediaType);
+  });
+
+  it('never assigns an image media type to active or unknown files', () => {
+    for (const name of ['active.svg', 'page.html', 'image.png.html', '.png', 'png']) {
+      expect(artifactImageType(name)).toBeNull();
+    }
   });
 });
 

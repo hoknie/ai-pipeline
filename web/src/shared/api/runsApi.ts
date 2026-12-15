@@ -31,7 +31,7 @@ export interface RunsApi {
   fileDiff(runId: string, group: string, path: string): Promise<FileDiffView>;
   /** Artifacts the specialists published for a group, newest first. */
   groupArtifacts(runId: string, group: string): Promise<ArtifactView[]>;
-  /** Address of an artifact: the download, or with `inline` the text for a preview. */
+  /** Address of an artifact: the download, or with `inline` text or a safe raster image. */
   artifactUrl(runId: string, group: string, id: string, inline?: boolean): string;
   /** The text of a `.md` or `.log` artifact. */
   artifactText(runId: string, group: string, id: string): Promise<string>;
