@@ -13,7 +13,7 @@ export const HELP_GROUPS: HelpGroup[] = [
   { heading: 'Queue & repositories:', commands: ['queue', 'repo', 'tag', 'provider'] },
   {
     heading: 'Dashboards & streams:',
-    commands: ['overview', 'web', 'events', 'stats', 'improvements'],
+    commands: ['overview', 'web', 'events', 'stats', 'observations', 'improvements'],
   },
   {
     heading: 'Setup & maintenance:',
