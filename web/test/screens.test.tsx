@@ -1072,6 +1072,14 @@ describe('usage in the group header', () => {
         />,
       );
 
+    it('keeps the sticky header inside the page padding, clear of the Safari scrollbar', () => {
+      mount({ showUsage: true });
+      const header = rows()[0]!.closest('header')!;
+      expect(header.classList.contains('sticky')).toBe(true);
+      expect(header.classList.contains('bg-background')).toBe(true);
+      expect(header.className).not.toMatch(/-m[xrl]-|backdrop-blur/);
+    });
+
     it('is a single row before scrolling with the step and the buttons in it', () => {
       mount({});
       expect(rows()).toHaveLength(1);

@@ -1114,6 +1114,7 @@ export const zh: Dictionary = {
     loading: '正在加载队列',
     title: '队列',
     parallel: '并行数',
+    parallelTasks: '同时运行 1 至 {{max}} 个任务',
     parallelRange: '1 到 {{max}}',
     parallelDecrease: '减少并行数',
     parallelIncrease: '增加并行数',

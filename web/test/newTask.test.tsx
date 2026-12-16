@@ -393,8 +393,8 @@ describe('new task from the top strip', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New task' })).toBeNull());
     window.location.hash = '#queue';
-    const controls = await screen.findByRole('region', { name: 'queue controls' });
-    fireEvent.click(within(controls).getByRole('button', { name: 'New task' }));
+    await screen.findByRole('region', { name: 'queue controls' });
+    fireEvent.click(strip().getByRole('button', { name: 'New task' }));
     const again = await screen.findByRole('dialog', { name: 'New task' });
     expect(markdownValue(within(again).getByLabelText('Task text'))).toBe('rough draft');
   });

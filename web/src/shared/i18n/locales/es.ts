@@ -1175,6 +1175,7 @@ export const es: Dictionary = {
     loading: 'Cargando la cola',
     title: 'Cola',
     parallel: 'Paralelismo',
+    parallelTasks: 'De 1 a {{max}} tareas simultáneas',
     parallelRange: 'de 1 a {{max}}',
     parallelDecrease: 'Reducir el paralelismo',
     parallelIncrease: 'Aumentar el paralelismo',

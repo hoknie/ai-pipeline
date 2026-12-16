@@ -1,3 +1,4 @@
+import { Bot, CircleDot, Cloud, FolderGit2, GitBranch, GitFork, Tags } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { RunView } from '../../../shared/api/types.ts';
@@ -5,6 +6,16 @@ import { Input } from '../../../shared/ui/forms/input.tsx';
 import { FilterField, type FilterOption } from '../../../shared/ui/forms/filters/FilterField.tsx';
 import { useFilterOptions } from './filterOptions.tsx';
 import type { RunFilterKey, RunFilterState, RunScope } from './runFilter.ts';
+
+const icons = {
+  states: CircleDot,
+  pipelines: GitBranch,
+  variants: GitFork,
+  specialists: Bot,
+  tagIds: Tags,
+  providers: Cloud,
+  repositories: FolderGit2,
+};
 
 /** Search and the multiselect filters of the run list. */
 export function RunFilters({
@@ -56,6 +67,7 @@ export function RunFilters({
       {fields.map(([label, key, list]) => (
         <FilterField
           key={key}
+          icon={icons[key]}
           label={label}
           options={list}
           selected={filters[key]}

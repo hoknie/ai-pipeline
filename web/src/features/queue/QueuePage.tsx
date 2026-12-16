@@ -90,7 +90,7 @@ function QueueBody({
 
   return (
     <div className="flex w-full flex-col gap-4 p-4">
-      <QueueControls {...{ api, queue, onQueue, onError, onNewTask }}>
+      <QueueControls {...{ api, queue, onQueue, onError }}>
         <TakeFilter {...{ api, queue, pipelines, onQueue, onError }} />
       </QueueControls>
       {bar}

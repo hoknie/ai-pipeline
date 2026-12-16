@@ -406,7 +406,10 @@ describe('run list scope', () => {
     await screen.findByText('app one');
     await openMenu();
     const click = (name: string) => fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Folders' }));
+    const folders = screen.getByRole('menuitem', { name: 'Folders' });
+    act(() => folders.focus());
+    fireEvent.click(folders);
+    expect(document.activeElement).toBe(folders);
     expect(screen.queryByRole('menuitemradio')).toBeNull();
     const search = screen.getByRole('searchbox');
     fireEvent.change(search, { target: { value: 'pers' } });

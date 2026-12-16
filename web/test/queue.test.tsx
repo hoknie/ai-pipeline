@@ -67,10 +67,15 @@ function show(queue = queueOf({ items: items('A', 'B', 'C') }), overrides = {}) 
   return api;
 }
 
+async function openQueueControls() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Queue controls' }));
+  return within(await screen.findByRole('dialog', { name: 'Queue controls' }));
+}
+
 async function openNewTask(): Promise<HTMLElement> {
-  // Queries by label: a query by role walks the accessibility tree of the whole page.
-  const controls = await screen.findByLabelText('queue controls');
-  fireEvent.click(within(controls).getByRole('button', { name: 'New task' }));
+  await screen.findByLabelText('queue controls');
+  const header = within(screen.getAllByRole('banner')[0]!);
+  fireEvent.click(header.getByRole('button', { name: 'New task' }));
   return screen.findByRole('dialog', { name: 'New task' });
 }
 
@@ -226,29 +231,35 @@ describe('queue tab', () => {
 
   it('saves the parallel limit without starting, and does not send a wrong one', async () => {
     const api = show(queueOf({ items: items('A') }));
-    const field = await screen.findByLabelText('Parallelism');
+    const field = (await openQueueControls()).getByLabelText('Parallelism');
     fireEvent.change(field, { target: { value: '0' } });
     fireEvent.blur(field);
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(api.queueSettings).not.toHaveBeenCalled();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start' }).disabled).toBe(true);
     fireEvent.change(field, { target: { value: '3' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await waitFor(() => expect(api.queueSettings).toHaveBeenCalledWith({ parallel: 3 }));
     expect(api.queueStart).not.toHaveBeenCalled();
   });
 
-  it('starts with the typed parallel limit', async () => {
-    const api = show(queueOf({ items: items('A') }));
-    const field = await screen.findByLabelText('Parallelism');
+  it('starts with the saved limit after the controls dialog closes', async () => {
+    const api = show(queueOf({ items: items('A') }), {
+      queueSettings: vi.fn(async () => queueOf({ items: items('A'), parallel: 2 })),
+    });
+    const dialog = await openQueueControls();
+    const field = dialog.getByLabelText('Parallelism');
     fireEvent.change(field, { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-    await waitFor(() => expect(api.queueStart).toHaveBeenCalledWith(2));
+    fireEvent.blur(field);
+    await waitFor(() => expect(api.queueSettings).toHaveBeenCalledWith({ parallel: 2 }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(api.queueStart).toHaveBeenCalledWith(undefined));
   });
 });
 
 describe('live parallelism', () => {
-  const stepper = () => screen.findByRole('button', { name: 'Increase parallelism' });
+  const stepper = async () =>
+    (await openQueueControls()).getByRole('button', { name: 'Increase parallelism' });
 
   it('raises the limit of a running queue at once without starting it', async () => {
     const api = show(queueOf({ status: 'running', items: items('A') }), {
@@ -262,7 +273,7 @@ describe('live parallelism', () => {
     expect(api.queueStart).not.toHaveBeenCalled();
   });
 
-  it('keeps one request in flight and sends the last value', async () => {
+  it('keeps the last value and one save in flight when the dialog reopens', async () => {
     const releases: (() => void)[] = [];
     let active = 0;
     let peak = 0;
@@ -274,9 +285,16 @@ describe('live parallelism', () => {
       return queueOf({ status: 'running', parallel });
     });
     show(queueOf({ status: 'running' }), { queueSettings });
-    const plus = await stepper();
-    fireEvent.click(plus);
-    fireEvent.click(plus);
+    const dialog = await openQueueControls();
+    fireEvent.click(dialog.getByRole('button', { name: 'Increase parallelism' }));
+    const field = dialog.getByLabelText<HTMLInputElement>('Parallelism');
+    expect(field.value).toBe('2');
+    fireEvent.click(dialog.getByRole('button', { name: 'Increase parallelism' }));
+    expect(field.value).toBe('3');
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByLabelText('Parallelism')).toBeNull();
+    await openQueueControls();
     expect(screen.getByLabelText<HTMLInputElement>('Parallelism').value).toBe('3');
     await waitFor(() => expect(queueSettings).toHaveBeenCalledTimes(1));
     act(() => releases.shift()!());
@@ -304,7 +322,7 @@ describe('live parallelism', () => {
 
   it('does not send 0 and disables the minus button at 1', async () => {
     const api = show(queueOf());
-    const field = await screen.findByLabelText('Parallelism');
+    const field = (await openQueueControls()).getByLabelText('Parallelism');
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: 'Decrease parallelism' }).disabled,
     ).toBe(true);
@@ -2445,7 +2463,7 @@ describe('queue layout', () => {
     expect(controls.parentElement?.parentElement?.className).toContain('flex-col');
     expect(within(controls).getByRole('button', { name: 'Start' })).toBeTruthy();
     expect(within(controls).getByRole('button', { name: 'Pause' })).toBeTruthy();
-    expect(within(controls).getByLabelText('Parallelism')).toBeTruthy();
+    expect(within(controls).queryByLabelText('Parallelism')).toBeNull();
     const runs = screen.getByRole('region', { name: 'running from the queue' });
     expect(controls.contains(runs)).toBe(false);
     expect(within(runs).getByRole('list').className).toContain('md:grid-cols-2');
@@ -2474,12 +2492,13 @@ describe('queue controls block', () => {
     show(queueOf({ items: items('A') }));
     const block = await controlsBlock();
     expect(block.getByText('Stopped')).toBeTruthy();
-    for (const name of ['New task', 'Start', 'Pause', 'Queue controls']) {
+    for (const name of ['Start', 'Pause', 'Queue controls']) {
       expect(block.getByRole('button', { name }).querySelector('svg')).toBeTruthy();
     }
-    expect(block.getByLabelText('Parallelism')).toBeTruthy();
+    expect(block.queryByLabelText('Parallelism')).toBeNull();
     fireEvent.click(block.getByRole('button', { name: 'Queue controls' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Queue controls' }));
+    expect(dialog.getByLabelText('Parallelism')).toBeTruthy();
     expect(dialog.getByText('Waiting to start')).toBeTruthy();
     expect(dialog.getByRole('link', { name: 'Queue settings' }).getAttribute('href')).toBe(
       '#settings/project/queue',
@@ -3014,15 +3033,12 @@ const fiveSteps = pipelinesView({
 });
 
 describe('new task dialog', () => {
-  it('has one button inside the controls before Start and no form before it is opened', async () => {
+  it('keeps the new task action in the app header and does not duplicate it in the queue', async () => {
     show(queueOf());
     const controls = await screen.findByRole('region', { name: 'queue controls' });
-    const button = within(controls).getByRole('button', { name: 'New task' });
-    expect(within(controls).getAllByRole('button', { name: 'New task' })).toHaveLength(1);
-    expect(controls.contains(button)).toBe(true);
+    expect(within(controls).queryByRole('button', { name: 'New task' })).toBeNull();
     expect(
-      button.compareDocumentPosition(within(controls).getByRole('button', { name: 'Start' })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: 'New task' }),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Task text')).toBeNull();
   });

@@ -1,18 +1,20 @@
+import { BookOpen, Brain, Cpu, SquareTerminal, Tags, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import {
-  LIST_FIELDS,
-  type FilterOptions,
-  type LevelFilter,
-  type SpecialistFilter,
-} from './specialistFilters.ts';
+import { LIST_FIELDS, type FilterOptions, type SpecialistFilter } from './specialistFilters.ts';
 import { ProjectFilter } from '../../shared/ui/forms/filters/ProjectFilter.tsx';
 import { Input } from '../../shared/ui/forms/input.tsx';
-import { ToggleGroup, ToggleGroupItem } from '../../shared/ui/forms/toggle-group.tsx';
+import { LevelFilterField } from './LevelFilterField.tsx';
 
 import { FilterField, type FilterOption } from '../../shared/ui/forms/filters/FilterField.tsx';
 
-const LEVELS: LevelFilter[] = ['all', 'project', 'global'];
+const icons = {
+  runtimes: Cpu,
+  models: Brain,
+  skills: BookOpen,
+  tools: Wrench,
+  commands: SquareTerminal,
+};
 
 /** Search, level and the multiselects of the specialists list; chosen values are alternatives. */
 export function SpecialistFilters({
@@ -44,22 +46,11 @@ export function SpecialistFilters({
         value={search}
         onChange={(event) => onSearch(event.target.value)}
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          type="single"
-          aria-label={t('specialists.filters.level')}
-          value={filter.level}
-          onValueChange={(value) => {
-            if (value) onFilter({ ...filter, level: value as LevelFilter });
-          }}
-        >
-          {LEVELS.map((level) => (
-            <ToggleGroupItem key={level} value={level}>
-              {t(`specialists.filters.levels.${level}`)}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
+      <LevelFilterField
+        label={t('specialists.filters.level')}
+        value={filter.level}
+        onChange={(level) => onFilter({ ...filter, level })}
+      />
       <ProjectFilter
         options={options.projects}
         selected={filter.projects}
@@ -68,6 +59,7 @@ export function SpecialistFilters({
       />
       {options.tags.length > 0 ? (
         <FilterField
+          icon={Tags}
           label={t('specialists.filters.tags')}
           selected={filter.tags}
           onChange={(tags) => onFilter({ ...filter, tags })}
@@ -82,6 +74,7 @@ export function SpecialistFilters({
       {LIST_FIELDS.filter((field) => options[field].length > 0).map((field) => (
         <FilterField
           key={field}
+          icon={icons[field]}
           label={t(`specialists.filters.${field}`)}
           selected={filter[field]}
           onChange={(values) => onFilter({ ...filter, [field]: values })}

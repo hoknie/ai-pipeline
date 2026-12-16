@@ -1165,6 +1165,7 @@ export const ru: Dictionary = {
     loading: 'Загружаю очередь',
     title: 'Очередь',
     parallel: 'Параллельность',
+    parallelTasks: 'От 1 до {{max}} задач одновременно',
     parallelRange: 'от 1 до {{max}}',
     parallelDecrease: 'Уменьшить параллельность',
     parallelIncrease: 'Увеличить параллельность',
