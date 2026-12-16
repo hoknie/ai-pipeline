@@ -59,6 +59,7 @@ export function TakeFilter({
       onReset={() => void change({ pipelines: [], tags: [] })}
     >
       <FilterField
+        inline
         icon={GitBranch}
         label={t('queue.filter.pipelines')}
         options={pipelineOptions}
@@ -68,6 +69,7 @@ export function TakeFilter({
         disabled={locked}
       />
       <FilterField
+        inline
         icon={Tags}
         label={t('queue.filter.tags')}
         options={tagOptions}

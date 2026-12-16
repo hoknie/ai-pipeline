@@ -4,7 +4,9 @@ The "Queue" section adds, orders and runs tasks. How the queue behaves is descri
 
 ## Layout
 
-- The top bar shows the queue state and parallelism. Use the buttons on the right to add a task, start or pause the queue, or open "Queue controls" for slot usage, task counts and the "Queue settings" link. Expand "Take filter" below the bar to choose which tasks the queue takes. Use the filter buttons to search and select values, then remove individual selections with × or reset all filters.
+- The top bar shows the queue state and lets you start or pause the queue. Use "+" in the app header to add a task. Open "Queue controls" to see the slot usage, task counts and the "Queue settings" link.
+- Set "Parallelism" in "Queue controls" to run 1 to 20 tasks at a time. The buttons save immediately. Press Enter or leave the field to save a typed value. Changing this limit keeps the queue in its current state.
+- Expand "Take filter" below the bar to choose which tasks the queue takes. Use the filter buttons to search and select values, then remove individual selections with × or reset all filters.
 - Below the controls are the running runs and the waiting tasks. A running run's card shows its duration and tokens.
 - Runs the queue skipped because of a problem are in the "Skipped with a problem" block. They do not count as taken places.
 
@@ -115,7 +117,7 @@ With the [global queue mode](../usage/queue.md#global-queue) the section "Queue"
 
 - The top bar shows "Global queue". Open "Queue controls" to see the limit "At most N agents" (`queue.max`).
 - Every task and every run carries the label of its project. Waiting tasks stand in the global order; drag a task by its handle (or `Alt+↑` / `Alt+↓`) to a place among the tasks of all projects.
-- "New task" and "+" work in the global mode: "Waits for" offers the tasks of all projects, and the delivery defaults follow the configuration.
+- Use "+" in the app header to open "New task" in the global mode. "Waits for" offers the tasks of all projects, and the delivery defaults follow the configuration.
 - In server mode a "Mine" button and an author list hide the tasks, running and skipped runs of the others (address `author=<id|me>`). The filter only hides: dragging then reorders the visible tasks and the hidden ones keep their places.
 - Under "Projects" in the take filter, pick individual projects or switch to "Folders" and "Tags". Select any folders (including subfolders) and project tags, then use "Select projects" to replace the selection with the matching enabled projects. The queue saves the current list of projects. Later changes to folder membership or project tags require a new selection.
 - The take filter selects projects, pipelines and tag names across projects; it changes only while the queue is stopped. A task matches the tag filter when it has every selected name. Tasks of a disabled project are not taken.

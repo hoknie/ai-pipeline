@@ -1,3 +1,4 @@
+import { FolderGit2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { ProjectOption } from '../../../lib/catalog/projectRows.ts';
@@ -20,6 +21,7 @@ export function ProjectFilter({
   if (options.length === 0) return null;
   return (
     <FilterField
+      icon={FolderGit2}
       label={t('specialists.filters.project')}
       selected={selected}
       onChange={onChange}

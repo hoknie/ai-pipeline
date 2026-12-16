@@ -99,6 +99,7 @@ export function QueueProjectPicker(props: Props) {
   const rows = projectRows(props.projects.filter((p) => p.enabled));
   return (
     <FilterField
+      inline
       icon={FolderGit2}
       label={t('queue.global.projects')}
       options={rows}

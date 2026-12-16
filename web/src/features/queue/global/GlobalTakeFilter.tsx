@@ -166,6 +166,7 @@ export function GlobalTakeFilter({
       onReset={() => void change({ pipelines: [], projects: [], tags: [] })}
     >
       <FilterField
+        inline
         icon={GitBranch}
         label={t('queue.filter.pipelines')}
         options={pipelineOptions(pipelines, scoped, shown.pipelines, unknown)}
@@ -181,6 +182,7 @@ export function GlobalTakeFilter({
         disabled={locked}
       />
       <FilterField
+        inline
         icon={Tags}
         label={t('queue.filter.tags')}
         options={tagOptions}

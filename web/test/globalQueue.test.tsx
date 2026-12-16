@@ -115,6 +115,32 @@ describe('page of the global queue', () => {
     expect(rows[1]!.querySelector(`[data-project="${LIB}"]`)).not.toBeNull();
   });
 
+  it('saves a parallel task limit from the controls dialog independently of the machine limit', async () => {
+    const queueSettings = vi.fn(async () => asAnswer(globalOf({ parallel: 3 })));
+    const api = mount(globalOf({ parallel: 2 }), { queueSettings });
+    await screen.findByText('Global queue');
+    expect(screen.queryByLabelText('Parallelism')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Queue controls' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Queue controls' }));
+    const field = dialog.getByLabelText<HTMLInputElement>('Parallelism');
+    expect(field.value).toBe('2');
+    fireEvent.change(field, { target: { value: '21' } });
+    fireEvent.blur(field);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(queueSettings).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: '3' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() => expect(queueSettings).toHaveBeenCalledWith({ parallel: 3 }));
+    expect(dialog.getByText(/At most 4 agents/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByLabelText('Parallelism')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Queue controls' }));
+    expect((await screen.findByLabelText<HTMLInputElement>('Parallelism')).value).toBe('3');
+    expect(queueSettings).toHaveBeenCalledTimes(1);
+    expect(api.queueStart).not.toHaveBeenCalled();
+  });
+
   it('shows the runs with their projects', async () => {
     mount(
       globalOf({

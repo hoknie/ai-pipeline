@@ -240,7 +240,7 @@ export function GroupHeader({
   return (
     <header
       ref={onHeight}
-      className={`sticky top-0 z-10 -mx-4 -mt-4 flex flex-col border-b bg-background/95 px-4 py-3 backdrop-blur ${run ? '' : 'gap-2'}`}
+      className={`sticky top-0 z-10 -mt-4 flex flex-col border-b bg-background py-3 ${run ? '' : 'gap-2'}`}
     >
       {run ? (
         <RunHeaderRows ctx={ctx} run={run} />

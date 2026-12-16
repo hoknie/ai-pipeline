@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Layers, Pause, Play, Plus, Settings2 } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Layers, Pause, Play, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../../shared/api/api.ts';
@@ -15,7 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '../../shared/ui/overlays/dialog.tsx';
-import { ParallelStepper, parseParallel } from './ParallelStepper.tsx';
+import { ParallelStepper, useParallelValue } from './ParallelStepper.tsx';
 import { Badge } from '../../shared/ui/feedback/badge.tsx';
 import { StatusBadge } from '../../shared/ui/feedback/StatusBadge.tsx';
 
@@ -80,10 +80,38 @@ export function StartPause({
   );
 }
 
-function QueueInfo({ queue, max }: { queue: QueueView; max: number | undefined }) {
+function QueueCounts({ queue }: { queue: QueueView }) {
   const { t } = useTranslation();
   return (
-    <Dialog>
+    <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3">
+      <div>
+        <dt className="text-sm text-muted-foreground">{t('queue.running')}</dt>
+        <dd className="text-xl font-semibold">{queue.runs.length}</dd>
+      </div>
+      <div>
+        <dt className="text-sm text-muted-foreground">{t('queue.waiting')}</dt>
+        <dd className="text-xl font-semibold">{queue.items.length}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function QueueInfo({
+  queue,
+  max,
+  parallel,
+}: {
+  queue: QueueView;
+  max: number | undefined;
+  parallel: ReturnType<typeof useParallelValue>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) parallel.setText(null);
+      }}
+    >
       <DialogTrigger asChild>
         <Button
           variant="ghost"
@@ -101,20 +129,16 @@ function QueueInfo({ queue, max }: { queue: QueueView; max: number | undefined }
             {queueStateLabel(queue.status, t)}
           </Badge>
           <span className="text-sm text-muted-foreground">
-            {t('queue.runsPlaces', { taken: queue.runs.length, count: queue.parallel })}
+            {t('queue.runsPlaces', { taken: queue.runs.length, count: parallel.shown })}
           </span>
         </div>
-        <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3">
-          <div>
-            <dt className="text-sm text-muted-foreground">{t('queue.running')}</dt>
-            <dd className="text-xl font-semibold">{queue.runs.length}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted-foreground">{t('queue.waiting')}</dt>
-            <dd className="text-xl font-semibold">{queue.items.length}</dd>
-          </div>
-        </dl>
-        {max !== undefined && <p className="text-sm">{t('queue.global.max', { count: max })}</p>}
+        <QueueCounts queue={queue} />
+        <div className="grid gap-2">
+          <ParallelStepper id="queue-dialog-parallel" layout="dialog" value={parallel} />
+          {max !== undefined && (
+            <p className="text-xs text-muted-foreground">{t('queue.global.max', { count: max })}</p>
+          )}
+        </div>
         <div className="space-y-1 text-sm">
           <h4 className="font-medium">{t('queue.filter.title')}</h4>
           <p className="text-muted-foreground">{t('queue.filter.help')}</p>
@@ -147,7 +171,6 @@ export function QueueControls({
   max,
   onQueue,
   onError,
-  onNewTask,
   children,
 }: {
   api: Api;
@@ -155,13 +178,12 @@ export function QueueControls({
   max?: number;
   onQueue: (queue: QueueView) => void;
   onError: (message: string) => void;
-  onNewTask: () => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const [parallel, setParallel] = useState<string | null>(null);
+  const parallel = useParallelValue(api, queue, onQueue, onError);
   return (
-    <div className="@container min-w-0 rounded-xl border bg-card">
+    <div className="min-w-0 rounded-xl border bg-card">
       <section
         aria-label={t('queue.controls.label')}
         className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5"
@@ -173,36 +195,17 @@ export function QueueControls({
           </h3>
           <StatusBadge status={queue.status} label={queueStateLabel(queue.status, t)} />
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <ParallelStepper
-            compact
+        <div className="ml-auto flex items-center gap-1">
+          <StartPause
+            icons
             api={api}
             queue={queue}
-            text={parallel}
-            onText={setParallel}
+            parsed={parallel.parsed}
             onQueue={onQueue}
             onError={onError}
+            onDone={() => parallel.setText(null)}
           />
-          <div className="flex items-center gap-1 border-l pl-2">
-            <Button
-              size="icon"
-              aria-label={t('queue.newTask')}
-              title={t('queue.newTask')}
-              onClick={onNewTask}
-            >
-              <Plus aria-hidden />
-            </Button>
-            <StartPause
-              icons
-              api={api}
-              queue={queue}
-              parsed={parseParallel(parallel ?? String(queue.parallel))}
-              onQueue={onQueue}
-              onError={onError}
-              onDone={() => setParallel(null)}
-            />
-            <QueueInfo queue={queue} max={max} />
-          </div>
+          <QueueInfo queue={queue} max={max} parallel={parallel} />
         </div>
       </section>
       {children}
