@@ -48,7 +48,6 @@ export default function GlobalQueuePage({
   drafts = {},
   onDraft = () => undefined,
   onQueue,
-  onNewTask,
   onError,
 }: {
   api: Api;
@@ -63,7 +62,6 @@ export default function GlobalQueuePage({
   onDraft?: (key: string, draft: QueueDraft | null) => void;
   /** Takes the answer of the daemon to an action: in the global mode the global queue. */
   onQueue: (queue: QueueView | GlobalQueueView) => void;
-  onNewTask: () => void;
   onError: (message: string) => void;
 }) {
   const { t } = useTranslation();
@@ -81,7 +79,7 @@ export default function GlobalQueuePage({
   const runRepository = (run: { id: string }) => repositoryOf(queue, run.id);
   return (
     <div className="flex w-full flex-col gap-4 p-4">
-      <QueueControls {...{ api, onQueue, onError, onNewTask }} queue={shape} max={queue.max}>
+      <QueueControls {...{ api, onQueue, onError }} queue={shape} max={queue.max}>
         <GlobalTakeFilter {...{ api, queue, projects, pipelines, onQueue, onError }} />
       </QueueControls>
       <QueueLinksContext value={{ others: lines }}>

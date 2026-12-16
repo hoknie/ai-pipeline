@@ -1,14 +1,12 @@
+import { Bot, Tags } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import type { LevelFilter } from '../specialists/index.ts';
+import { LevelFilterField } from '../specialists/index.ts';
 import { ProjectFilter } from '../../shared/ui/forms/filters/ProjectFilter.tsx';
 import { Input } from '../../shared/ui/forms/input.tsx';
-import { ToggleGroup, ToggleGroupItem } from '../../shared/ui/forms/toggle-group.tsx';
 import type { PipelineFilter, PipelineFilterOptions } from './pipelineFilters.ts';
 
 import { FilterField } from '../../shared/ui/forms/filters/FilterField.tsx';
-
-const LEVELS: LevelFilter[] = ['all', 'project', 'global'];
 
 /** Search, level, tags and specialists of the pipelines list; chosen values are alternatives. */
 export function PipelineFilters({
@@ -37,20 +35,11 @@ export function PipelineFilters({
         value={search}
         onChange={(event) => onSearch(event.target.value)}
       />
-      <ToggleGroup
-        type="single"
-        aria-label={t('pipelines.filters.level')}
+      <LevelFilterField
+        label={t('pipelines.filters.level')}
         value={filter.level}
-        onValueChange={(value) => {
-          if (value) onFilter({ ...filter, level: value as LevelFilter });
-        }}
-      >
-        {LEVELS.map((level) => (
-          <ToggleGroupItem key={level} value={level}>
-            {t(`specialists.filters.levels.${level}`)}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        onChange={(level) => onFilter({ ...filter, level })}
+      />
       <ProjectFilter
         options={options.projects}
         selected={filter.projects}
@@ -59,6 +48,7 @@ export function PipelineFilters({
       />
       {options.tags.length > 0 ? (
         <FilterField
+          icon={Tags}
           label={t('pipelines.filters.tags')}
           selected={filter.tags}
           onChange={(tags) => onFilter({ ...filter, tags })}
@@ -72,6 +62,7 @@ export function PipelineFilters({
       ) : null}
       {options.specialists.length > 0 ? (
         <FilterField
+          icon={Bot}
           label={t('pipelines.filters.specialists')}
           selected={filter.specialists}
           onChange={(specialists) => onFilter({ ...filter, specialists })}

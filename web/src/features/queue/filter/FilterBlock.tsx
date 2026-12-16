@@ -48,9 +48,6 @@ export function FilterBlock({
         />
       </CollapsibleTrigger>
 
-      <CollapsibleContent className="flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-xl:order-last @max-xl:basis-full">
-        {children}
-      </CollapsibleContent>
       {expanded && (
         <Button
           className="ml-auto text-muted-foreground"
@@ -64,6 +61,9 @@ export function FilterBlock({
           <RotateCcw aria-hidden />
         </Button>
       )}
+      <CollapsibleContent className="flex w-full min-w-0 flex-wrap items-center gap-2">
+        {children}
+      </CollapsibleContent>
       {running && expanded && (
         <span className="order-last w-full text-xs text-muted-foreground">
           {t('queue.filter.locked')}

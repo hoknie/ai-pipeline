@@ -66,7 +66,6 @@ export function GlobalQueueRoute(
         drafts={props.drafts}
         onDraft={props.onDraft}
         onQueue={props.onQueue}
-        onNewTask={props.onNewTask}
         onError={props.onError}
       />
     </Suspense>

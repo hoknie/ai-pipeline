@@ -1052,11 +1052,15 @@ describe('specialist filters', () => {
   it('filters by level; an override fits both', async () => {
     render(<Page api={api()} />);
     await screen.findByRole('searchbox', { name: 'Search specialists' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Project only' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Level' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Project only' }));
     expect(rows()).toHaveLength(2);
-    fireEvent.click(screen.getByRole('radio', { name: 'Shared only' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Shared only' }));
     expect(rows()).toHaveLength(2);
     expect(rows().some((row) => row.includes('coder'))).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Remove Project only' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Shared only' }));
+    expect(rows()).toHaveLength(3);
   });
 
   it('combines filters with AND and shows the count on the button', async () => {
@@ -1073,7 +1077,7 @@ describe('specialist filters', () => {
     render(<Page api={api()} />);
     const column = await screen.findByRole('complementary', { name: 'Filters' });
     expect(within(column).getByRole('searchbox', { name: 'Search specialists' })).toBeTruthy();
-    expect(within(column).getByRole('radio', { name: 'Project only' })).toBeTruthy();
+    expect(within(column).getByRole('combobox', { name: 'Level' })).toBeTruthy();
     expect(within(column).getByRole('combobox', { name: 'Runtimes' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Filters/ })).toBeNull();
   });

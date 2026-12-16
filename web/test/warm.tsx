@@ -13,8 +13,9 @@ export async function warmUp(): Promise<void> {
   const noise = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   window.location.hash = '#queue';
   render(<App api={fakeApi()} openStream={openFake} />);
-  const controls = await screen.findByLabelText('queue controls');
-  fireEvent.click(within(controls).getByRole('button', { name: 'New task' }));
+  await screen.findByLabelText('queue controls');
+  const header = within(screen.getAllByRole('banner')[0]!);
+  fireEvent.click(header.getByRole('button', { name: 'New task' }));
   await screen.findByLabelText('Task text');
   window.location.hash = '#specialists';
   await screen.findByText('CODER').catch(() => undefined);

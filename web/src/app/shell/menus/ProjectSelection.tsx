@@ -95,7 +95,6 @@ export function ProjectSelection({ choice, search }: Props) {
           onChange={(next) => {
             setTab(next);
             setQuery('');
-            search.current?.focus();
           }}
         />
       )}

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Tags } from 'lucide-react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -19,6 +20,7 @@ function Field({ initial = [] as string[], list = options }) {
   const [selected, setSelected] = useState(initial);
   return (
     <FilterField
+      icon={Tags}
       label="Things"
       options={list}
       selected={selected}
@@ -29,13 +31,18 @@ function Field({ initial = [] as string[], list = options }) {
 }
 
 describe('FilterField', () => {
-  it('shows the label above the field and «Add» without chips while nothing is chosen', () => {
+  it('labels the button itself and marks it active only while a chip is selected', async () => {
     render(<Field />);
-    expect(screen.getByText('Things')).toBeTruthy();
-    const add = screen.getByRole('combobox', { name: 'Things' });
-    expect(add.getAttribute('aria-expanded')).toBe('false');
-    expect(add.textContent).toBe('Add');
+    const button = screen.getByRole('combobox', { name: 'Things' });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.textContent).toBe('Things');
+    expect(button.dataset.active).toBe('false');
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('option', { name: /Alpha/ }));
+    expect(button.dataset.active).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Alpha' }));
+    expect(button.dataset.active).toBe('false');
   });
 
   it('shows the chosen values as chips with the label of the option and removes one', () => {

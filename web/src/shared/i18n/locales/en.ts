@@ -1149,6 +1149,7 @@ export const en = {
     loading: 'Loading the queue',
     title: 'Queue',
     parallel: 'Parallelism',
+    parallelTasks: 'Run 1 to {{max}} tasks at a time',
     parallelRange: 'from 1 to {{max}}',
     parallelDecrease: 'Decrease parallelism',
     parallelIncrease: 'Increase parallelism',
