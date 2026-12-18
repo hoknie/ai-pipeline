@@ -14,6 +14,36 @@ const roots: string[] = [];
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
 
 describe('private managed primary-runtime conversations', () => {
+  it('resumes inline OpenCode v2 history alongside legacy tables only while the exact session is intact', () => {
+    const context = conversationContext('opencode');
+    roots.push(context.root);
+    const dir = context.conversationDirectory!;
+    mkdirSync(dir, { recursive: true });
+    const runtime = createOpencodeRuntime();
+    const db = new DatabaseSync(join(dir, 'opencode.db'));
+    try {
+      db.exec(`CREATE TABLE session (id TEXT PRIMARY KEY);
+        CREATE TABLE session_v2 (id TEXT PRIMARY KEY);
+        CREATE TABLE session_message (id TEXT, session_id TEXT, seq INTEGER, type TEXT, data TEXT);
+        CREATE TABLE session_part (session_id TEXT, message_id TEXT, ordinal INTEGER, type TEXT, call_id TEXT, data TEXT);
+        INSERT INTO session_v2 VALUES ('current'), ('other');
+        INSERT INTO session_message VALUES ('m0','other',0,'user','{"text":"foreign"}')`);
+      expect(runtime.canResume!(dir, 'current')).toBe(false);
+      db.exec(`INSERT INTO session_message VALUES ('m1','current',1,'user','{"text":"task"}'),
+        ('m2','current',2,'assistant','{"content":[{"type":"text","text":"done"}]}')`);
+      checkpointHistory(runtime, dir, 'current', 3);
+      db.exec("DELETE FROM session_message WHERE session_id = 'other'");
+      expect(preservedHistory(runtime, dir, 'current', 3)).toBe(true);
+      db.exec("INSERT INTO session_part VALUES ('current','m2',1,'text',NULL,'{}')");
+      expect(preservedHistory(runtime, dir, 'current', 3)).toBe(false);
+      checkpointHistory(runtime, dir, 'current', 4);
+      db.exec("DELETE FROM session_message WHERE id='m2'");
+      expect(preservedHistory(runtime, dir, 'current', 4)).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+
   it('isolates Claude history, checks the exact ID and refreshes worker configuration', () => {
     const context = conversationContext('claude');
     roots.push(context.root);

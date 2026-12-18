@@ -7,6 +7,7 @@ const result = z.object({
   inputs: z.string().regex(/^[a-f0-9]{64}$/),
   exit: z.number().int().min(0).max(255),
   finished: z.number().int().positive(),
+  output: z.object({ truncated: z.boolean() }).optional(),
 });
 type Result = z.infer<typeof result>;
 
@@ -28,23 +29,33 @@ export function saveResult(file: string, value: Result) {
 }
 
 // Advisory only. The worker checks the current contents again on every request.
-export function recentResults(directory: string): string[] {
+function recent(directory: string) {
   try {
     return readdirSync(directory)
       .filter((name) => /^[a-f0-9]{64}\.json$/.test(name))
-      .slice(-256)
-      .map((name) => readResult(join(directory, name)))
-      .filter((entry): entry is Result => !!entry)
-      .sort((a, b) => b.finished - a.finished)
-      .slice(0, 6)
-      .map((entry) =>
-        JSON.stringify({
-          target: entry.target.slice(0, 320),
-          exit: entry.exit,
-          at: entry.finished,
-        }),
-      );
+      .flatMap((name) => {
+        const entry = readResult(join(directory, name));
+        return entry ? [{ ...entry, key: name.slice(0, 64) }] : [];
+      })
+      .sort((a, b) => b.finished - a.finished);
   } catch {
     return [];
   }
+}
+
+export function latestFailure(directory: string) {
+  return recent(directory).find((entry) => entry.exit !== 0)?.key;
+}
+
+export function recentResults(directory: string): string[] {
+  return recent(directory)
+    .slice(0, 6)
+    .map((entry) =>
+      JSON.stringify({
+        target: entry.target.slice(0, 320),
+        exit: entry.exit,
+        at: entry.finished,
+        output: entry.output ? '--aip-output=' + entry.key + ':0' : undefined,
+      }),
+    );
 }

@@ -26,6 +26,14 @@ Normal exits, including failures, are recorded atomically in the group's
 `worker-checks` log directory before the specialist reports. Further requests for
 the same selection and unchanged inputs reuse the exit code across attempts.
 Task notes, checkpoints and local worker artifacts do not invalidate results.
+
+When a shell filter hides an assertion or stack trace, use
+`npm exec -- vitest --aip-output=latest:0` in the worker shell. The preload reads
+the latest failed targeted check in this group and exits before Vitest starts.
+Check the target and original exit in the header. For another page, replace the
+last argument with the value of `next`. The log retains the last 4 MiB of
+stdout and stderr and marks truncated output. Reading a page does not verify
+the current tree. Older records without captured output cannot be replayed.
 Input changes during execution, interrupted checks and budget cutoffs cannot produce
 a reusable success. The next specialist sees recent historical exits with its prompt.
 

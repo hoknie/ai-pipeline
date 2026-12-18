@@ -17,6 +17,32 @@ import {
 } from './helpers.ts';
 
 describe('bounded review cycles', () => {
+  it.each([false, true])(
+    'skips an exhausted reviewer without issuing another repair (skip QA %s)',
+    (skipQA) => {
+      const state = atReview(CONFIG.replace('max_rounds: 8', 'max_rounds: 1'));
+      review(state, [finding()]);
+      revision(state);
+      const current = group(state);
+      expect(current.humanOnly).toBe('review_cycle');
+      expect(current.pending?.stepIndex).toBe(1);
+      if (skipQA) {
+        transition(state, { kind: 'step_skip', step: 'qa', skip: true }, 3000);
+        expect(current.humanOnly).toBe('review_cycle');
+      }
+      transition(state, { kind: 'step_skip', step: 'review', skip: true }, 3100);
+      expect(current).toMatchObject({ question: null, humanOnly: null, rejections: { review: 2 } });
+      expect(openFindings(current, 'review')).toEqual([finding()]);
+      if (skipQA) {
+        expect(current.status).toBe('merging');
+      } else {
+        expect(current.pending).toMatchObject({ stepIndex: 3, feedback: null, resume: false });
+        step(state);
+        expect(runningAttempt(state).stepId).toBe('qa');
+      }
+    },
+  );
+
   it('preserves a human checkpoint on recovery and returns to the implementation after acceptance', () => {
     const state = run(1, {
       configText: CONFIG.replace(

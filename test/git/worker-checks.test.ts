@@ -44,6 +44,7 @@ function fixture() {
       XDG_STATE_HOME: dir,
       AIP_CLAUDE_BIN: join(dir, 'fake-claude'),
       AIP_OPENCODE_BIN: join(dir, 'fake-opencode'),
+      OPENCODE_DB: join(dir, 'worker.db'),
     };
     return spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: 12000 });
   };
@@ -102,6 +103,30 @@ it('runs only affected targets and reuses the actual exit across attempts and no
   const again = run(command, 3);
   expect(again.status).toBe(1);
   expect(again.stderr).toContain('Reused targeted Vitest exit 1');
+  write('lib.ts', 'export const value = 2;');
+  const saved = run([vitest, '--aip-output=latest:0'], 4, 1);
+  expect(saved.status, saved.stderr).toBe(0);
+  expect(saved.stdout).toContain('AssertionError');
+  expect(saved.stdout).toContain('affected.test.ts');
+  expect(saved.stdout).toContain('"exit":1');
+  expect(run([vitest, '--aip-output=../foreign:0']).status).toBe(2);
+  expect(run([vitest, '--aip-output=latest:0', 'run']).status).toBe(2);
+});
+
+it('pages filtered diagnostics without loading Vitest again or sharing the worker database', () => {
+  const { run, write } = fixture();
+  write(
+    'vitest.mjs',
+    "console.error('x'.repeat(7000) + 'stack-end'); process.exitCode = process.env.OPENCODE_DB ? 3 : 1;",
+  );
+  expect(run(['vitest.mjs', 'run', 'affected.test.ts']).status).toBe(1);
+  write('vitest.mjs', "throw Error('runner reloaded')");
+  const first = run(['vitest.mjs', '--aip-output=latest:0']);
+  const { next } = JSON.parse(first.stdout.split('\n')[0]!);
+  expect(next).toMatch(/^--aip-output=[a-f0-9]{64}:1$/);
+  const second = run(['vitest.mjs', next], 2);
+  expect(second.stdout).toContain('stack-end');
+  expect(second.stdout).toContain('"next":null');
 });
 
 it('reserves four minutes for reports and never reuses an interrupted check', () => {

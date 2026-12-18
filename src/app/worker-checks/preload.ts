@@ -11,6 +11,8 @@ if (
   /^(npm(-cli\.js)?|vitest(\.mjs)?|tsc(\.js)?|prettier(\.cjs)?|eslint(\.js)?)$/.test(entry)
 ) {
   try {
+    // Test fakes must never write their own sessions into the worker's live database.
+    if (entry.startsWith('vitest')) delete process.env.OPENCODE_DB;
     const { guard } = await import('../../feature/agents/clients/worker-checks/index.ts');
     guard(entry, config, process.env);
   } catch (error) {

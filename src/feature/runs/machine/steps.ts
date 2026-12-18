@@ -25,7 +25,7 @@ import {
 import { finishDelivery, finishMessageGroup } from './delivery-flow.ts';
 import type { ActionOutcome, Ctx, Effect } from './events.ts';
 import { failRepair } from './repair.ts';
-import { managedRejection } from './review/cycle.ts';
+import { managedRejection, skipReviewRepair } from './review/cycle.ts';
 
 export function groupOf(m: Ctx, slug: string): Group {
   const group = findGroup(m.state, slug);
@@ -246,6 +246,7 @@ export function stepSkip(m: Ctx, step: string, skip: boolean): void {
     const running = group.attempts.find(
       (attempt) => attempt.status === 'running' && attempt.stepIndex === index,
     );
+    skipReviewRepair(group, index);
     if (running) {
       skipRunning(m, group, running, index);
     } else if (group.status === 'needs_human' && group.pending?.stepIndex === index) {
