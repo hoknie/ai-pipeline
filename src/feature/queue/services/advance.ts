@@ -58,6 +58,7 @@ function itemRequest(repository: string, item: QueueItem): RunRequest {
     ...(item.singleUnit ? { singleUnit: item.singleUnit } : {}),
     ...(item.unitPlan ? { unitPlan: item.unitPlan } : {}),
     ...(item.implementationProgress ? { implementationProgress: item.implementationProgress } : {}),
+    ...(item.unitEscalation ? { unitEscalation: item.unitEscalation } : {}),
     ...(item.progressObservations ? { progressObservations: item.progressObservations } : {}),
     ...(item.implementationContinuation
       ? { implementationContinuation: item.implementationContinuation }

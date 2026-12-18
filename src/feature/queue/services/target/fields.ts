@@ -2,7 +2,7 @@ import type { ItemFields, TaskFields } from "../../types/index.ts";
 
 /** The fields of a new item without the tags, which are resolved separately. */
 export function fields(
-  request: TaskFields & Pick<ItemFields, 'postponed' | 'author' | 'createdBySystem' | 'singleUnit' | 'unitPlan' | 'implementationContinuation' | 'progressObservations' | 'implementationProgress'>,
+  request: TaskFields & Pick<ItemFields, 'postponed' | 'author' | 'createdBySystem' | 'singleUnit' | 'unitPlan' | 'implementationContinuation' | 'progressObservations' | 'implementationProgress' | 'unitEscalation'>,
 ): ItemFields {
   const {
     pipeline,
@@ -22,6 +22,7 @@ export function fields(
     implementationContinuation: request.implementationContinuation,
     progressObservations: request.progressObservations,
     implementationProgress: request.implementationProgress,
+    unitEscalation: request.unitEscalation,
     ...{
       pipeline,
       variant,

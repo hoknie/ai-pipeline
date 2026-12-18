@@ -29,6 +29,7 @@ import { assertUnitRetry, prepareUnitRetry, requestUnitContinuation } from './un
 import { retryCancelled } from './issuance/retry-cancelled.ts';
 import { revokeAutomaticIntents } from './observations/apply-decision.ts';
 import { interruptFinalGate } from './unit-plan/interruption.ts';
+import { recoverEscalation, recoverEscalationHandoff, stopEscalation } from './unit/escalation.ts';
 import {
   continueAfterMessage,
   continueAfterPause,
@@ -127,11 +128,13 @@ export function cancelGroups(m: Ctx, only: string | null, reason?: string): void
 /** The attempts of a group that were running when the daemon stopped. */
 function interruptGroup(m: Ctx, group: Group): void {
   interruptFinalGate(m, group);
+  recoverEscalationHandoff(group);
   let wasRunning = interruptHandoff(group);
   for (const attempt of group.attempts) {
     // Startup has stopped the old daemon's processes; their pending exits cannot arrive now.
     delete attempt.awaitingExit;
     if (attempt.status !== 'running') continue;
+    if (recoverEscalation(m, group, attempt)) continue;
     if (attempt.reason?.kind === 'message') {
       continueAfterMessage(m, group, attempt, attempt.reason);
       continue;
@@ -273,6 +276,10 @@ export function timedOut(m: Ctx, slug: string, seq: number): void {
   attempt.reason = { kind: 'timeout' };
   attempt.finishedAt = m.now;
   m.effects.push({ kind: 'stop_attempt', run: m.state.run.id, group: slug, seq });
+  if (attempt.input.review?.progressRecovery && m.state.run.unitEscalation) {
+    stopEscalation(group, attempt, 'attempt_timeout');
+    return;
+  }
   failGroup(m, group, { kind: 'timeout' });
   requestUnitContinuation(m, group, seq);
 }

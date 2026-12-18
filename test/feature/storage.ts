@@ -222,6 +222,7 @@ export function dropUnitPlanColumns(database: import('node:sqlite').DatabaseSync
 }
 
 export function dropProjectOrganization(database: import('node:sqlite').DatabaseSync): void {
+  for (const table of ['runs', 'queue_items']) dropColumn(database, table, 'unit_escalation_json');
   dropColumn(database, 'repositories', 'tags_json');
   dropColumn(database, 'repositories', 'folder');
 }

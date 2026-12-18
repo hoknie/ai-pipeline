@@ -119,7 +119,8 @@ describe('migration to hidden refs', () => {
     expect(loaded.run).toMatchObject({ title: null, name: null, namingUsage: null });
     expect(loaded.run.fromQueue).toBe(false);
     expect(loaded.run.config.claude.settings).toBe('isolated');
-    expect(SCHEMA_VERSION).toBe(79);
+    expect(SCHEMA_VERSION).toBe(80);
+    expect(loaded.run.unitEscalation).toBeNull();
     expect(loaded.groups[0]!.questions).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import {
   type Report,
   actionPointOf,
   attemptStepLabel,
+  describeFailReason,
   enterPoint,
   freshPending,
   groupSlugs,
@@ -52,6 +53,7 @@ import { finishSessionConflict } from './unit/conversation.ts';
 import { recoverableUnitFailure } from './unit/continuation.ts';
 import { installPlan, advanceUnit } from './unit-plan/revision.ts';
 import { finishAction } from './issuance/action-result.ts';
+import { stopEscalation, stopPendingEscalation } from './unit/escalation.ts';
 
 function failAttempt(
   m: Ctx,
@@ -62,6 +64,12 @@ function failAttempt(
 ): void {
   attempt.status = 'failed';
   attempt.reason = failure;
+  if (attempt.input.review?.progressRecovery && m.state.run.unitEscalation) {
+    // The original typed reason stays on the attempt: its provider/reset and
+    // network backoff remain visible to the ordinary scheduler and other groups.
+    stopEscalation(group, attempt, describeFailReason(failure));
+    return;
+  }
   if (
     failure.kind !== 'network' ||
     networkFailuresInRow(group, attempt.stepIndex) < NETWORK_FAILURE_LIMIT
@@ -122,6 +130,11 @@ export function attemptExited(m: Ctx, slug: string, seq: number, exit: AttemptEx
   const attempt = runningAttempt(group, seq);
   if (!attempt) {
     lateUsage(group, seq, exit);
+    if (exiting && exit.writerTreeExited === true) {
+      const question = outsideQuestion(m, group, exiting, exit.outsideChanges);
+      if (question && stopPendingEscalation(group, 'outside_changes', seq))
+        askHuman(group, exiting.stepIndex, question, null, 'request');
+    }
     return;
   }
   attempt.finishedAt = m.now;
@@ -184,22 +197,19 @@ function reported(
   if (report.verdict !== 'needs_human' && !isServiceGroup(group) && report.handoff !== 'accepted') {
     m.effects.push(commitEffect(m, group, attempt, report.summary));
   }
-  if (
-    outsideChanges.length > 0 &&
-    m.state.run.config.outsideChanges === 'stop' &&
-    !isRepairGroup(group)
-  ) {
-    const files = outsideChanges.join(', ');
-    askHuman(
-      group,
-      attempt.stepIndex,
-      `Files in your working copy changed while step ${attemptStepLabel(m.state, group, attempt)} ran: ${files}. The specialist, you or another program may have changed them; aip deliveries are not counted. Check your working copy and answer to continue.`,
-      null,
-    );
+  const question = outsideQuestion(m, group, attempt, outsideChanges);
+  if (question) {
+    askHuman(group, attempt.stepIndex, question, null);
     if (report.handoff === 'accepted') group.pending!.deferredVerdict = attempt.seq;
     return;
   }
   verdictOf(m, group, attempt, report);
+}
+
+function outsideQuestion(m: Ctx, group: Group, attempt: Attempt, changes: string[]) {
+  if (!changes.length || m.state.run.config.outsideChanges !== 'stop' || isRepairGroup(group))
+    return null;
+  return `Files in your working copy changed while step ${attemptStepLabel(m.state, group, attempt)} ran: ${changes.join(', ')}. The specialist, you or another program may have changed them; aip deliveries are not counted. Check your working copy and answer to continue.`;
 }
 
 export function commitSucceeded(

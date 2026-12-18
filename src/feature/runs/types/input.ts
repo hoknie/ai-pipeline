@@ -18,11 +18,16 @@ export function buildInput(
   group: Group,
   pending: Pending,
   resumedFrom?: Attempt,
-  context?: { originalTask?: string; review?: ReviewAssignment; generation?: number | null },
+  context?: {
+    originalTask?: string;
+    review?: ReviewAssignment;
+    generation?: number | null;
+    specialist?: import('../../swarm-config/types/index.ts').Specialist;
+  },
 ): StepInput {
   const step = stepsOf(run, group)[pending.stepIndex];
   if (!step) throw new Error(`step ${pending.stepIndex} does not exist`);
-  const specialist = specialistOfStep(run, group, step);
+  const specialist = context?.specialist ?? specialistOfStep(run, group, step);
   if (!specialist) throw new Error(`specialist ${step.specialist} does not exist`);
   const review = context?.review ?? reviewAssignment(run, group, pending);
   const continuation = continuationOf(
@@ -38,15 +43,12 @@ export function buildInput(
   );
   const latest = new Map(reports.map((attempt) => [attempt.stepId, attempt]));
   const attempts = review ? latestOutcomes(reports) : reports;
+  const prompt = fullPrompt(run, group, specialist.prompt, step.additionalPrompt ?? null);
   const input: StepInput = {
     ...(review ? { review: structuredClone(review) } : {}),
     ...(review ? { decisionCount: group.decisions.length } : {}),
     ...(continuation ? { continuation } : {}),
-    prompt: continuation
-      ? ''
-      : buildPrompt(specialist.prompt, group.task, step.additionalPrompt ?? null) +
-        splitInstruction(run, group) +
-        unitPlanInput(run, group),
+    prompt: continuation ? '' : prompt,
     groupTitle: group.title,
     stepId: step.id,
     specialistName: specialist.name,
@@ -81,9 +83,7 @@ export function buildInput(
       group,
       pending,
       input,
-      buildPrompt(specialist.prompt, group.task, step.additionalPrompt ?? null) +
-        splitInstruction(run, group) +
-        unitPlanInput(run, group),
+      prompt,
       (attempt) => outcomeSummary(group, attempt),
       context?.originalTask,
       (decision) => (review ? decisionQuestion(group, decision) : decision.question),
@@ -91,6 +91,19 @@ export function buildInput(
   if (input.continuationEnvelope && context?.generation !== undefined)
     input.continuationEnvelope.provenance.generation = context.generation;
   return input;
+}
+
+function fullPrompt(
+  run: Run,
+  group: Group,
+  specialistPrompt: string | null,
+  additional: string | null,
+) {
+  return (
+    buildPrompt(specialistPrompt, group.task, additional) +
+    splitInstruction(run, group) +
+    unitPlanInput(run, group)
+  );
 }
 
 function previousSteps(

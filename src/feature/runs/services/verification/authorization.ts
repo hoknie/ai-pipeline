@@ -2,13 +2,8 @@ import { matchesPattern } from '../../../agents/types/index.ts';
 import type { VerificationPolicyV1 } from '../../../swarm-config/types/index.ts';
 import { rejected } from '../../../../platform/errors/index.ts';
 import { finalUnitContext } from '../../types/unit-plan/final.ts';
-import {
-  specialistOfStep,
-  stepsOf,
-  type Attempt,
-  type Group,
-  type RunState,
-} from '../../types/index.ts';
+import { type Attempt, type Group, type RunState } from '../../types/index.ts';
+import { attemptProfile } from '../../types/unit/attempt-profile.ts';
 
 export function authorizeCheck(
   state: RunState,
@@ -31,8 +26,7 @@ export function authorizeCheck(
   }
   if (check.scope === 'final' && !review.requiredChecks.includes(check.command))
     throw rejected('final check is not required by the frozen pipeline');
-  const step = stepsOf(state.run, group)[attempt.stepIndex];
-  const specialist = specialistOfStep(state.run, group, step ?? { specialist: attempt.specialist });
+  const specialist = attemptProfile(state.run, group, attempt);
   // No shell grammar translation: arguments must have one unambiguous literal spelling.
   if (
     !check.argv.length ||

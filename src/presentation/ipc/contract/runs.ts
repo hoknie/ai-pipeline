@@ -9,6 +9,7 @@ import { singleUnitDescriptorSchema, workerUnitFields } from './unit/schemas.ts'
 import { implementationContinuationSchema } from './unit/continuation.ts';
 import { unitPlanPolicySchema } from './unit/plan.ts';
 import { implementationProgressSchema, progressObservationsSchema } from './unit/observations.ts';
+import { unitEscalationSchema } from './unit/escalation.ts';
 
 const repairActionParams = z.discriminatedUnion('action', [
   z.object({
@@ -88,6 +89,7 @@ const runParams = z
     implementationContinuation: implementationContinuationSchema.optional(),
     progressObservations: progressObservationsSchema.optional(),
     implementationProgress: implementationProgressSchema.optional(),
+    unitEscalation: unitEscalationSchema.optional(),
     pipeline: z.string().min(1),
     variant: variantId.optional(),
     provider: providerId.nullable().optional(),

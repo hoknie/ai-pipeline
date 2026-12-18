@@ -23,6 +23,7 @@ import {
 import type { EffectDependencies } from './context.ts';
 import { failBeforeSpawn, waitingToSpawn } from './conversations/before-spawn.ts';
 import { workspaceOf } from './worktrees.ts';
+import { attemptProfile, isEscalationAttempt } from '../../types/unit/attempt-profile.ts';
 export { unavailableConversation, ensureConversation } from './conversations/preflight.ts';
 
 /**
@@ -287,8 +288,9 @@ function registryServers(
   const attempt = group?.attempts.find((candidate) => candidate.seq === seq);
   if (!group || !attempt || attempt.runtime === 'command') return [];
   if (attempt.input.registryProject !== undefined) return [];
-  const step = stepsOf(state.run, group)[attempt.stepIndex];
-  const specialist = specialistOfStep(state.run, group, step ?? { specialist: attempt.specialist });
+  // No out-of-band registry contact while the paid assignment is awaiting its live launch fence.
+  if (isEscalationAttempt(state.run, group, attempt)) return [];
+  const specialist = attemptProfile(state.run, group, attempt);
   return specialist ? connectionServers(specialist) : [];
 }
 

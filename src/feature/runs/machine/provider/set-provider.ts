@@ -9,6 +9,7 @@ import {
 } from '../../types/index.ts';
 import type { Ctx } from '../events.ts';
 import { dropResume, restartStep } from '../restart/index.ts';
+import { isEscalationAttempt } from '../../types/unit/attempt-profile.ts';
 
 /**
  * The chain item the step of a group would run on with `provider`; undefined when the step's
@@ -65,7 +66,7 @@ function switchGroup(m: Ctx, group: Group, provider: string | null): void {
   const running = group.attempts.find((attempt) => attempt.status === 'running');
   if (running) {
     // a reset to `none` leaves a running attempt on the item it is on
-    if (provider === null) return;
+    if (provider === null || isEscalationAttempt(run, group, running)) return;
     const item = itemWith(run, group, running.stepIndex, provider);
     if (item === undefined) return;
     // null means no item was selected: it is never the same item as the running one
@@ -99,6 +100,19 @@ export function setProvider(m: Ctx, provider: string | null): void {
   const groups = m.state.split ? [m.state.split, ...m.state.groups] : m.state.groups;
   if (provider !== null) {
     for (const group of groups) {
+      const incompatible = group.attempts.some(
+        (attempt) =>
+          attempt.provider !== provider &&
+          isEscalationAttempt(run, group, attempt) &&
+          (attempt.status === 'running' ||
+            group.singleUnit?.admissions.some(
+              (a) => a.attemptSeq === attempt.seq && a.spawned && (!a.exited || !a.runtimeExited),
+            )),
+      );
+      if (incompatible)
+        throw rejected(
+          `cannot pin provider \`${provider}\` while a unit escalation uses a different provider`,
+        );
       const chain = missingChain(run, group, provider);
       if (chain !== null) {
         throw rejected(

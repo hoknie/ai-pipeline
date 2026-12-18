@@ -6,9 +6,9 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { ObservationsView } from '../../src/feature/runs/types/index.ts';
-import { singleUnitScope } from '../../src/feature/runs/types/index.ts';
 import { executionFixture } from './managed-checks-execution.ts';
-import { heldImplementation, progressConfig, value, worker } from './managed-checks-helpers.ts';
+import { heldImplementation, progressConfig, worker } from './managed-checks-helpers.ts';
+import { failThreeChecks, progressViewports } from './implementation-progress-browser-helpers.ts';
 import { agentCalls } from './implementation-continuation-helpers.ts';
 import { settle, startRun, until } from './harness.ts';
 
@@ -111,10 +111,7 @@ async function scenario(mode: Mode) {
       page.getByRole('region', { name: 'Implementation recovery', exact: true });
     const limit = 'The maximum number of continuations has been reached.';
     const select = (page: Page, id: string) => page.locator(`[data-run="${id}"] > button`).click();
-    for (const viewport of [
-      { width: 1280, height: 800 },
-      { width: 390, height: 844 },
-    ]) {
+    for (const viewport of progressViewports) {
       const page = await browser.newPage({ viewport });
       pages.push(page);
       page.on('pageerror', (error) => errors.push(error.message));
@@ -134,31 +131,7 @@ async function scenario(mode: Mode) {
     const before = await read();
     assert.deepEqual(counts(), original);
     client = await worker(h, token);
-    let previousId: string | undefined;
-    for (let index = 0; index < 3; index++) {
-      const request: { receiptId: string } = value(
-        await client.call('request', {
-          checkId: 'gate',
-          singleUnit: singleUnitScope(state, group, attempt),
-          ...(previousId
-            ? { rerun: { previousId, reason: 'Independently confirm the failure' } }
-            : {}),
-        }),
-      );
-      previousId = request.receiptId;
-      await until('controlled check started', () => f.starts === index + 1);
-      await f.finish(index, 1, {
-        parser: 'aip-check-v1',
-        checkId: 'gate',
-        testId: 'parser.value',
-        causeClass: 'assertion',
-        causeCode: 'unexpected_value',
-      });
-      await until(
-        'failed receipt and executor release',
-        () => state.verificationReceipts?.[index]?.status === 'failed' && f.releases === index + 1,
-      );
-    }
+    await failThreeChecks(f, client, state, group, attempt);
     if (mode === 'enforce') {
       await h.waitFor(
         runId,

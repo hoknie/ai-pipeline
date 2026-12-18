@@ -1,6 +1,7 @@
 import type { Attempt, Group, RunState, SelectedRuntime } from '../../types/index.ts';
-import { continuationApplies, stopContinuation } from './budget.ts';
+import { continuationApplies } from './budget.ts';
 import type { Ctx } from '../events.ts';
+import { stopEscalation } from './escalation.ts';
 
 /** Conflicting identity is a terminal fence, never a runtime-chain failure. */
 export function finishSessionConflict(m: Ctx, group: Group, attempt: Attempt): boolean {
@@ -14,7 +15,7 @@ export function finishSessionConflict(m: Ctx, group: Group, attempt: Attempt): b
     kind: 'spawn',
     message: 'The CLI reported conflicting conversation identities',
   };
-  stopContinuation(group, 'session_mismatch');
+  stopEscalation(group, attempt, 'session_mismatch');
   return true;
 }
 

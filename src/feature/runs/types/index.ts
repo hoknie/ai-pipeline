@@ -3,6 +3,11 @@ export * from './unit-plan/model.ts';
 export * from './unit-plan/validate.ts';
 export { captureUnitPolicies } from './unit/snapshot.ts';
 export {
+  readFrozenUnitEscalation,
+  type UnitEscalationInput,
+  type FrozenUnitEscalation,
+} from './unit/escalation.ts';
+export {
   readImplementationProgress,
   type ImplementationProgressPolicy,
 } from './unit/implementation-progress.ts';

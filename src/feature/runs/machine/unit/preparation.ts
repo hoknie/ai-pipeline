@@ -1,6 +1,7 @@
 import { findGroup, singleUnitScope, sameUnitScope, type UnitScope } from '../../types/index.ts';
 import type { Ctx } from '../events.ts';
 import { stopContinuation } from './budget.ts';
+import { stopEscalation } from './escalation.ts';
 
 /** Serialized no-spawn proof: a late preparation result cannot authorize a short attempt. */
 export function expireUnitPreparation(m: Ctx, scope: UnitScope): void {
@@ -14,8 +15,15 @@ export function expireUnitPreparation(m: Ctx, scope: UnitScope): void {
     !owner ||
     !expected ||
     !sameUnitScope(scope, expected) ||
+    group.attempts.at(-1) !== attempt ||
+    attempt.status !== 'running' ||
+    attempt.reason !== null ||
+    owner.attemptSeq !== scope.attemptSeq ||
+    owner.admissionId !== scope.admissionId ||
+    owner.generation !== scope.generation ||
     owner.spawned ||
     owner.revoked ||
+    owner.exited ||
     !m.state.run.implementationContinuation
   )
     return;
@@ -26,5 +34,6 @@ export function expireUnitPreparation(m: Ctx, scope: UnitScope): void {
   attempt.reason = { kind: 'timeout' };
   attempt.finishedAt = m.now;
   delete attempt.awaitingExit;
-  stopContinuation(group, 'attempt_timeout');
+  if (owner.escalation) stopEscalation(group, attempt, 'attempt_timeout');
+  else stopContinuation(group, 'attempt_timeout');
 }

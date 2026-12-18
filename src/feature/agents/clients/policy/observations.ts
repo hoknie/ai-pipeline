@@ -47,6 +47,7 @@ export function withObservations(
   let pendingLoss = 0;
   let reportedUsage: Partial<Usage> | null = null;
   let usageLost = false;
+  let invalidFinal = false;
   const emit = (
     kind: ObservationKind,
     boundary: AgentObservation['boundary'],
@@ -84,6 +85,8 @@ export function withObservations(
     },
     usage: () => parser.usage(),
     outcome: () => parser.outcome(),
+    measuredUsage: () =>
+      usageLost || invalidFinal || !usageFrom.complete() ? null : completeUsage(reportedUsage),
     push(line) {
       parser.push(line);
       let value: unknown;
@@ -95,7 +98,10 @@ export function withObservations(
       const event = envelope.safeParse(value);
       if (!event.success) return;
       observeTools(source, value, event.data.type, event.data.subtype, tool, emit);
-      const usage = usageFrom(value);
+      const usage = usageFrom.read(value);
+      if (source === 'claude' && event.data.type === 'result') {
+        invalidFinal = usage === undefined;
+      }
       // Unrelated output is not fresh proof, even if the tracker retains an old total.
       if (usage === undefined) return;
       // Downstream buffering can lose facts without notifying this parser. Every
@@ -105,6 +111,12 @@ export function withObservations(
       reportedUsage = observeUsage(usage, reportedUsage, emit, refresh);
     },
   };
+}
+
+function completeUsage(usage: Partial<Usage> | null): Usage | null {
+  const { inputTokens, outputTokens } = usage ?? {};
+  if (inputTokens === undefined || outputTokens === undefined) return null;
+  return Number.isSafeInteger(inputTokens + outputTokens) ? { inputTokens, outputTokens } : null;
 }
 
 function toolObserver(

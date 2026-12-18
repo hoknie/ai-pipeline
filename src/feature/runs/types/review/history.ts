@@ -52,7 +52,7 @@ export function openFindings(
 export function recoveryUsed(group: Group, reviewerStep: string, reviewOnly = false): boolean {
   return group.attempts.some(
     (item) =>
-      item.input.review?.role === 'recovery' &&
+      (item.input.review?.role === 'recovery' || !!item.input.review?.progressRecovery) &&
       item.input.review.reviewerStep === reviewerStep &&
       (!reviewOnly || !item.input.review.progressRecovery),
   );
@@ -93,6 +93,29 @@ export function reviewStep(run: Run, group: Group, stepId: string): Step | undef
   );
 }
 
+function acceptedImplementation(
+  recent: Attempt[],
+  run: Run,
+  group: Group,
+  reviewer: Step,
+  afterSeq: number,
+) {
+  return recent.find(
+    (item) =>
+      item.status === 'finished' &&
+      item.stepId === reviewer.onReject?.goto &&
+      item.report?.verdict === 'done' &&
+      item.report.handoff === 'accepted' &&
+      item.seq > afterSeq &&
+      item.input.review?.role === 'implementation' &&
+      item.input.review.revision?.run === run.id &&
+      item.input.review.revision.group === group.slug &&
+      item.input.review.revision.reviewerStep === reviewer.id &&
+      item.input.review.revision.implementationSeq === item.seq &&
+      item.report.implementation,
+  );
+}
+
 export function reviewAssignment(
   run: Run,
   group: Group,
@@ -121,20 +144,16 @@ export function reviewAssignment(
   const verification = frozen?.pipelines[pipeline.id]?.[reviewer.id];
   const recent = [...group.attempts].reverse();
   const previous = reviewHistory(group, reviewer.id).at(-1);
-  const role = recoveryFor ? 'recovery' : current?.id === reviewer.id ? 'review' : 'implementation';
-  const implementation = recent.find(
-    (item) =>
-      item.status === 'finished' &&
-      item.stepId === reviewer.onReject?.goto &&
-      item.report?.verdict === 'done' &&
-      item.report.handoff === 'accepted' &&
-      (role !== 'review' || item.seq > (previous?.seq ?? 0)) &&
-      item.input.review?.role === 'implementation' &&
-      item.input.review.revision?.run === run.id &&
-      item.input.review.revision.group === group.slug &&
-      item.input.review.revision.reviewerStep === reviewer.id &&
-      item.input.review.revision.implementationSeq === item.seq &&
-      item.report.implementation,
+  const repair =
+    run.unitEscalation && pending.progressRecovery && current?.id === reviewer.onReject?.goto;
+  const role =
+    recoveryFor && !repair ? 'recovery' : current?.id === reviewer.id ? 'review' : 'implementation';
+  const implementation = acceptedImplementation(
+    recent,
+    run,
+    group,
+    reviewer,
+    role === 'review' ? (previous?.seq ?? 0) : -1,
   );
   const strategy = recent.find(
     (item) =>
@@ -144,7 +163,7 @@ export function reviewAssignment(
   )?.report?.strategy;
   return {
     role,
-    ...(role === 'recovery' &&
+    ...((repair || role === 'recovery') &&
     (pending.progressRecovery || (continuing && last?.input.review?.progressRecovery))
       ? { progressRecovery: pending.progressRecovery ?? last?.input.review?.progressRecovery }
       : {}),

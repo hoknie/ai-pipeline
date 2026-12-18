@@ -272,6 +272,8 @@ function probeEffects(
   const probeStore = new ProbeFiles(join(dependencies.stateDirectory, 'probes'));
   const effects = new RunEffects({
     ...dependencies,
+    escalationProjectEnabled: (repository) =>
+      dependencies.registry.entry(repository)?.enabled !== false,
     lessons,
     context: engine,
     verificationChanged,
