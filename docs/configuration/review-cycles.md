@@ -1,5 +1,51 @@
 # Bounded review cycles
 
+## Alternate specialist for one implementation unit
+
+To authorize a bounded repair, add `unitEscalation` to an authenticated new
+`run` (or `queue_add`) that already has `implementationProgress` in `enforce`
+mode, a unit assignment, progress observations and bounded implementation
+continuation with a v1 continuation envelope. Example creation fields:
+
+```json
+{
+  "implementationProgress": { "v": 1, "mode": "enforce" },
+  "unitEscalation": {
+    "v": 1,
+    "candidates": ["strong", "backup"],
+    "maxPerUnit": 1,
+    "maxPerStep": 2,
+    "returnPolicy": "after_repair"
+  }
+}
+```
+
+Supply specialist slugs in preference order, or replace `candidates` with
+`"useReviewSpecialist": true` to use the assigned cycle's `escalation_specialist`.
+Choose exactly one source. Both limits are required nonnegative safe integers;
+zero forbids escalation at that level. Existing time, token and review limits
+still apply. The new run freezes the candidate definitions, their runtime chains,
+the original step's permissions and both limits. A refresh can restrict a
+future launch but cannot expand this list or budget. The original assignment
+returns after repair, no later than unit handoff. Omit `unitEscalation` to keep
+the ordinary assignment, including on a run with progress enforcement.
+
+For bounded Claude repair, a named chain item can refer to the account already
+configured for the standard CLI, but cannot switch its login. If more than one
+provider declares an enabled Claude CLI access without an explicit endpoint, the daemon
+refuses the repair and preserves the work. A provider pin, different models or
+CLI arguments do not distinguish those accounts. Use an unambiguous configured
+route; bounded repair does not apply provider-specific endpoint, command or
+argument overrides.
+
+Read the initiating or repair attempt with `aip observations RUN --group GROUP
+--attempt SEQ --json`. The optional `escalation` field distinguishes the requested
+model/provider from the effective assignment at physical process start. A claim
+alone does not populate `actualModel` or `actualProvider`. `budgetDelta` counts
+the repair admission and reports its tokens and elapsed milliseconds, not other
+attempts in the unit. `null` means unknown, not free. A refusal before admission
+shows zero attempts and no actual assignment.
+
 ## Sequential implementation units (explicit opt-in)
 
 An authenticated new `run` may supply `unitPlan: {v: 1, stepId: "code"}`

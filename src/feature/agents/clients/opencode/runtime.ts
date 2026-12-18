@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 
 import {
   PROTECTED_GIT_COMMANDS,
+  workerToolNames,
   systemPrompt,
   userMessage,
   type Launch,
@@ -25,7 +26,23 @@ type Rule = 'allow' | 'deny' | 'ask';
 export function opencodePermission(
   context: LaunchContext,
 ): Record<string, Rule | Record<string, Rule>> {
-  const rules = specialistPermission(context);
+  const allowed = specialistPermission(context);
+  const rules = context.boundedUnit
+    ? {
+        '*': 'deny' as Rule,
+        read: 'allow' as Rule,
+        glob: 'allow' as Rule,
+        grep: 'allow' as Rule,
+        ...allowed,
+        webfetch: 'deny' as Rule,
+        ...Object.fromEntries(
+          workerToolNames({ split: false, queue: false, repair: false }).map((name) => [
+            `aip_${name}`,
+            'allow' as Rule,
+          ]),
+        ),
+      }
+    : allowed;
   // The attachments folder is outside the worktree: reading it is allowed at any level.
   return !context.attachmentsDirectory
     ? rules

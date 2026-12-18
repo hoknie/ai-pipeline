@@ -23,6 +23,8 @@ export interface ProcessExit {
   /** Cumulative writer interval captured before submitting the exit outcome. */
   writerElapsedMs?: number;
   treeExited?: boolean;
+  /** Strict adapter evidence at EOF, independent of legacy outcome.usage. */
+  measuredUsage?: Usage | null;
   code: number | null;
   signal: NodeJS.Signals | null;
   outcome: RunOutcome;
@@ -196,6 +198,9 @@ function exitOf(watched: Watched): Promise<ProcessExit> {
         code,
         signal,
         outcome: options.parser.outcome(),
+        ...(options.parser.measuredUsage && {
+          measuredUsage: child.stdout?.readableEnded ? options.parser.measuredUsage() : null,
+        }),
         spawnError,
         started,
       };

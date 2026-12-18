@@ -1,6 +1,7 @@
 import {
   findGroup,
   freshPending,
+  limitHolds,
   stepsOf,
   type Attempt,
   type Group,
@@ -13,6 +14,7 @@ import { continuationBudget, stopContinuation, unitExitPending } from '../unit/b
 import { recoveryAdmission } from '../review/cycle.ts';
 import { revokeContinuationIntent } from '../unit/continuation.ts';
 import { acceptedReviewOwner, decideImplementationProgress } from './decision.ts';
+import { attachEscalation, selectEscalation } from '../unit/escalation.ts';
 
 function implementationOwner(state: RunState, group: Group, source: Attempt) {
   return source.input.review?.role === 'review'
@@ -52,7 +54,14 @@ export function applyProgressDecision(m: Ctx, edge: ReturnType<typeof decisionEd
   if (!edge) return;
   const group = findGroup(m.state, edge.group);
   const a = group?.attempts.at(-1);
-  if (!group || !a || a.seq !== edge.seq || (!edge.receipt && a.status === 'running')) return;
+  if (
+    !group ||
+    !a ||
+    a.seq !== edge.seq ||
+    a.progressDecision?.escalation ||
+    (!edge.receipt && a.status === 'running')
+  )
+    return;
   const result = decideImplementationProgress(m.state, group, a, edge.receipt);
   if (!result || a.progressDecision?.id === result.id) return;
   const mode = m.state.run.implementationProgress!.mode;
@@ -73,6 +82,7 @@ export function applyProgressDecision(m: Ctx, edge: ReturnType<typeof decisionEd
   };
   a.progressDecision = d;
   if (mode !== 'enforce' || result.action !== 'recovery') return;
+  attachEscalation(m.state, a, d);
   if (
     group.pending?.recoveryFor ||
     group.humanOnly ||
@@ -93,7 +103,8 @@ export function applyProgressDecision(m: Ctx, edge: ReturnType<typeof decisionEd
   m.effects.push({ kind: 'stop_attempt', run: m.state.run.id, group: group.slug, seq: a.seq });
   const knownDenial =
     group.singleUnit?.continuation?.stopReason ??
-    continuationBudget(m.state, group, m.now, true).reason;
+    continuationBudget(m.state, group, m.now, true).reason ??
+    selectEscalation(m.state, group, d, limitHolds([m.state], m.now), true);
   if (typeof recovery === 'string' || knownDenial) {
     const reason = typeof recovery === 'string' ? recovery : knownDenial!;
     d.disposition = 'human_only';
@@ -105,7 +116,7 @@ export function applyProgressDecision(m: Ctx, edge: ReturnType<typeof decisionEd
   d.disposition = 'awaiting_exit';
   group.status = 'queued';
   group.pending = {
-    ...freshPending(recovery),
+    ...freshPending(d.escalation ? a.stepIndex : recovery),
     recoveryFor: reviewer,
     progressRecovery: { sourceSeq: a.seq, decisionId: d.id },
     feedback: `${d.reason}\nEvidence: ${d.refs.join(', ')}`,
@@ -143,10 +154,16 @@ export function revokeAutomaticIntents(m: Ctx, group: Group): boolean {
 
 /** Scheduler rechecks the original assignment and remaining time after physical
  * exit and provider/capacity waits, immediately before reserving the attempt. */
-export function checkProgressRecovery(state: RunState, group: Group, now: number): void {
+export function checkProgressRecovery(
+  state: RunState,
+  group: Group,
+  now: number,
+  holds: Map<string, number>,
+): void {
   const last = group.attempts.at(-1);
   if (
     last?.input.review?.progressRecovery &&
+    last.input.review.role === 'recovery' &&
     group.pending?.stepIndex === last.stepIndex &&
     !group.pending.progressRecovery
   ) {
@@ -175,6 +192,8 @@ export function checkProgressRecovery(state: RunState, group: Group, now: number
   const reason =
     !decision ||
     decision.id !== marker.decisionId ||
+    !!group.humanOnly ||
+    (state.run.unitEscalation && (!decision.escalation || !!decision.escalation.admissionId)) ||
     source?.seq !== marker.sourceSeq ||
     decision.disposition !== 'awaiting_exit' ||
     !scope ||
@@ -194,7 +213,9 @@ export function checkProgressRecovery(state: RunState, group: Group, now: number
           (group.rejections[reviewer] ?? 0) + (source.input.review?.role === 'review' ? 0 : 1) >
             reject.maxRounds
         ? 'max_rounds'
-        : (unit.continuation?.stopReason ?? budget.reason);
+        : (unit.continuation?.stopReason ??
+          budget.reason ??
+          selectEscalation(state, group, decision, holds));
   if (!reason) return;
   if (decision) {
     decision.disposition = 'human_only';

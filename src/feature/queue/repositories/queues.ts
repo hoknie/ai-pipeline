@@ -111,8 +111,8 @@ export class QueueRepository {
         );
       this.database.prepare('DELETE FROM queue_items WHERE repository = ?').run(queue.repository);
       const insert = this.database.prepare(
-        `INSERT INTO queue_items (id, repository, position, pipeline, task, groups_json, title, error, created_at, auto_deliver, tags_json, inherit_tags, skip_json, delivery_mode, run_id, postponed, number, variant, global_position, provider, author_id, created_by_system, delivery_branch_json, single_unit_json, implementation_continuation_json, unit_plan_json, progress_observations_json, implementation_progress_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO queue_items (id, repository, position, pipeline, task, groups_json, title, error, created_at, auto_deliver, tags_json, inherit_tags, skip_json, delivery_mode, run_id, postponed, number, variant, global_position, provider, author_id, created_by_system, delivery_branch_json, single_unit_json, implementation_continuation_json, unit_plan_json, progress_observations_json, implementation_progress_json, unit_escalation_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       queue.items.forEach((item, position) => {
         this.links.replaceSource(
@@ -150,6 +150,7 @@ export class QueueRepository {
           json(item.unitPlan ?? null),
           json(item.progressObservations ?? null),
           json(item.implementationProgress ?? null),
+          json(item.unitEscalation ?? null),
         );
       });
     }
@@ -239,27 +240,22 @@ function strings(value: unknown): string[] {
     : [];
 }
 
-function hydrateFilter(value: unknown): QueueFilter {
-  let parsed: unknown = null;
+function filterFields(value: unknown): Record<string, unknown> {
   try {
-    parsed = typeof value === 'string' ? JSON.parse(value) : null;
+    const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : null;
+    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
   } catch {
-    parsed = null;
+    return {};
   }
-  const filter =
-    typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+}
+
+function hydrateFilter(value: unknown): QueueFilter {
+  const filter = filterFields(value);
   return { pipelines: strings(filter.pipelines), tags: strings(filter.tags) };
 }
 
 function hydrateGlobalFilter(value: unknown): GlobalQueue['filter'] {
-  let parsed: unknown = null;
-  try {
-    parsed = typeof value === 'string' ? JSON.parse(value) : null;
-  } catch {
-    parsed = null;
-  }
-  const filter =
-    typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+  const filter = filterFields(value);
   return {
     pipelines: strings(filter.pipelines),
     projects: strings(filter.projects),
@@ -268,12 +264,16 @@ function hydrateGlobalFilter(value: unknown): GlobalQueue['filter'] {
 }
 
 function hydrateItem(item: Row, after: string[]): QueueItem {
+  const escalation = nullable<NonNullable<QueueItem['unitEscalation']>>(
+    item.unit_escalation_json ?? null,
+  );
   const policy = nullable<unknown>(item.implementation_progress_json ?? null);
   const observations = nullable<NonNullable<QueueItem['progressObservations']>>(
     item.progress_observations_json ?? null,
   );
   return {
     ...(policy === null ? {} : { implementationProgress: readImplementationProgress(policy) }),
+    ...(escalation === null ? {} : { unitEscalation: escalation }),
     id: String(item.id),
     number: Number(item.number),
     pipeline: String(item.pipeline),

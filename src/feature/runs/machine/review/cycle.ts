@@ -11,7 +11,9 @@ import {
 import type { Ctx } from '../events.ts';
 import type { Step } from '../../../swarm-config/types/index.ts';
 import { replanningStep } from '../unit-plan/replanning.ts';
-import { decideImplementationProgress } from '../observations/decision.ts';
+import { acceptedReviewOwner, decideImplementationProgress } from '../observations/decision.ts';
+import type { ImplementationProgressDecision } from '../../types/observations/decision.ts';
+import { attachEscalation } from '../unit/escalation.ts';
 import { continuationBudget } from '../unit/budget.ts';
 
 /** The question belongs to the reviewer, but pending points back to the repair.
@@ -82,19 +84,8 @@ export function managedRejection(
     group.status = 'queued';
     group.pending = { ...freshPending(recovery), feedback, recoveryFor: attempt.stepId };
     // Preserve the ownership of an already-required review recovery/replan.
-    // When P.7 alone intervenes, reuse its revocable, non-escalating admission.
-    if (repeat && !stagnant && planner < 0) {
-      group.pending.progressRecovery = { sourceSeq: attempt.seq, decisionId: repeat.id };
-      attempt.progressDecision = {
-        ...repeat,
-        mode: 'enforce',
-        disposition: 'awaiting_exit',
-        budget: {
-          ...continuationBudget(m.state, group, m.now),
-          roundsRemaining: reject.maxRounds - rounds,
-        },
-      };
-    }
+    if (repeat && !stagnant && planner < 0)
+      stageProgressRecovery(m, group, attempt, repeat, reject.maxRounds - rounds);
     return true;
   }
   const reason = exhausted
@@ -120,6 +111,26 @@ export function managedRejection(
   group.questions = null;
   group.pending.askedBy = attempt.seq;
   return true;
+}
+
+function stageProgressRecovery(
+  m: Ctx,
+  group: Group,
+  attempt: Attempt,
+  repeat: ImplementationProgressDecision,
+  roundsRemaining: number,
+): void {
+  const pending = group.pending!;
+  pending.progressRecovery = { sourceSeq: attempt.seq, decisionId: repeat.id };
+  attempt.progressDecision = {
+    ...repeat,
+    mode: 'enforce',
+    disposition: 'awaiting_exit',
+    budget: { ...continuationBudget(m.state, group, m.now), roundsRemaining },
+  };
+  const owner = acceptedReviewOwner(m.state, group, attempt);
+  if (owner && attachEscalation(m.state, owner, attempt.progressDecision))
+    pending.stepIndex = owner.stepIndex;
 }
 
 /** Both entry points spend the same strategy opportunity. A pre-review request

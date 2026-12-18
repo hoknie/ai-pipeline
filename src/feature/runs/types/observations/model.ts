@@ -32,6 +32,8 @@ export interface ObservationSourceCoverage {
   omittedRanges: number;
 }
 export interface AttemptObservations {
+  /** Effective launch identity, recorded only on physical process begin of a bounded repair. */
+  launchedAssignment?: { provider: string | null; model: string | null };
   v: 1;
   epoch: string;
   watermark: Partial<Record<AgentObservation['source'], number>>;
@@ -67,6 +69,14 @@ export interface AttemptObservations {
 }
 
 export interface ObservationsView {
+  escalation?: {
+    reason: string;
+    requestedModel: string | null;
+    requestedProvider: string | null;
+    actualModel: string | null;
+    actualProvider: string | null;
+    budgetDelta: { attempts: number; tokens: number | null; timeMs: number | null };
+  };
   decision?: import('./stored-decision.ts').StoredProgressDecision;
   v: 1;
   runId: string;

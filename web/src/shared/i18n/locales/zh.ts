@@ -929,6 +929,7 @@ export const zh: Dictionary = {
     implementationContinuation: {
       label: '实现恢复',
       reasons: {
+        escalation_start_unknown: '无法确认替代执行器是否已启动。系统不会自动开始下一次尝试。',
         cancelled: '组已取消，不会启动自动继续。',
         paused: '运行已暂停，不会启动自动继续。',
         frozen: '运行已冻结，不会启动自动继续。',
@@ -941,6 +942,8 @@ export const zh: Dictionary = {
         max_continuations: '已达到最大继续次数。',
         tokens_unknown: '令牌用量未知，无法授权自动继续。',
         session_mismatch: '运行时报告了不同的会话 ID。禁止自动重放。',
+        max_escalations_unit: '已达到单元升级次数上限。',
+        max_escalations_step: '已达到步骤升级次数上限。',
         unit_tokens: '已达到单元令牌预算。',
         step_tokens: '已达到步骤令牌预算。',
         unit_wall: '单元总时间预算不足以再次尝试。',

@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { singleUnitDescriptorSchema, workerUnitFields } from './unit/schemas.ts';
 import { implementationContinuationSchema } from './unit/continuation.ts';
 import { implementationProgressSchema, progressObservationsSchema } from './unit/observations.ts';
+import { unitEscalationSchema } from './unit/escalation.ts';
 import { unitPlanPolicySchema } from './unit/plan.ts';
 
 export const queueRepository = z.string().min(1);
@@ -38,6 +39,7 @@ const queueAddParams = z
     implementationContinuation: implementationContinuationSchema.optional(),
     progressObservations: progressObservationsSchema.optional(),
     implementationProgress: implementationProgressSchema.optional(),
+    unitEscalation: unitEscalationSchema.optional(),
     pipeline: z.string().min(1),
     variant: variantId.optional(),
     provider: providerId.nullable().optional(),

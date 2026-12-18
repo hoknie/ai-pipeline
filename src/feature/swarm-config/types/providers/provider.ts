@@ -62,6 +62,13 @@ export interface ProviderRegistry {
   providers: readonly Provider[];
 }
 
+export function firstCliAccess(provider: Provider, runtime: Runtime): CliAccess | undefined {
+  return provider.access.find(
+    (entry): entry is CliAccess =>
+      entry.kind === 'cli' && entry.enabled && entry.runtime === runtime,
+  );
+}
+
 /** Providers of the configuration, disabled ones included, sorted by slug. */
 export function knownProviders(config: ProviderRegistry): Provider[] {
   return [...config.providers].sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));

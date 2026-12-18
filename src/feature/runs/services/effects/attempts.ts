@@ -8,15 +8,7 @@ import {
 } from '../../../agents/services/index.ts';
 import { modelIdProblem } from '../../../swarm-config/types/index.ts';
 import { attemptDirectory } from '../../../../platform/git/index.ts';
-import {
-  LESSON_SKILL_NAME,
-  findGroup,
-  isRepairGroup,
-  specialistOfStep,
-  stepsOf,
-  type Attempt,
-  type RunState,
-} from '../../types/index.ts';
+import { LESSON_SKILL_NAME, findGroup, type Attempt, type RunState } from '../../types/index.ts';
 
 import type { ActionRunner } from './actions.ts';
 import type { AttemptKey, EffectDependencies, Prepared } from './context.ts';
@@ -44,6 +36,8 @@ import { launchObservations } from './observations/launch.ts';
 import { failedPreparation } from './observations/preparation.ts';
 import { prepareWithRegistryProject } from './observations/registry.ts';
 import { failBeforeSpawn } from './unit/failure.ts';
+import { prepareProfile, escalationLaunchOptions } from './prepare/escalation.ts';
+import { isEscalationAttempt } from '../../types/unit/attempt-profile.ts';
 
 /** The parts of the effects an attempt of a specialist uses. */
 export interface AttemptParts {
@@ -88,7 +82,9 @@ export class AttemptStarter {
       await loadCheckpoint(this.dependencies, prepared);
       const directory = attemptDirectory(workspaceOf(state), state.run.id, slug, seq);
       mkdirSync(directory, { recursive: true });
-      const lessons = this.dependencies.lessons.blockFor(state.run, specialist.slug);
+      const lessons = prepared.escalationProfile
+        ? null
+        : this.dependencies.lessons.blockFor(state.run, specialist.slug);
       // the network of the registry runs outside the serial queue, inside `startWithSkills`
       await startWithSkills(
         this.dependencies,
@@ -176,25 +172,16 @@ export class AttemptStarter {
       return null;
     }
     const { runtime, settings } = snapshot;
+    const specialist = await prepareProfile(this.dependencies, state, group, attempt, (failure) =>
+      this.fail(state, key, failure),
+    );
+    if (!specialist) return null;
     const worktree = await readyWorkspace(this.dependencies, state, group, (failure) =>
       this.fail(state, key, failure),
     );
     if (worktree === null) return null;
     // Leftovers of an interrupted check must not reach this one.
     await this.parts.actions.discardChanges(state, group);
-    // The observer works from the snapshot of its profile, which is not in the configuration.
-    const step = stepsOf(state.run, group)[attempt.stepIndex];
-    const specialist = specialistOfStep(
-      state.run,
-      group,
-      step ?? { specialist: attempt.specialist },
-    );
-    if (!specialist) {
-      if (isRepairGroup(group)) {
-        await this.fail(state, key, { kind: 'spawn', message: 'the observer has no profile' });
-      }
-      return null;
-    }
     let attachments: string | null = null;
     if (!(await guardProbeInput(this.dependencies, state, key))) return null;
     if (state.run.attachments.length > 0) {
@@ -226,6 +213,7 @@ export class AttemptStarter {
       },
       worktree,
       specialist: resolved,
+      ...(isEscalationAttempt(state.run, group, attempt) ? { escalationProfile: specialist } : {}),
       attachments,
     };
   }
@@ -279,6 +267,7 @@ export class AttemptStarter {
         opencode: state.run.config.opencode?.overrides ?? {},
         agy: state.run.config.agy?.overrides ?? {},
       },
+      ...escalationLaunchOptions(this.dependencies, prepared),
     });
     if (launch.sessionId) attempt.sessionId = launch.sessionId;
     delete attempt.unspawnedPending;

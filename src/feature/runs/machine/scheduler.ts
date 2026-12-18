@@ -12,6 +12,7 @@ import {
   specialistOfStep,
   stepsOf,
   allGroups,
+  limitHolds,
   reviewAssignment,
 } from '../types/index.ts';
 import { keepsConversation } from '../../swarm-config/types/index.ts';
@@ -22,6 +23,7 @@ import { admitUnit } from './unit/admission.ts';
 import { checkContinuationBudget, continuationApplies, unitExitPending } from './unit/budget.ts';
 import { explainFreshUnitConversation } from './unit/conversation.ts';
 import { checkProgressRecovery } from './observations/apply-decision.ts';
+import { pendingEscalation } from '../types/unit/resolve-escalation.ts';
 
 export function dispatch(
   states: RunState[],
@@ -30,10 +32,12 @@ export function dispatch(
   limit: DispatchLimit = REPOSITORY_LIMIT,
   blockedRuns: ReadonlySet<string> = new Set(),
 ): Effect[] {
+  const holds = limitHolds(states, now);
   for (const state of states) {
     for (const group of allGroups(state)) {
       repairReviewTarget(state, group);
-      if (!state.run.hold && group.status === 'queued') checkProgressRecovery(state, group, now);
+      if (!state.run.hold && group.status === 'queued')
+        checkProgressRecovery(state, group, now, holds);
       if (state.run.hold === null && group.status === 'queued' && group.pending)
         checkContinuationBudget(state, group, now);
     }
@@ -135,14 +139,16 @@ function startAttempt(
   if (pending === null) throw new Error(`group ${group.slug} has nothing to start`);
   const step = stepsOf(state.run, group)[pending.stepIndex];
   if (!step) throw new Error(`step ${pending.stepIndex} does not exist`);
-  const specialist = specialistOfStep(state.run, group, step);
+  const grant = pendingEscalation(state.run, group);
+  if (grant && 'reason' in grant) throw new Error(grant.reason);
+  const specialist = grant?.specialist ?? specialistOfStep(state.run, group, step);
   if (!specialist) throw new Error(`specialist ${step.specialist} does not exist`);
   const previousOfStep = group.attempts.filter((attempt) => attempt.stepId === step.id);
   if (!selected) throw new Error(`group ${group.slug} has no runtime chosen`);
   const seq = (group.attempts.at(-1)?.seq ?? 0) + 1;
   const { generation, resumeSession } = conversationOf(
     previousOfStep,
-    pending.resume || pending.managedResume === true,
+    !grant && (pending.resume || pending.managedResume === true),
     selected,
     seq,
     specialist.slug,
@@ -162,7 +168,7 @@ function startAttempt(
     group,
     pending,
     resumeSession ? previousOfStep.at(-1) : undefined,
-    { originalTask: state.split?.task ?? group.task, generation },
+    { originalTask: state.split?.task ?? group.task, generation, specialist },
   );
   const attempt: Attempt = {
     unspawnedPending: { ...pending },

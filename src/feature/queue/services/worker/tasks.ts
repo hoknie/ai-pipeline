@@ -1,7 +1,13 @@
 import { rejected } from '../../../../platform/errors/index.ts';
 import type { RegistryService } from '../../../repos/services/index.ts';
 import type { RunsServices } from '../../../runs/services/index.ts';
-import { assertUnitScope, type RunState, type UnitScope } from '../../../runs/types/index.ts';
+import {
+  assertUnitScope,
+  attemptProfile,
+  isEscalationAttempt,
+  type RunState,
+  type UnitScope,
+} from '../../../runs/types/index.ts';
 import { findSpecialist } from '../../../swarm-config/types/index.ts';
 import type { TagCatalogService } from '../../../tags/services/index.ts';
 import { knownTags, mergeTags } from '../../../tags/types/index.ts';
@@ -129,7 +135,10 @@ export class WorkerTasks {
       throw rejected('unknown or expired report token');
     }
     assertUnitScope(state, group, attempt, singleUnit);
-    if (findSpecialist(state.run.config, attempt.specialist)?.queue !== true) {
+    const specialist = isEscalationAttempt(state.run, group, attempt)
+      ? attemptProfile(state.run, group, attempt)
+      : findSpecialist(state.run.config, attempt.specialist);
+    if (specialist?.queue !== true) {
       throw rejected(`specialist \`${attempt.specialist}\` may not add tasks to the queue`);
     }
     return state;

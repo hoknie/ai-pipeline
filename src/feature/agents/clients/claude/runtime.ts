@@ -89,7 +89,11 @@ function launchOptions(context: LaunchContext, mcpConfigPath: string): string[] 
     '--mcp-config',
     mcpConfigPath,
     ...(context.claudeMcp === 'isolated' ? ['--strict-mcp-config'] : []),
-    ...(context.claudeSettings === 'isolated' ? PROJECT_SETTINGS : []),
+    ...(context.boundedUnit
+      ? ['--setting-sources', '']
+      : context.claudeSettings === 'isolated'
+        ? PROJECT_SETTINGS
+        : []),
     ...claudePermissionArgs(context),
     '--disallowedTools',
     ...disallowed,

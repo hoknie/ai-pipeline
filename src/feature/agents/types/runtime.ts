@@ -15,6 +15,8 @@ import type {
 } from '../../swarm-config/types/index.ts';
 
 export interface LaunchContext {
+  /** Unit-scoped repair: isolated configuration and explicit tool allowlist. */
+  boundedUnit?: boolean;
   checkScope?: { base: string; timeoutMs: number };
   specialist: Specialist;
   input: StepInput;
@@ -98,6 +100,8 @@ export interface RunOutcome {
 }
 
 export interface OutputParser {
+  /** Both cumulative counters proved by the adapter; null is unknown, absent is unsupported. */
+  measuredUsage?(): Usage | null;
   observationCapabilities?: import('./observations/model.ts').ObservationCapabilities;
   /** Drain facts produced by the last push; optional means unsupported, not zero. */
   observations?(): import('./observations/model.ts').AgentObservation[];

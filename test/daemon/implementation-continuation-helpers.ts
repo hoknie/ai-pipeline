@@ -38,6 +38,9 @@ export const retained = {
   'partial.txt': 'unfinished work\n',
 };
 export interface FakeCall {
+  mode: string;
+  args: string[];
+  configPath?: string;
   step: string;
   cwd: string;
   workerToken: string;
