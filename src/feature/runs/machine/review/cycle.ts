@@ -14,6 +14,16 @@ import { replanningStep } from '../unit-plan/replanning.ts';
 import { decideImplementationProgress } from '../observations/decision.ts';
 import { continuationBudget } from '../unit/budget.ts';
 
+/** The question belongs to the reviewer, but pending points back to the repair.
+ * Restore the skipped position so normal question cleanup and skipAhead apply. */
+export function skipReviewRepair(group: Group, index: number): void {
+  if (group.status !== 'needs_human' || group.humanOnly !== 'review_cycle') return;
+  const askedBy = group.pending?.askedBy;
+  const reviewer = group.attempts.find((attempt) => attempt.seq === askedBy);
+  if (reviewer?.stepIndex === index && reviewer.report?.verdict === 'rejected')
+    group.pending = freshPending(index);
+}
+
 export function finishRecovery(group: Group, attempt: Attempt, steps: Step[]): boolean {
   if (attempt.input.review?.role !== 'recovery') return false;
   const reviewer = steps.find((step) => step.id === attempt.input.review?.reviewerStep);

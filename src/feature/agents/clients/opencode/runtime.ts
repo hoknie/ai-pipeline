@@ -235,6 +235,15 @@ function opencodeHistoryFingerprint(directory: string, id: string): string | nul
   let database: DatabaseSync | undefined;
   try {
     database = new DatabaseSync(path, { readOnly: true });
+    // Real v2 sessions can coexist with legacy tables in the same private database.
+    if (
+      database
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_v2'")
+        .get() &&
+      database.prepare('SELECT 1 FROM session_v2 WHERE id = ?').get(id)
+    ) {
+      return v2Fingerprint(database, id);
+    }
     const found =
       database
         .prepare(
@@ -259,4 +268,29 @@ function opencodeHistoryFingerprint(directory: string, id: string): string | nul
   } finally {
     database?.close();
   }
+}
+
+function v2Fingerprint(db: DatabaseSync, id: string): string | null {
+  const prompt = db
+    .prepare(
+      `SELECT 1 FROM session_message WHERE session_id = ? AND type = 'user'
+       AND json_type(data, '$.text') = 'text' AND length(trim(json_extract(data, '$.text'))) > 0`,
+    )
+    .get(id);
+  if (!prompt) return null;
+  const hash = createHash('sha256').update('opencode-v2');
+  for (const row of db
+    .prepare(
+      'SELECT id, seq, type, data FROM session_message WHERE session_id = ? ORDER BY seq, id',
+    )
+    .iterate(id))
+    hash.update(JSON.stringify(row));
+  // Finalized content lives inline. The parts table can legitimately be empty.
+  for (const row of db
+    .prepare(
+      'SELECT message_id, ordinal, type, call_id, data FROM session_part WHERE session_id = ? ORDER BY message_id, ordinal',
+    )
+    .iterate(id))
+    hash.update(JSON.stringify(row));
+  return hash.digest('hex');
 }

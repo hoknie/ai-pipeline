@@ -32,10 +32,14 @@ export function reviewMessage(
       'Supply review: {findings, resolved}. Return the full open list with stable IDs; never silently drop a previous ID. Each finding needs id, severity (blocker/major/minor), file, scenario, expected, evidence, origin (initial/missed/regression), reason. Each verified closure needs id and evidence.',
       'After the first review, classify new findings as missed or regression and explain why. Reopened IDs are regressions. Only blocker/major defects reject; minor suggestions do not block. Verify the repairs and regressions caused by the new changes. Implementation resolutions are claims, not closures: confirm each closure in resolved with evidence. A broader repeat audit or repeat of the full gate needs a concrete reason; use the supplied check evidence after the final edit and inspect relevant files. Investigate possible regressions; do not restrict review to the old findings.',
     );
+  if (review.role === 'implementation' && (continuation || review.findings.length > 0))
+    common.push(
+      'Continue from the existing worktree, session and saved progress. Start with the latest question or open findings and the affected paths. Reuse prior investigation. Reopen broader context only for missing facts, changed assumptions or regression risk. Check current code before relying on notes.',
+    );
   if (!continuation && review.role === 'implementation')
     common.push(
       'Supply implementation: {files, resolutions: [{id, change, tests}], checks: [{command, result: passed|failed, evidence}]}. Address every blocking ID. Fix the underlying invariant across affected paths, not just the reported example; use table-driven cases for neighboring values, types, missing keys and explicit edits.',
-      'Work through the plan in sequential slices with acceptance criteria. Keep progress within this attempt until the agreed technical scope is complete. Run targeted regressions while editing, then all required checks after the final edit before handoff; never cite an old gate for new code. Report a concrete external blocker through needs_human if independent work cannot continue.',
+      'Work through remaining sequential slices with acceptance criteria. Run all required checks after the final edit before handoff in one permitted series. Leave daemon-owned checks to delivery. Diagnose failures from saved output and retest affected scenarios after a fix. Never cite an old gate for new code. Report a concrete external blocker through needs_human if independent work cannot continue.',
     );
   if (!continuation && review.role === 'recovery')
     common.push(
