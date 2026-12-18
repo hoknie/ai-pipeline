@@ -5,6 +5,7 @@ import {
 } from '../../../../feature/runs/types/index.ts';
 import { rejected } from '../../../../platform/errors/index.ts';
 import { observationReferences } from './references.ts';
+import { escalationSource, escalationView } from './escalation.ts';
 
 /** Read-only projection; never backfills from logs or starts an effect. */
 export function observationsView(state: RunState, slug: string, seq?: number): ObservationsView {
@@ -17,7 +18,19 @@ export function observationsView(state: RunState, slug: string, seq?: number): O
   const policy = state.run.implementationProgress;
   const observations =
     enabled && attempt?.observations ? structuredClone(attempt.observations) : null;
-  const decision = enabled && policy?.v === 1 && policy.mode !== 'off' && attempt?.progressDecision;
+  const source =
+    enabled && policy?.mode === 'enforce' && state.run.unitEscalation && attempt
+      ? escalationSource(group, attempt)
+      : undefined;
+  const decision =
+    enabled && policy?.v === 1 && policy.mode !== 'off' && (source ?? attempt)?.progressDecision;
+  const publicDecision = decision ? structuredClone(decision) : undefined;
+  if (publicDecision?.escalation) {
+    // A saved authorization can contain command patterns. It is not observation telemetry.
+    delete publicDecision.escalation.authority;
+    delete publicDecision.escalation.route;
+  }
+  const escalation = source && escalationView(group, source);
   const unknownFields = ['inference', 'network', 'compaction_advisory'];
   if (observations?.durations.inference !== undefined)
     unknownFields.splice(unknownFields.indexOf('inference'), 1);
@@ -48,7 +61,8 @@ export function observationsView(state: RunState, slug: string, seq?: number): O
     attempt: attempt?.seq ?? null,
     status: !enabled ? 'off' : observations ? 'observed' : 'empty',
     observations,
-    ...(decision ? { decision: structuredClone(decision) } : {}),
+    ...(escalation ? { escalation } : {}),
+    ...(publicDecision ? { decision: publicDecision } : {}),
     unknownFields,
     references: observationReferences(
       state,

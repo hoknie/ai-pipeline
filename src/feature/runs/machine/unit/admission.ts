@@ -12,6 +12,7 @@ import { continuationApplies, continuationBudget } from './budget.ts';
 import { continuationForAttempt } from '../../types/continuation/delivery.ts';
 import { recoveryDescriptor, unitDescriptor } from '../../types/unit-plan/current.ts';
 import { markProgressAdmission } from '../observations/apply-decision.ts';
+import { escalationClaimProblem, reserveEscalation } from './escalation.ts';
 
 /** The persisted intent is the fence, not a bearer credential. */
 export function admitUnit(state: RunState, group: Group, attempt: Attempt): void {
@@ -41,6 +42,8 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
   )
     throw rejected('singleUnit previous runtime exit telemetry is pending');
   let reservation: { reservedMs: number; deadlineAt: number } | undefined;
+  const admissionId = `${state.run.id}/${group.slug}/${attempt.seq}`;
+  const escalation = reserveEscalation(state, group, attempt, admissionId);
   if (recovery || continuationApplies(state, group, attempt.stepId)) {
     const budget = continuationBudget(state, group, attempt.startedAt);
     if (budget.reason !== null || unit.continuation?.stopReason)
@@ -62,11 +65,12 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
       reservedMs: budget.reserveMs,
       deadlineAt: attempt.startedAt + budget.reserveMs,
     };
-    if (recovery) markProgressAdmission(group, attempt, budget.reserveMs);
+    if (recovery || escalation) markProgressAdmission(group, attempt, budget.reserveMs);
   }
   unit.admissions.push({
     assignment: { ...descriptor },
-    admissionId: `${state.run.id}/${group.slug}/${attempt.seq}`,
+    admissionId,
+    ...(escalation ? { escalation } : {}),
     attemptSeq: attempt.seq,
     generation: attempt.generation,
     elapsedMs: 0,
@@ -101,7 +105,11 @@ export function reconcileUnitAdmissions(
         admission.revoked = true;
       // A durable intent without a spawn claim cannot have launched a child. Once
       // claimed, recovery deliberately keeps the fence: the crash outcome is unknown.
-      if (interrupted && !admission.spawned) {
+      if (
+        interrupted &&
+        !admission.spawned &&
+        !(admission.escalation && attempt?.status === 'running' && !admission.revoked)
+      ) {
         admission.revoked = true;
         admission.exited = true;
       }
@@ -117,7 +125,7 @@ export function reconcileUnitAdmissions(
   }
 }
 
-export function claimUnitSpawn(state: RunState, scope: UnitScope): void {
+export function claimUnitSpawn(state: RunState, scope: UnitScope, now: number): void {
   const group = findGroup(state, scope.groupId);
   const attempt = group?.attempts.find((item) => item.seq === scope.attemptSeq);
   const owner = group?.singleUnit?.admissions.at(-1);
@@ -127,6 +135,7 @@ export function claimUnitSpawn(state: RunState, scope: UnitScope): void {
     !attempt ||
     !owner ||
     !expected ||
+    owner.attemptSeq !== attempt.seq ||
     owner.revoked ||
     owner.exited ||
     owner.spawned ||
@@ -137,6 +146,8 @@ export function claimUnitSpawn(state: RunState, scope: UnitScope): void {
     !sameUnitScope(expected, scope)
   )
     throw rejected('singleUnit spawn is stale or already claimed');
+  const reason = escalationClaimProblem(state, group, attempt, owner, now);
+  if (reason) throw rejected(`unit escalation: ${reason}`);
   owner.spawned = true;
 }
 

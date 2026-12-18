@@ -971,6 +971,8 @@ export const es: Dictionary = {
     implementationContinuation: {
       label: 'Recuperación de la implementación',
       reasons: {
+        escalation_start_unknown:
+          'No se sabe si se inició el ejecutor de reemplazo. No se iniciará otro intento automáticamente.',
         cancelled: 'El grupo se ha cancelado. No se iniciará ninguna continuación automática.',
         paused: 'La ejecución está en pausa. No se iniciará ninguna continuación automática.',
         frozen: 'La ejecución está congelada. No se iniciará ninguna continuación automática.',
@@ -988,6 +990,8 @@ export const es: Dictionary = {
           'Se desconoce el uso de tokens. No se puede autorizar la continuación automática.',
         session_mismatch:
           'El runtime informó de otro ID de sesión. No se permite la repetición automática.',
+        max_escalations_unit: 'Se ha alcanzado el límite de refuerzos de la unidad.',
+        max_escalations_step: 'Se ha alcanzado el límite de refuerzos del paso.',
         unit_tokens: 'Se ha alcanzado el presupuesto de tokens de la unidad.',
         step_tokens: 'Se ha alcanzado el presupuesto de tokens del paso.',
         unit_wall: 'No queda suficiente tiempo total de la unidad para otro intento.',

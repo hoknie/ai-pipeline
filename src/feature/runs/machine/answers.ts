@@ -20,7 +20,8 @@ import { verdictOf } from './exits.ts';
 import { resumeVerdict } from './review/handoff.ts';
 import { groupOf, runningAttempt } from './steps.ts';
 import { questionsText } from './texts.ts';
-import { continuationApplies, stopContinuation } from './unit/budget.ts';
+import { continuationApplies } from './unit/budget.ts';
+import { stopEscalation } from './unit/escalation.ts';
 import { acceptPlanReport } from './unit-plan/revision.ts';
 
 export function wrongStatus(group: Group, action: string, expected: string): AppError {
@@ -111,7 +112,7 @@ export function recordSession(m: Ctx, slug: string, seq: number, sessionId: stri
           admission.revoked = true;
           m.effects.push({ kind: 'stop_attempt', run: m.state.run.id, group: slug, seq });
         }
-        if (group.status !== 'cancelled') stopContinuation(group, 'session_mismatch');
+        if (group.status !== 'cancelled') stopEscalation(group, attempt, 'session_mismatch');
       }
       if (admission.revoked || admission.exited || attempt.reason) return;
     }

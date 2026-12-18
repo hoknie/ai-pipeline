@@ -10,8 +10,6 @@ import {
   assertUnitScope,
   limitHolds,
   parseRunReference,
-  specialistOfStep,
-  stepsOf,
   type Group,
   type RunState,
   type UnitScope,
@@ -19,6 +17,7 @@ import {
 
 import type { RunEffects } from './effects/effects.ts';
 import type { RunStates } from './states.ts';
+import { attemptProfile } from '../types/unit/attempt-profile.ts';
 
 /** A group with what the panel shows next to it: its tree and the tail of its last log. */
 export interface GroupDetails {
@@ -111,12 +110,7 @@ export class RunReads {
     } catch {
       return { ok: false, code: 'attempt_finished' };
     }
-    const step = stepsOf(state.run, group)[attempt.stepIndex];
-    const specialist = specialistOfStep(
-      state.run,
-      group,
-      step ?? { specialist: attempt.specialist },
-    );
+    const specialist = attemptProfile(state.run, group, attempt);
     const connection = specialist?.mcp?.[server]?.connection;
     if (connection === undefined) return { ok: false, code: 'server_not_allowed' };
     return { ok: true, project: state.run.repository, connection };

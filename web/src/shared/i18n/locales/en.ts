@@ -954,6 +954,10 @@ export const en = {
     implementationContinuation: {
       label: 'Implementation recovery',
       reasons: {
+        escalation_start_unknown:
+          'It is unclear whether the replacement executor started. No new attempt will start automatically.',
+        max_escalations_unit: 'The unit escalation limit has been reached.',
+        max_escalations_step: 'The step escalation limit has been reached.',
         cancelled: 'The group was cancelled. No automatic continuation will be started.',
         paused: 'The run is paused. No automatic continuation will be started.',
         frozen: 'The run is frozen. No automatic continuation will be started.',

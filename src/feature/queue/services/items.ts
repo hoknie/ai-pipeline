@@ -230,6 +230,7 @@ export class QueueItems {
         | 'implementationContinuation'
         | 'progressObservations'
         | 'implementationProgress'
+        | 'unitEscalation'
       >,
     inherited?: string[],
     specialistRun?: string,

@@ -63,6 +63,11 @@ function exitDelivery(
     const owner = findGroup(state, key.group)?.singleUnit?.admissions.find(
       (item) => item.attemptSeq === key.seq,
     );
+    if (state.run.unitEscalation && owner && event.kind === 'attempt_exited') {
+      // Legacy usage may fill absent counters with zero. Only complete adapter
+      // evidence can authorize another paid writer under the escalation policy.
+      event.exit = { ...event.exit, usage: exit.measuredUsage ?? null };
+    }
     if (
       deliveries.has(exit) &&
       event.kind === 'attempt_exited' &&

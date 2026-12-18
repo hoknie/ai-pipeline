@@ -35,6 +35,10 @@ it('migrates an active legacy run and waiting item without enabling observations
     const loaded = storage.runs.loadRun(state.run.id)!;
     expect(loaded.run.progressObservations).toBeNull();
     expect(loaded.run.implementationProgress).toBeNull();
+    expect(loaded.run.unitEscalation).toBeNull();
+    expect(
+      storage.queues.loadQueue(state.run.repository)!.items[0]!.unitEscalation,
+    ).toBeUndefined();
     expect(loaded).not.toHaveProperty('snapshot');
     expect(loaded.groups).toEqual(state.groups);
     expect(

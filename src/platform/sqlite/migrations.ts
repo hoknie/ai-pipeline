@@ -279,6 +279,8 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE repositories ADD COLUMN tags_json TEXT;`,
   `ALTER TABLE runs ADD COLUMN implementation_progress_json TEXT;
    ALTER TABLE queue_items ADD COLUMN implementation_progress_json TEXT;`,
+  `ALTER TABLE runs ADD COLUMN unit_escalation_json TEXT;
+   ALTER TABLE queue_items ADD COLUMN unit_escalation_json TEXT;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

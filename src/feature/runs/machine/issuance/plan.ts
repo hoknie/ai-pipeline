@@ -35,6 +35,7 @@ import {
 import { OFF_NETWORK, type NetworkSnapshot } from '../../../network/types/index.ts';
 import { unitExitPending } from '../unit/budget.ts';
 import { planWaiting } from '../../types/unit-plan/current.ts';
+import { pendingEscalation } from '../../types/unit/resolve-escalation.ts';
 
 export interface DispatchPlan {
   /** Groups the scheduler starts now, in start order. */
@@ -205,11 +206,15 @@ export function planDispatch(
       continue;
     }
     const step = group.pending ? stepsOf(state.run, group)[group.pending.stepIndex] : undefined;
-    const specialist = step ? specialistOfStep(state.run, group, step) : undefined;
+    const grant = pendingEscalation(state.run, group);
+    if (grant && 'reason' in grant) continue; // checkProgressRecovery owns the visible refusal.
+    const specialist =
+      grant?.specialist ?? (step ? specialistOfStep(state.run, group, step) : undefined);
     // The real specialist: for a repair `step.specialist` is only a placeholder.
     const slug = specialist?.slug;
     const selected =
-      specialist && step ? plannedRuntime(state, group, specialist, step.id, holds) : undefined;
+      grant?.choice ??
+      (specialist && step ? plannedRuntime(state, group, specialist, step.id, holds) : undefined);
     if (selected === null && specialist) {
       fail.push({ state, group, reason: providerMissing(state, specialist) });
       continue;

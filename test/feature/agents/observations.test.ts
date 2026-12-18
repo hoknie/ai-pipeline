@@ -8,6 +8,37 @@ import {
 } from '../../../src/feature/agents/types/index.ts';
 
 describe('normalized structured adapter facts', () => {
+  it('uses direct Claude totals to restore complete exit measurement, including genuine zero', () => {
+    const parser = createClaudeParser(true);
+    expect(createClaudeParser(false).measuredUsage).toBeUndefined();
+    expect(parser.measuredUsage!()).toBeNull();
+    parser.push('{"type":"assistant","message":{"id":"one","usage":{"input_tokens":4}}}');
+    expect(parser.usage()).toEqual({ inputTokens: 4, outputTokens: 0 });
+    expect(parser.measuredUsage!()).toBeNull();
+    parser.push('{"type":"result","usage":{"input_tokens":0,"output_tokens":0}}');
+    expect(parser.measuredUsage!()).toEqual({ inputTokens: 0, outputTokens: 0 });
+    parser.push('{"type":"result","usage":{"input_tokens":"invalid"}}');
+    expect(parser.measuredUsage!()).toBeNull();
+    parser.push('{"type":"result","usage":{"input_tokens":3,"output_tokens":2}}');
+    expect(parser.measuredUsage!()).toEqual({ inputTokens: 3, outputTokens: 2 });
+  });
+
+  it.each([undefined, null, {}, { input_tokens: 4 }, { output_tokens: -1 }, { input_tokens: '4' }])(
+    'does not reuse complete interim Claude usage after an incomplete terminal result: %j',
+    (usage) => {
+      const parser = createClaudeParser(true);
+      parser.push(
+        '{"type":"assistant","message":{"id":"one","usage":{"input_tokens":4,"output_tokens":3}}}',
+      );
+      expect(parser.measuredUsage!()).toEqual({ inputTokens: 4, outputTokens: 3 });
+      parser.push(JSON.stringify({ type: 'result', usage }));
+      parser.push('{"type":"unknown"}');
+      expect(parser.measuredUsage!()).toBeNull();
+      parser.push('{"type":"result","usage":{"input_tokens":4,"output_tokens":3}}');
+      expect(parser.measuredUsage!()).toEqual({ inputTokens: 4, outputTokens: 3 });
+    },
+  );
+
   it.each([1, 200])(
     're-emits unchanged direct usage after %s unpaired tool results, not on unrelated output (R25)',
     (results) => {
@@ -101,6 +132,23 @@ describe('normalized structured adapter facts', () => {
     }
   });
 
+  it('preserves observed usage but requires a matching finish for an open OpenCode step', () => {
+    const parser = createOpencodeParser(true);
+    const push = (event: object) => parser.push(JSON.stringify(event));
+    push({ type: 'step_finish', tokens: { input: 7, output: 3 } });
+    expect(parser.measuredUsage!()).toEqual({ inputTokens: 7, outputTokens: 3 });
+    parser.observations!();
+    push({ type: 'step_start', sessionID: 's', part: { type: 'step-start', messageID: 'm' } });
+    expect(parser.measuredUsage!()).toBeNull();
+    expect(parser.observations!()).toEqual([]);
+    for (const messageID of ['other', undefined]) {
+      push({ type: 'step_finish', sessionID: 's', messageID, tokens: { input: 2, output: 1 } });
+      expect(parser.measuredUsage!()).toBeNull();
+    }
+    push({ type: 'step_finish', sessionID: 's', messageID: 'm', tokens: { input: 1, output: 0 } });
+    expect(parser.measuredUsage!()).toEqual({ inputTokens: 12, outputTokens: 5 });
+  });
+
   it.each([
     { create: createClaudeParser, event: { type: 'result', usage: {} }, expected: [] },
     { create: createClaudeParser, event: { type: 'result' }, expected: [] },
@@ -165,6 +213,9 @@ describe('normalized structured adapter facts', () => {
     legacy.push(line);
     expect(parser.observations!().map((fact) => [fact.kind, fact.value])).toEqual(expected);
     expect(parser.usage()).toEqual(legacy.usage());
+    expect(parser.measuredUsage!()).toEqual(
+      expected.length === 2 ? { inputTokens: 0, outputTokens: 0 } : null,
+    );
     expect(parser.outcome()).toEqual(legacy.outcome());
   });
 

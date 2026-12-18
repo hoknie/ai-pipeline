@@ -147,7 +147,7 @@ const HANDLERS: Handlers = {
     finishFinal(m, e.group, e.seq, e.receiptIds, e.elapsedMs, e.problem);
   },
   unit_prepare_expired: (m, e) => expireUnitPreparation(m, e.scope),
-  unit_spawn_claimed: (m, e) => claimUnitSpawn(m.state, e.scope),
+  unit_spawn_claimed: (m, e) => claimUnitSpawn(m.state, e.scope, m.now),
   unit_elapsed: (m, e) => accountUnitElapsed(m.state, e.scope, e.elapsedMs),
   unit_writer_exited: writerExited,
   attempt_deferred: (m, e) => deferAttempt(m, e.group, e.seq),

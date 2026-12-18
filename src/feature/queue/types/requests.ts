@@ -38,6 +38,7 @@ export interface TaskFields {
 
 /** `run` and `queue_add`: a task for the queue of a repository. */
 export interface QueueAddRequest extends TaskFields {
+  unitEscalation?: import('../../runs/types/index.ts').UnitEscalationInput | undefined;
   unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   progressObservations?: import('../../runs/types/index.ts').ProgressObservations | undefined;

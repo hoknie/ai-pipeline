@@ -18,7 +18,17 @@ export function recordObservation(
   const o = (attempt.observations ??= emptyObservations(stamp.epoch));
   const watermark = o.epoch === stamp.epoch ? (o.watermark[stamp.fact.source] ?? 0) : 0;
   reduceObservation(o, stamp);
-  if (capabilities && o.epoch === stamp.epoch && (o.watermark[stamp.fact.source] ?? 0) > watermark)
+  if (o.epoch !== stamp.epoch || (o.watermark[stamp.fact.source] ?? 0) <= watermark) return;
+  if (
+    m.state.run.unitEscalation &&
+    attempt.input.review?.progressRecovery &&
+    stamp.fact.source === 'daemon' &&
+    stamp.fact.kind === 'process' &&
+    stamp.fact.boundary === 'begin'
+  ) {
+    o.launchedAssignment ??= { model: attempt.model, provider: attempt.provider ?? null };
+  }
+  if (capabilities)
     o.capabilities = {
       tools: capabilities.tools === true,
       output: capabilities.output === true,

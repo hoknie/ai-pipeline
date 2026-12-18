@@ -127,6 +127,13 @@ export function clock(timestamp: number): string {
 
 /** A group failure reason for people; a usage limit and a network failure are translated, other reasons stay as they are. */
 export function reasonLabel(reason: string, t: TFunction): string {
+  const stop = reason.replace(/^implementation_continuation: /, '');
+  if (
+    stop === 'escalation_start_unknown' ||
+    stop === 'max_escalations_unit' ||
+    stop === 'max_escalations_step'
+  )
+    return t(`runs.implementationContinuation.reasons.${stop}`);
   if (reason === 'step skipped') return t('runs.group.skippedReason');
   const network = /^network: (.*)$/s.exec(reason);
   if (network) return t('runs.group.networkReason', { problem: network[1] ?? '' });

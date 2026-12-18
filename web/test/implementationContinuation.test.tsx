@@ -161,6 +161,25 @@ describe('selected group implementation continuation', () => {
     },
   );
 
+  it('explains an unconfirmed executor start in the existing stopped recovery notice', () => {
+    render(
+      <ImplementationContinuation
+        view={recovery({
+          state: 'stopped',
+          reason: 'escalation_start_unknown',
+          canContinue: false,
+        })}
+        busy={false}
+        allowed
+      />,
+    );
+    const notice = screen.getByRole('region', { name: 'Implementation recovery' });
+    expect(
+      within(notice).getByText(/unclear whether the replacement executor started/),
+    ).toBeTruthy();
+    expect(within(notice).queryByRole('button')).toBeNull();
+  });
+
   it('respects the daemon capability and access denial', () => {
     const onContinue = vi.fn();
     const { rerender } = render(

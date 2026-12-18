@@ -14,6 +14,8 @@ export interface SingleUnitDescriptor {
 export type UnitScope = NonNullable<StepInput['singleUnit']>;
 
 export interface UnitAdmission {
+  /** Binds a single paid repair to its immutable source; retained after unit handoff. */
+  escalation?: { decisionId: string; sourceSeq: number; candidateIndex: number };
   assignment?: SingleUnitDescriptor;
   admissionId: string;
   attemptSeq: number;

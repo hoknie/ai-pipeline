@@ -165,7 +165,7 @@ export function decideImplementationProgress(
     group.attempts.findLast(
       (a) =>
         a.seq < attempt.seq &&
-        a.input.review?.role === 'recovery' &&
+        (a.input.review?.role === 'recovery' || !!a.input.review?.progressRecovery) &&
         a.input.review.reviewerStep === reviewer.id,
     )?.seq ?? 0;
   const refs = [`attempt:${attempt.seq}`];

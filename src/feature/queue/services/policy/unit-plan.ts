@@ -9,6 +9,7 @@ export type ItemPolicies = Pick<
   | 'implementationContinuation'
   | 'progressObservations'
   | 'implementationProgress'
+  | 'unitEscalation'
 >;
 
 /** Validate creation policies against the same effective pipeline used when the item starts. */
@@ -23,6 +24,7 @@ export function checkUnitPolicies(
     implementationContinuation,
     progressObservations,
     implementationProgress,
+    unitEscalation,
   }: ItemPolicies,
 ): void {
   const policies = {
@@ -31,6 +33,7 @@ export function checkUnitPolicies(
     implementationContinuation,
     progressObservations,
     implementationProgress,
+    unitEscalation,
   };
   if (Object.values(policies).every((value) => value === undefined)) return;
   const effective = applySkip(applyVariant(config, pipeline, variant), pipeline, skipped);

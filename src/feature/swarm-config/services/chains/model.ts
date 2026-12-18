@@ -1,6 +1,11 @@
 import { type ChainRuntimeItem } from '../../types/chain.ts';
 import { isValidSlug, SLUG_PATTERN_TEXT } from '../../types/lookups.ts';
-import { type ProviderRegistry, type Role, roleModelOf } from '../../types/providers/provider.ts';
+import {
+  firstCliAccess,
+  type ProviderRegistry,
+  type Role,
+  roleModelOf,
+} from '../../types/providers/provider.ts';
 import { addError, join, readString, type ValidateContext } from '../validate-context.ts';
 
 /** Resolve the source reference once; execution and snapshots only receive concrete values. */
@@ -27,9 +32,7 @@ export function resolveChainRole(
   }
   const provider = registry.providers.find((entry) => entry.slug === item.provider);
   if (!provider) return; // The provider field has its own diagnostic.
-  const access = provider.access.find(
-    (entry) => entry.kind === 'cli' && entry.enabled && entry.runtime === item.runtime,
-  );
+  const access = firstCliAccess(provider, item.runtime);
   if (!access) {
     addError(
       ctx,

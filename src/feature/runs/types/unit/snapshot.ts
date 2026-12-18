@@ -8,6 +8,7 @@ import {
   type ImplementationContinuation,
 } from './continuation.ts';
 import { checkedSingleUnit } from './validate.ts';
+import { captureUnitEscalation, type UnitEscalationInput } from './escalation.ts';
 import { checkedUnitPlan } from '../unit-plan/validate.ts';
 import { checkedProgressObservations } from '../observations/policy.ts';
 import {
@@ -16,6 +17,7 @@ import {
 } from './implementation-progress.ts';
 
 export interface UnitPolicyInput {
+  unitEscalation?: UnitEscalationInput | undefined;
   singleUnit?: SingleUnitDescriptor | undefined;
   unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
@@ -43,6 +45,13 @@ export function captureUnitPolicies(
       : (configured ?? null),
   );
   return {
+    unitEscalation: captureUnitEscalation(
+      input.unitEscalation,
+      config,
+      input.pipeline,
+      singleUnit?.stepId ?? unitPlan?.stepId,
+      input.implementationProgress?.mode === 'enforce',
+    ),
     implementationProgress: captureImplementationProgress(
       input.implementationProgress,
       config,

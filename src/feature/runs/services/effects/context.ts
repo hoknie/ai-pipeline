@@ -51,6 +51,7 @@ export interface EffectTimings {
 }
 
 export interface EffectDependencies {
+  escalationProjectEnabled?: (repository: string) => boolean;
   observationClock?: import('../../ports/observations/clock.ts').ObservationClockPort;
   runUnitFinal?: (state: RunState, group: string, seq: number) => Promise<void>;
   /** Read-only, launch-time projection after physical cleanup; never starts a check. */
@@ -131,6 +132,7 @@ export interface Prepared {
   environment?: NodeJS.ProcessEnv;
   worktree: string;
   specialist: Specialist;
+  escalationProfile?: Specialist;
   /** The folder the attachments of the run are laid out in; null without attachments. */
   attachments: string | null;
   checkpoint?: StepInput['checkpoint'];

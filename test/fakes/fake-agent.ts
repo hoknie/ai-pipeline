@@ -76,6 +76,8 @@ interface Action {
   noReport?: boolean;
   /** Additional CLI identity observations, including duplicates and conflicts. */
   sessionIds?: string[];
+  /** Claude publishes its actual launch ID before the test-controlled wait. */
+  initBeforeWait?: boolean;
   hang?: boolean;
   child?: boolean;
   /** A child that ignores SIGTERM, so it outlives the agent's process group signal. */
@@ -562,17 +564,22 @@ if (action.stubbornChild) {
 if (mode === 'opencode')
   console.log(
     JSON.stringify({
-      type: 'step_start',
+      type: 'session',
       sessionID: conversation?.sessionId ?? option('-s') ?? 'ses_fake',
     }),
   );
+const session =
+  conversation?.sessionId ??
+  (mode === 'claude' ? (option('--session-id') ?? option('--resume') ?? 'none') : 'ses_fake');
+if (mode === 'claude' && action.initBeforeWait)
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: session }));
 const liveUsage = action.usage ?? [];
 for (const sessionId of action.sessionIds ?? []) {
   console.log(
     JSON.stringify(
       mode === 'claude'
         ? { type: 'system', subtype: 'init', session_id: sessionId }
-        : { type: 'step_start', sessionID: sessionId },
+        : { type: 'session', sessionID: sessionId },
     ),
   );
 }
@@ -633,9 +640,6 @@ while (action.waitFor && !existsSync(action.waitFor))
   await new Promise((resolve) => setTimeout(resolve, 20));
 if (action.hang) await new Promise(() => setInterval(() => undefined, 1000));
 
-const session =
-  conversation?.sessionId ??
-  (mode === 'claude' ? (option('--session-id') ?? option('--resume') ?? 'none') : 'ses_fake');
 if (action.usageLimit && mode === 'claude') {
   const info = {
     status: 'rejected',
@@ -643,7 +647,8 @@ if (action.usageLimit && mode === 'claude') {
     ...(action.usageLimit.resetsAt === undefined ? {} : { resetsAt: action.usageLimit.resetsAt }),
   };
   const text = "You've hit your 5-hour limit";
-  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: session }));
+  if (!action.initBeforeWait)
+    console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: session }));
   console.log(
     JSON.stringify({
       type: 'assistant',
@@ -671,7 +676,8 @@ if (action.usageLimit && mode === 'claude') {
 }
 
 if (action.networkError && mode === 'claude') {
-  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: session }));
+  if (!action.initBeforeWait)
+    console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: session }));
   console.log(
     JSON.stringify({
       type: 'result',
@@ -836,7 +842,8 @@ while (action.exitWaitFor && !existsSync(action.exitWaitFor))
   await new Promise((resolve) => setTimeout(resolve, 20));
 
 if (mode === 'claude') {
-  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: session }));
+  if (!action.initBeforeWait)
+    console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: session }));
   const denied = (action.denied ?? []).map((command, index) => ({
     tool_name: 'Bash',
     tool_use_id: `toolu_denied_${index}`,
