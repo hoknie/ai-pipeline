@@ -207,6 +207,8 @@ describe('managed handoff rendered messages', () => {
     const specialist = specialistOfStep(state.run, current, stepsOf(state.run, current)[1]!)!;
     expect(userMessage(input)).toContain('all required checks after the final edit before handoff');
     expect(userMessage(input)).toContain('sequential slices with acceptance criteria');
+    expect(userMessage(input)).toContain('Reuse prior investigation');
+    expect(userMessage(input)).toContain('Leave daemon-owned checks to delivery');
     expect(systemPrompt(specialist, input)).toContain('keep feedback a short pointer');
   });
 });

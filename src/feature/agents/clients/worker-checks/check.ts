@@ -11,6 +11,7 @@ import { join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { digest, snapshot } from './inputs.ts';
 import { readResult, saveResult } from './history.ts';
+import { captureOutput, showOutput } from './output.ts';
 
 const policy = z.object({
   root: z.string().min(1),
@@ -74,6 +75,7 @@ function acquire(lock: string) {
 
 function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
   const { root, base, history, stopAt } = config;
+  if (args[0]?.startsWith('--aip-output')) showOutput(history, args);
   const selected = targets(args, root);
   const target = JSON.stringify([...selected.options, ...selected.files]);
   if (target.length > 4096) refuse();
@@ -94,6 +96,7 @@ function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
   const previous = readResult(file);
   if (previous && previous.inputs === inputs && previous.target === target) {
     unlinkSync(lock);
+    if (previous.output) console.error('[aip] Saved diagnostics: --aip-output=' + key + ':0');
     console.error(
       '[aip] Reused targeted Vitest exit ' + previous.exit + ' for identical inputs: ' + target,
     );
@@ -121,11 +124,18 @@ function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
     console.error('[aip] Stopped at report reserve. Save progress and report remaining work.');
     process.exit(124);
   }, left).unref();
+  const saveOutput = captureOutput(file);
   process.on('exit', (exit) => {
     clearTimeout(timer);
     try {
       if (exit !== 124 && snapshot(root, base) === inputs)
-        saveResult(file, { inputs, target, exit, finished: Date.now() });
+        saveResult(file, {
+          inputs,
+          target,
+          exit,
+          finished: Date.now(),
+          output: exit ? saveOutput() : undefined,
+        });
     } catch {
       console.error('[aip] Unable to preserve targeted check result.');
     } finally {
