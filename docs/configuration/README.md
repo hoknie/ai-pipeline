@@ -1,29 +1,18 @@
-# `aip/` configuration
+# Configure aip
 
-The configuration is an `aip/` directory with settings, specialists and pipelines. This page covers its layout, its two levels and the fields of `settings.yaml`. The larger parts have their own pages:
+Run `aip init` in a repository for project settings or `aip init --shared`
+for personal defaults. Edit the files or use the [web panel](../web/settings.md).
+Run `aip config check` before starting a task.
 
-- [configuration/specialists.md](specialists.md): the files in `specialists/`;
-- [configuration/pipelines.md](pipelines.md): the files in `pipelines/`;
-- [configuration/permissions.md](permissions.md): `claude.edit_mode` and permission levels;
-- [configuration/actions.md](actions.md): the files in `actions/` and the pipeline points where they run;
-- [configuration/delivery.md](delivery.md): the `delivery` section;
-- [configuration/runtimes.md](runtimes.md): the `runtimes` section, `claude.mcp` and `claude.settings`;
-- [configuration/network.md](network.md): the `network` section: the network check and the proxy for agents;
-- [configuration/attachments.md](attachments.md): the `attachments` section: local or S3 task attachment storage;
-- [configuration/stats.md](stats.md): the `stats` section: the usage journal and its report.
-- [configuration/server.md](server.md): the `server` section: one shared daemon for several people.
-- [configuration/access.md](access.md): who may do what in server mode: roles and `access.yaml`.
-
-Every file can also be edited in the [web panel](../web/settings.md).
+- **Choose an agent** — [Runtimes](runtimes.md), [specialists](specialists.md), [permissions](permissions.md) and [MCP servers](specialists.md#mcp-servers)
+- **Plan the steps** — [Pipelines](pipelines.md), [actions](actions.md#points) and [delivery](delivery.md)
+- **Set limits** — [Concurrent agents](#max), [queue and pools](#queue), [workspace](#workspace) and [working copy changes](#outside_changes)
+- **Configure the host** — [Web panel](#web), [network](network.md), [attachments](attachments.md), [stats](stats.md), [server](server.md) and [access](access.md)
 
 ## Where the configuration lives
 
-There are two levels:
-
-- shared: `$XDG_CONFIG_HOME/aip/`, or `~/.config/aip/` if the variable is not set;
-- project: `aip/` in the root of a git repository.
-
-Inside the directory:
+Shared files live in `$XDG_CONFIG_HOME/aip/` (default `~/.config/aip/`).
+Project files live in `aip/` at the repository root. Both use this layout.
 
 ```
 aip/
@@ -37,41 +26,34 @@ aip/
     lint.yaml            # the lint action
 ```
 
-`aip init` creates a starter set in the current repository, and `aip init --shared` in the shared directory.
-
 ## File rules
 
-Every specialist and every pipeline has exactly one file.
+Use one file per specialist or pipeline. The filename supplies the ID
+(`coder.yaml` → `coder`). IDs must match `^[a-z][a-z0-9-]{0,31}$`.
+Put fields such as `prompt` or `steps` directly at the top level.
 
-- The specialist slug and the pipeline id are the file name without the extension (`coder.yaml` → `coder`). They must match `^[a-z][a-z0-9-]{0,31}$`.
-- The file holds the body of the entry without a key for its name: `name`, `model`, `prompt` … for a specialist, `steps` and `split` for a pipeline.
-- Files named `*.yaml` and `*.yml` directly in `specialists/` and `pipelines/` are read, and `settings.yaml` or `settings.yml` in `aip/`. A symlink to a file is read.
-- Subdirectories, hidden files and files with other extensions are skipped.
-- A pair `x.yaml` and `x.yml` is a validation error that names both files.
-- Unknown keys are an error.
-
-All files are optional, but at least one must exist on one of the levels.
+aip reads `settings.yaml` and direct YAML files in `specialists/` and `pipelines/`,
+including symlinked files. Hidden files and subdirectories are skipped.
+Both `.yaml` and `.yml` work. Duplicate names across extensions and unknown keys
+fail validation. At least one configuration file must exist.
 
 ## How the levels merge
 
-The project level overrides the shared one:
+**A project specialist replaces the whole shared specialist.** If you edit a
+shared prompt and see no change, check for a project file with the same name.
 
-| What | How it merges |
-|---|---|
-| `max`, `workspace_dir`, `outside_changes` | As a whole |
-| `defaults`, `claude`, `delivery`, `workspace`, `naming` | Field by field |
-| `mcp_servers` | By server name: a project server replaces the shared one with the same name as a whole |
-| `web`, `runtimes`, `network`, `attachments`, `stats` | Read from the shared level only; in a project file they are a validation error |
-| Specialists, pipelines and actions | As a whole, by name: a project file `coder.yaml` replaces the shared one |
-| `stages` | By point: a point of the project level replaces the shared one |
+| Setting | Project behavior |
+| --- | --- |
+| Specialists, pipelines, actions, `mcp_servers` | Replace each matching entry by name |
+| `stages` | Replace each matching point |
+| `max`, `workspace_dir`, `outside_changes` | Replace the whole value |
+| `defaults`, `claude`, `delivery`, `workspace`, `naming` | Override individual fields |
+| `web`, `runtimes`, `network`, `attachments`, `stats`, `queue` | Shared only. Project entries fail validation. |
 
 ## Checking the configuration
 
-`aip config check` works without the daemon. It prints all errors at once, each with the file and the path to the field. For a valid configuration it prints:
-
-- the result;
-- the files read in merge order (`Config files:`): on each level `settings.yaml` first, then specialists and pipelines by name, the shared level before the project level;
-- the versions of the agent CLIs it found.
+`aip config check` runs without the daemon. It lists errors by file and field.
+On success it shows files in merge order and the detected agent CLI versions.
 
 A run keeps a snapshot of the configuration from the moment it starts, so editing the files does not affect it. Two exceptions are [refreshed permissions](permissions.md#refreshing-permissions) and a [retry with the current configuration](../usage/runs.md#retry-with-the-current-configuration).
 
@@ -100,38 +82,18 @@ stages: { ... }           # actions shared by the pipelines, see actions.md
 defaults: { ... }
 ```
 
-| Field | Described in |
-|---|---|
-| `max` | [`max`](#max) |
-| `workspace_dir` | [Where files live](../usage/daemon.md#where-files-live) |
-| `outside_changes` | [`outside_changes`](#outside_changes) |
-| `workspace` | [`workspace`](#workspace) |
-| `naming` | [`naming`](#naming) |
-| `web` | [`web`](#web) |
-| `queue` | [`queue`](#queue) |
-| `runtimes` | [configuration/runtimes.md](runtimes.md#runtimes) |
-| `network` | [configuration/network.md](network.md) |
-| `attachments` | [configuration/attachments.md](attachments.md) |
-| `stats` | [configuration/stats.md](stats.md) |
-| `server` | [configuration/server.md](server.md) |
-| `claude.edit_mode` | [configuration/permissions.md](permissions.md#claudeedit_mode) |
-| `claude.mcp` | [configuration/runtimes.md](runtimes.md#claudemcp) |
-| `claude.settings` | [configuration/runtimes.md](runtimes.md#claudesettings) |
-| `opencode.mcp` | [configuration/runtimes.md](runtimes.md#opencodemcp) |
-| `agy.mcp` | [configuration/runtimes.md](runtimes.md#agymcp) |
-| `claude.overrides`, `opencode.overrides`, `agy.overrides` | [configuration/runtimes.md](runtimes.md#runtime-overrides) |
-| `delivery` | [configuration/delivery.md](delivery.md) |
-| `mcp_servers` | [configuration/specialists.md](specialists.md#mcp-servers) |
-| `stages` | [configuration/actions.md](actions.md#points) |
-| `defaults` | [`defaults`](#defaults) |
+See [file locations](../usage/daemon.md#where-files-live) for `workspace_dir`
+and [runtime overrides](runtimes.md#runtime-overrides) for per-CLI settings.
 
 ### `max`
 
-`max` limits the specialists running at once across all runs of one repository; runs of other repositories do not take its slots. The value from the configuration of the repository's most recently created run applies. A specialist can have [its own `max`](specialists.md#limits). The number of runs at once is a separate setting, [`parallel`](../usage/queue.md#running-the-queue) of the queue.
+Limits concurrent specialists per repository in project mode. The most
+recently created run supplies the limit. You can also cap [one specialist](specialists.md#limits).
+Use [`parallel`](../usage/queue.md#running-the-queue) to limit concurrent runs.
 
 ### `queue`
 
-Shared directory only: the section in a project is an error.
+Set this in shared settings. **Changing scope pauses every queue.** Active runs continue.
 
 ```yaml
 queue:
@@ -144,23 +106,25 @@ queue:
   default_pool: { max: 1 }   # required with pools: every attempt no pool takes
 ```
 
-- `scope: project` (default): every project has its own queue, and [`max`](#max) is counted per repository.
-- `scope: global`: one [global queue](../usage/queue.md#global-queue) takes the tasks of all projects in one order, and `max` of a repository does not apply.
-- `queue.max` limits the agent attempts of all repositories together in both modes; direct runs and repairs count, shell commands of actions do not. In the `project` mode `max` of the repository applies on top, and a [specialist's `max`](specialists.md#limits) in both.
-- `queue.max` is not [`parallel`](../usage/queue.md#running-the-queue): `parallel` limits the runs of a queue, `queue.max` the agents working at once.
+| Scope | Scheduling |
+| --- | --- |
+| `project` (default) | Each repository has its own queue and `max`. |
+| `global` | One [global queue](../usage/queue.md#global-queue) orders all tasks. Repository `max` is ignored. |
 
-Pools are quotas for a runtime and a model:
+`queue.max` caps concurrent agent attempts across all repositories, including
+direct runs and repairs. Shell actions are excluded. Specialist limits apply in both modes.
+
+**Optional pools** reserve capacity by runtime and model.
 
 - Selectors are case-sensitive: `claude`, `agy`, `codex`, `kilo`, `cline`, `copilot`, `opencode` (an OpenCode agent without an explicit model) and `opencode:provider/model`, where a trailing `*` makes a prefix (`opencode:google/*`).
 - A selector may be in one pool only, and selectors of different pools may not overlap. `max` is 1 to 32 and `members` is not empty. The quotas need not add up to `queue.max`.
 - An attempt takes a place in the pool of the runtime and model it starts with, otherwise in `default_pool`. Give OpenCode agents an explicit `model: provider/model` to count them exactly. Without `pools` there are no quotas.
 - Quotas are strict: an idle pool lends nothing to a full one, and a full pool never switches a [runtime chain](runtimes.md#runtime-chains) to another runtime: the attempt waits for its pool. A resumed attempt keeps the runtime and model of the previous one.
 
-Lowering a limit or a quota stops no running agent: new attempts wait until enough finish. Places are counted by the runtime and model the running attempts started with. After a restart interrupted attempts take no places.
-
-A wrong value is reported as `swarm.queue.scope`, `swarm.queue.max` or `swarm.queue.pools.<name>.…`; the daemon then works in the `project` mode with `queue.max` 5 and no pools. Check the file with `aip config check`. Changing `scope` pauses every queue; running runs go on.
-
-Limits written through the panel or the settings API apply to waiting groups at once. After a hand edit of `settings.yaml` the daemon takes them at its next scheduling event (a run starting, finishing or changing) or at a restart.
+Lower limits let running attempts finish. Panel and API edits affect waiting
+groups immediately. File edits take effect at the next scheduling event or
+daemon restart. Invalid queue settings fall back to project scope, five
+agents and no pools. Check errors with `aip config check`.
 
 ### `workspace`
 
@@ -218,20 +182,20 @@ web:
   public_url: https://aip.example.com   # optional
 ```
 
-- **`autostart`** defaults to `true`. The daemon starts the panel on `host`:`port` and stops it together with itself.
-  - The link to the panel is in the daemon log and in the `web.json` file of the state directory (permissions `0600`).
-  - If the port is busy, the section has an error, or `AIP_WEB_TOKEN` is invalid, the daemon keeps working without the panel and writes the reason to its log.
-  - `AIP_WEB_AUTOSTART=0` (or `false`) turns autostart off regardless of the configuration.
-- **`auth`** is `token` by default: the page and the API require a token, and without it the answer is 401.
-  - The token is `AIP_WEB_TOKEN` from the daemon's environment (that is, of the client that started it). Allowed characters are `A-Za-z0-9-_`, 16–128 of them.
-  - Without the variable it is the token of the previous panel start from `web.json`, so the link survives a daemon restart. Otherwise it is a random one.
-  - With `none` there is no token, the link is printed without `?token=`, and the page and the API answer everyone. `AIP_WEB_TOKEN` is ignored with a warning.
-  - `none` gives every process and user on this machine control of the runs. On a multi-user machine keep `token`.
-  - The `Host` and `Origin` checks stay on in both modes, and the server listens on loopback only.
-- **`port`** and **`host`** are the address of the daemon's panel. `aip web` uses these values when you pass no `--port` and `--host`.
-- **`public_url`** is the address you open the panel at from outside, for example through your own reverse proxy. It is not set by default. It must be an `http://` or `https://` address without login, query or fragment, and is stored without a trailing `/`. It does not change where the panel listens; it is used only for links to tasks in messages of [notifications](../usage/notifications.md).
+- **Startup** — The daemon starts the panel by default. Set `AIP_WEB_AUTOSTART=0`
+  or `false` to disable it. If the port is busy or settings are invalid, the
+  daemon keeps running and logs the reason.
+- **Access** — Keep `auth: token` on shared machines. With `none` every local
+  user and process can control runs. Both modes listen on loopback and check
+  `Host` and `Origin`.
+- **Token** — The daemon reads `AIP_WEB_TOKEN` (16–128 characters from `A-Za-z0-9-_`),
+  reuses the token in `web.json` or creates a random one. The private panel
+  link appears in the daemon log and `web.json` (mode `0600`).
+- **Address** — `host` and `port` also supply defaults for `aip web`.
+  `public_url` only affects [notification links](../usage/notifications.md).
+  Use HTTP or HTTPS without credentials, query or fragment. A trailing slash is removed.
 
-Opening and controlling the panel is described in [web/README.md](../web/README.md).
+See [Open the panel](../web/README.md).
 
 ## `defaults`
 
@@ -239,7 +203,7 @@ Values for every specialist that does not set its own.
 
 | Field | Values | Default |
 |---|---|---|
-| `runtime` | `claude`, `opencode` | `claude` |
+| `runtime` | [Agent CLI](runtimes.md) | `claude` |
 | `permissions` | `read`, `edit`, `full` | `edit` |
 | `timeout` | a duration: `90s`, `30m`, `2h` | `30m` |
 | `allow_commands` | a list of command patterns | `[]` |
