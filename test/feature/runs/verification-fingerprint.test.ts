@@ -273,6 +273,16 @@ describe('authenticated verification inputs in a real worktree', () => {
     expect(compareVerificationFingerprints(before, await collect()).status).toBe('stale');
   });
 
+  it('invalidates an opaque secret reference independently of its unchanged value', async () => {
+    options.externalInputs = { credentialVersion: 'credential-v1' };
+    const before = await collect();
+    expect(compareVerificationFingerprints(before, await collect()).status).toBe('fresh');
+    options.externalInputs = { credentialVersion: 'credential-v2' };
+    const after = await collect();
+    expect(compareVerificationFingerprints(before, after).status).toBe('stale');
+    expect(JSON.stringify({ before, after })).not.toContain(secret);
+  });
+
   it('does not count source edits during or after verification as fresh', async () => {
     const before = await collect();
     await writeFile(join(options.worktree, 'source.ts'), 'check edited its source');

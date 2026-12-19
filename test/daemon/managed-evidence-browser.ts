@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -86,12 +86,13 @@ async function snap(page: Page, label: string) {
 }
 
 const fixtureOutput = { stdout: `${'x'.repeat(16_383)}é\nlast diagnostic\n`, stderr: '' };
+const currentOutput = { stdout: 'new check\n', stderr: `${'y'.repeat(16_383)}é\nnew diagnostic\n` };
 async function scenario() {
   let now = Date.now();
   const f = await executionFixture(evidenceConfig, null, {
     environment: { AIP_FAKE_CONTROLLED_TREE: '1' },
     now: () => now,
-    output: fixtureOutput,
+    outputForCheck: (index) => (index === 0 ? fixtureOutput : currentOutput),
     runtime: { startDaemon, entry: [process.execPath, entry('cli/main.js')] },
   });
   const { h } = f;
@@ -150,6 +151,7 @@ async function scenario() {
     const path = `/api/runs/${runId}/groups/${group.slug}/steps/code`;
     const dimensions: unknown[] = [];
     let savedHash = '';
+    let currentHref = '';
     for (const viewport of progressViewports) {
       const page = await browser.newPage({ viewport });
       try {
@@ -170,11 +172,11 @@ async function scenario() {
         const oldRow = page.getByRole('button', {
           name: new RegExp(`^Attempt #?${attempt.seq}(?:\\D|$)`, 'i'),
         });
-        const requests: { stream: string; offset: number; status: number }[] = [];
+        const requests: { receipt: string; stream: string; offset: number; status: number }[] = [];
         let failOnce = true;
         await page.route('**/artifacts/check-output?*', async (route) => {
           const query = new URL(route.request().url()).searchParams;
-          if (query.get('stream') === 'stdout' && failOnce) {
+          if (query.get('receiptId') === previous && query.get('stream') === 'stdout' && failOnce) {
             failOnce = false;
             await route.abort('failed');
           } else await route.continue();
@@ -182,9 +184,17 @@ async function scenario() {
         page.on('response', (response) => {
           if (!response.url().includes('/artifacts/check-output?')) return;
           const query = new URL(response.url()).searchParams;
-          if (query.get('attempt') !== String(attempt.seq) || query.get('receiptId') !== previous)
+          const receipt = query.get('receiptId')!;
+          const seq =
+            receipt === previous
+              ? attempt.seq
+              : receipt === current
+                ? replacementAttempt.seq
+                : undefined;
+          if (seq === undefined || query.get('attempt') !== String(seq))
             errors.push('Read requested a different receipt or attempt');
           requests.push({
+            receipt,
             stream: query.get('stream')!,
             offset: Number(query.get('offset')),
             status: response.status(),
@@ -204,11 +214,28 @@ async function scenario() {
         await expect(newRow).toBeVisible();
         if ((await newRow.getAttribute('aria-expanded')) !== 'true') await newRow.click();
         await expect(currentLink.locator('..')).toContainText('Result: Passed');
-        assert(
-          new URL((await currentLink.getAttribute('href'))!, base).hash.includes(
-            `receipt=${current}`,
-          ),
-        );
+        currentHref = new URL((await currentLink.getAttribute('href'))!, base).href;
+        const currentQuery = new URLSearchParams(new URL(currentHref).hash.split('?')[1]);
+        assert.equal(currentQuery.get('attempt'), String(replacementAttempt.seq));
+        assert.equal(currentQuery.get('receipt'), current);
+        await currentLink.click();
+        await expect(page).toHaveURL(currentHref);
+        await expect(
+          saved.getByRole('heading', {
+            name: `gate · attempt #${replacementAttempt.seq}`,
+            exact: true,
+          }),
+        ).toBeFocused();
+        const moreStderr = stderr.getByRole('button', { name: /^Read more:/ });
+        await expect(moreStderr).toBeEnabled();
+        assert(!(await stderr.locator('pre').textContent())!.includes('new diagnostic'));
+        await moreStderr.click();
+        await expect(stderr).toContainText('End of saved stream');
+        assert.equal(await stderr.locator('pre').textContent(), currentOutput.stderr);
+        await snap(page, 'current-stderr-eof');
+        await saved
+          .getByRole('link', { name: `Back to attempt #${replacementAttempt.seq}`, exact: true })
+          .click();
         await expect(oldRow).toBeVisible();
         if ((await oldRow.getAttribute('aria-expanded')) !== 'true') await oldRow.click();
         await expect(readLink).toBeVisible();
@@ -291,7 +318,20 @@ async function scenario() {
         await snap(page, 'ordinary-neighbour');
         assert(
           requests.some(
-            (item) => item.stream === 'stdout' && item.offset === 16_384 && item.status === 200,
+            (item) =>
+              item.receipt === previous &&
+              item.stream === 'stdout' &&
+              item.offset === 16_384 &&
+              item.status === 200,
+          ),
+        );
+        assert(
+          requests.some(
+            (item) =>
+              item.receipt === current &&
+              item.stream === 'stderr' &&
+              item.offset === 16_384 &&
+              item.status === 200,
           ),
         );
         assert.deepEqual(errors, []);
@@ -334,6 +374,30 @@ async function scenario() {
     } finally {
       await viewerPage.close();
     }
+    // Simulate actual loss of one persisted stderr object, not a browser-only mock.
+    const currentReceipt = state.verificationReceipts!.find((item) => item.id === current)!;
+    const manifest = JSON.parse(
+      readFileSync(join(h.state, 'verification-logs', runId, currentReceipt.logRef), 'utf8'),
+    ) as { chunks: { stderr: { uri: string }[] } };
+    unlinkSync(new URL(manifest.chunks.stderr.at(-1)!.uri));
+    for (const viewport of progressViewports) {
+      const page = await browser.newPage({ viewport });
+      try {
+        await page.context().addCookies([admin.cookie]);
+        await page.addInitScript(
+          "if (location.protocol === 'http:') localStorage.setItem('aip.web.language', JSON.stringify('en'));",
+        );
+        await page.goto(currentHref);
+        const saved = page.getByRole('region', { name: 'Saved check output' });
+        await expect(saved.getByRole('status')).toHaveText('Saved output is unavailable.');
+        await expect(saved.getByText('The saved stream is empty.')).toHaveCount(0);
+        await snap(page, 'unavailable-stderr');
+      } finally {
+        await page.close();
+      }
+    }
+    assert.equal(currentReceipt.status, 'passed');
+    assert.equal(f.starts, 2);
     const previousRevision = (await operatorView(admin, path)).revision;
     now += 1000;
     await expire(h, runId, replacementAttempt.seq);
@@ -409,6 +473,35 @@ async function scenario() {
       await expect(criteria).toHaveValue('Retain the public byte format');
       assert.deepEqual(snapshot(state.run), olderPolicy);
       await snap(editor, 'editor-observe');
+      const writes: string[] = [];
+      editor.on('request', (request) => {
+        if (
+          request.method() === 'PUT' &&
+          new URL(request.url()).pathname.startsWith('/api/config/pipelines/')
+        )
+          writes.push(request.url());
+      });
+      await criteria.fill('Unsaved draft criteria');
+      const ordinaryPipeline = editor
+        .getByRole('list', { name: 'pipeline', exact: true })
+        .getByTitle('ordinary', { exact: true });
+      const leave = editor.getByRole('alertdialog', { name: 'Leave without saving?' });
+      await ordinaryPipeline.click();
+      await expect(leave).toBeVisible();
+      await snap(editor, 'editor-draft-confirm');
+      await leave.getByRole('button', { name: 'Stay', exact: true }).click();
+      await expect(criteria).toHaveValue('Unsaved draft criteria');
+      await ordinaryPipeline.click();
+      await leave.getByRole('button', { name: 'Leave', exact: true }).click();
+      await expect(editor).toHaveURL(/#pipelines\/ordinary(?:[/?]|$)/);
+      await editor
+        .getByRole('list', { name: 'pipeline', exact: true })
+        .getByTitle('feature', { exact: true })
+        .click();
+      await expect(criteria).toHaveValue('Retain the public byte format');
+      assert.deepEqual(writes, []);
+      assert.deepEqual(snapshot(observed), observedPolicy);
+      assert.deepEqual(snapshot(state.run), olderPolicy);
       await toggle.click();
       await save();
       await editor.reload();
