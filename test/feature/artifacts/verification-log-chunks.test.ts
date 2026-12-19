@@ -6,6 +6,13 @@ import { VerificationLogsService } from '../../../src/feature/artifacts/services
 import { VerificationLogStorage } from '../../../src/feature/artifacts/repositories/verification-log-storage.ts';
 import { VERIFICATION_LOG_PAGE_MAX as pageSize } from '../../../src/feature/runs/types/index.ts';
 
+// Keep real file I/O for byte counts and quotas. The seal recovery tests in
+// verification-logs.test.ts exercise durability with the real fsync.
+vi.mock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs')>()),
+  fsyncSync: vi.fn(),
+}));
+
 const directories: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -32,7 +39,8 @@ async function setup(quotas = {}) {
 it('bounds range reads in addition to whole-log integrity checks, including EOF', async () => {
   const { storage, logs } = await setup();
   const id = await logs.begin(scope, { secrets: [], redactionSafe: true });
-  const input = Buffer.alloc(8 * pageSize, 'x');
+  // Shift the pattern at each page boundary so a wrong offset changes the bytes.
+  const input = Buffer.alloc(8 * pageSize, 'abcdefghijk');
   await logs.append(id, 'stdout', input);
   const descriptor = await logs.seal(id);
   expect(descriptor.complete).toBe(true);
