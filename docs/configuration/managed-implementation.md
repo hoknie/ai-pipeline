@@ -54,6 +54,39 @@ runtime effects verifies orchestration, not model throughput or quality. Wall-cl
 savings have not yet been confirmed. Review the explanations and rollback manually
 before rollout; passing a catalog gate does not replace review or QA.
 
+## Verification catalog
+
+Set `on_reject.review.verification` on the reviewer step to opt new runs into
+managed receipts for that cycle. For example, inside `on_reject.review`:
+
+```yaml
+required_checks: [aip-module-syntax --parse src/parser.mjs]
+verification:
+  v: 1
+  revision: parser-catalog-1
+  checks:
+    - id: parser-syntax
+      command: aip-module-syntax --parse src/parser.mjs
+      scope: final
+      source: project
+      revision: parser-check-1
+      argv: [aip-module-syntax, --parse, src/parser.mjs]
+      cwd: .
+```
+
+`revision` identifies the catalog; each check also has its own stable `id`,
+`source` and `revision`. `argv` and `cwd` pin the invocation. Use `scope: target`
+for unit checks; each `required_checks` command must map to exactly one `final`
+ID. The catalog does not extend the assigned specialist's `allow_commands`.
+See [supported execution adapters](../verification-receipts.md#managed-worker-checks)
+before selecting a command.
+
+Only catalog version `1` is accepted. New runs freeze the effective catalog and
+its required checks; refresh-config does not add or replace them. Omitting
+`verification` leaves the legacy `required_checks` reporting contract in place.
+The catalog alone does not enable a unit assignment, continuation, observations,
+progress decisions or escalation.
+
 ## Accepted single-unit assignment
 
 An explicitly enabled single-unit run keeps its accepted `stepId`, `unitId`,

@@ -11,6 +11,7 @@ import { heldImplementation, progressConfig, worker } from './managed-checks-hel
 import { failThreeChecks, progressViewports } from './implementation-progress-browser-helpers.ts';
 import { agentCalls } from './implementation-continuation-helpers.ts';
 import { settle, startRun, until } from './harness.ts';
+import { observationsBrowser } from './observations-browser.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 // Node 24 also supports the project's source daemon. Record that runtime explicitly;
@@ -37,14 +38,25 @@ const scenarios: unknown[] = [];
 type Mode = 'off' | 'observe' | 'enforce';
 const args = process.argv.slice(2).filter((arg) => arg !== '--source-daemon');
 const modes: Mode[] = ['off', 'observe', 'enforce'];
+const observationsOnly = args.length === 1 && args[0] === '--observations-only';
 assert(
-  !args.length || (args.length === 2 && args[0] === '--mode' && modes.includes(args[1] as Mode)),
-  'usage: implementation-progress-browser.ts [--mode off|observe|enforce]',
+  !args.length ||
+    observationsOnly ||
+    (args.length === 2 && args[0] === '--mode' && modes.includes(args[1] as Mode)),
+  'usage: implementation-progress-browser.ts [--observations-only | --mode off|observe|enforce]',
 );
-const selected = args.length ? [args[1] as Mode] : modes;
+if (observationsOnly) {
+  assert.equal(daemonTree, 'dist', 'P.6 acceptance requires the built daemon');
+  assert(
+    !process.env.AIP_SERVER && !process.env.AIP_TOKEN,
+    'Unset AIP_SERVER and AIP_TOKEN for QA',
+  );
+}
+const selected = observationsOnly ? [] : args.length ? [args[1] as Mode] : modes;
 const daemon = currentBuild();
 const panel = fingerprintTree(join(root, 'dist/web'));
 const source = fingerprintTree(join(root, 'src'));
+const harnessTree = fingerprintTree(join(root, 'test/daemon'));
 const buildId = `${daemon.version}:${source.fingerprint}:${daemon.fingerprint}:${panel.fingerprint}`;
 if (process.env.P7_EXPECT_BUILD) assert.equal(buildId, process.env.P7_EXPECT_BUILD);
 const browser = await chromium.launch({ headless: true });
@@ -242,9 +254,30 @@ async function scenario(mode: Mode) {
 }
 
 try {
+  if (observationsOnly) {
+    try {
+      scenarios.push(
+        await observationsBrowser(
+          browser,
+          startWebServer,
+          {
+            startDaemon,
+            entry: [process.execPath, entry('cli/main.js')],
+          },
+          join(root, 'dist/web'),
+          output,
+        ),
+      );
+    } catch (error) {
+      scenarios.push({ passed: false, error: String(error) });
+      throw error;
+    }
+  }
   for (const mode of selected) await scenario(mode);
   assert.equal(fingerprintTree(join(root, daemonTree)).fingerprint, daemon.fingerprint);
-  assert.equal(fingerprintTree(join(root, 'src')).fingerprint, source.fingerprint);
+  assert.deepEqual(fingerprintTree(join(root, 'src')), source);
+  assert.deepEqual(fingerprintTree(join(root, 'dist/web')), panel);
+  assert.deepEqual(fingerprintTree(join(root, 'test/daemon')), harnessTree);
 } finally {
   await browser.close();
   writeFileSync(
@@ -256,6 +289,9 @@ try {
         source,
         daemon,
         panel,
+        harness: harnessTree,
+        chromium: browser.version(),
+        observationsOnly,
         selected,
         scenarios,
       },

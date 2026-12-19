@@ -1,17 +1,9 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { join } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
 import { startDaemon } from '../../src/app/index.ts';
-import { createHostServer } from '../../src/presentation/mcp/host.ts';
-import type { Send } from '../../src/presentation/mcp/tools.ts';
+import { readObservationsClients } from './observations-read-clients.ts';
 import { harness, startRun, until } from './harness.ts';
 import { CONFIG } from '../feature/runs/review/helpers.ts';
-import type { ObservationsView } from '../../src/feature/runs/types/index.ts';
-
-const exec = promisify(execFile);
 const entry = join(import.meta.dirname, '../../src/cli/main.ts');
 
 describe('actual CLI process, host MCP and IPC read the same daemon projection', () => {
@@ -31,12 +23,7 @@ describe('actual CLI process, host MCP and IPC read the same daemon projection',
           cliState: true,
         },
       );
-      const server = createHostServer({ send: h.call as Send, cwd: h.repo });
-      const client = new Client({ name: 'observation-acceptance', version: '1' });
       try {
-        const [a, b] = InMemoryTransport.createLinkedPair();
-        await server.connect(b);
-        await client.connect(a);
         const cliEvents = Array.from({ length: 130 }, (_, id) => ({
           event: {
             type: 'assistant',
@@ -85,42 +72,20 @@ describe('actual CLI process, host MCP and IPC read the same daemon projection',
         const attempt = g.attempts.find((a) => a.stepId === 'code')!;
         const count = g.attempts.length;
         const params = { runId: created.runId, group: g.slug, attempt: attempt.seq };
-        const ipc = (await h.call('run_observations', params)) as ObservationsView;
-        const cli = await exec(
-          process.execPath,
-          [
-            entry,
-            'observations',
-            created.runId,
-            '--group',
-            g.slug,
-            '--attempt',
-            String(attempt.seq),
-            '--json',
-          ],
-          {
-            cwd: h.repo,
-            env: h.environment,
-            timeout: 15000,
-          },
-        );
-        expect(JSON.parse(cli.stdout)).toEqual(ipc);
-        const mcp = await client.callTool({
-          name: 'swarm_run_observations',
-          arguments: { run_id: created.runId, group: g.slug, attempt: attempt.seq },
-        });
-        expect(mcp.isError).not.toBe(true);
-        const text = (mcp.content as { type: string; text: string }[]).find(
-          (part) => part.type === 'text',
-        )!.text;
-        const block = /```json\n([\s\S]*)\n```/.exec(text)!;
-        expect(JSON.parse(block[1]!)).toEqual(ipc);
+        const ipc = await readObservationsClients(h, entry, params);
         expect(g.attempts).toHaveLength(count);
         expect(state.verificationReceipts ?? []).toEqual([]);
         expect(ipc.status).toBe(enabled ? 'observed' : 'off');
+        if (enabled) {
+          const empty = await readObservationsClients(h, entry, {
+            runId: created.runId,
+            group: g.slug,
+            step: 'qa',
+          });
+          expect(empty).toMatchObject({ status: 'empty', attempt: null, observations: null });
+          expect(g.attempts).toHaveLength(count);
+        }
       } finally {
-        await client.close();
-        await server.close();
         await h.close();
       }
     },

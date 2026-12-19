@@ -14,19 +14,21 @@ export async function executionFixture(
   gap: string | null = null,
   setup: {
     environment?: NodeJS.ProcessEnv;
+    configureInputs?(defaults: ReturnType<typeof inputOptions>): ReturnType<typeof inputOptions>;
     runtime?: Parameters<typeof harness>[3];
     now?: () => number;
     observationClock?: { epoch: string; now(): number };
     telemetry?: boolean;
     exitTelemetry?: boolean;
     output?: { stdout: string; stderr: string };
+    outputForCheck?(index: number): { stdout: string; stderr: string };
     drain?(): Promise<void>;
     cleanup?(): Promise<void>;
   } = {},
 ) {
   let h: Harness;
   const executions: {
-    finish(exitCode: number, diagnostic?: unknown): void;
+    finish(exitCode: number | null, diagnostic?: unknown): void;
     result: Promise<VerificationExit>;
   }[] = [];
   const reconciled: string[] = [];
@@ -36,14 +38,17 @@ export async function executionFixture(
     stdout: 'stdout: café\nsecond diagnostic line\n',
     stderr: 'stderr: failure detail\nlast diagnostic line\n',
   };
+  const configure = (defaults: ReturnType<typeof inputOptions>) =>
+    setup.configureInputs?.(defaults) ?? defaults;
   const inputs: VerificationInputsProvider = {
     async acquire(state, group) {
       return {
-        options: (receipt) => ({
-          ...inputOptions(h, state, group),
-          argv: [...receipt.argv],
-          cwd: receipt.cwd,
-        }),
+        options: (receipt) =>
+          configure({
+            ...inputOptions(h, state, group),
+            argv: [...receipt.argv],
+            cwd: receipt.cwd,
+          }),
         release() {},
       };
     },
@@ -52,11 +57,11 @@ export async function executionFixture(
     capabilityGap: () => gap,
     async supports(state, group, _attempt, definition) {
       return {
-        options: {
+        options: configure({
           ...inputOptions(h, state, group),
           argv: [...definition.argv],
           cwd: definition.cwd,
-        },
+        }),
         redaction: { secrets: [], redactionSafe: true },
         async release() {},
       };
@@ -76,7 +81,7 @@ export async function executionFixture(
       };
       const entry = {
         result,
-        finish: (exitCode: number, diagnostic?: unknown) =>
+        finish: (exitCode: number | null, diagnostic?: unknown) =>
           settle({ exitCode, signal: null, diagnostic }),
       };
       return {
@@ -88,6 +93,7 @@ export async function executionFixture(
               onExited?.();
               onExited?.();
             };
+          const streams = setup.outputForCheck?.(executions.length) ?? { stdout, stderr };
           executions.push(entry);
           if (setup.telemetry) {
             onStarted?.();
@@ -100,8 +106,8 @@ export async function executionFixture(
           signal.addEventListener('abort', abort, { once: true });
           try {
             for (const [stream, text] of [
-              ['stdout', stdout],
-              ['stderr', stderr],
+              ['stdout', streams.stdout],
+              ['stderr', streams.stderr],
             ] as const) {
               const bytes = Buffer.from(text);
               // Model real supervisor frames; the output port refuses callbacks over 64 KiB.
@@ -153,7 +159,7 @@ export async function executionFixture(
     get starts() {
       return executions.length;
     },
-    async finish(index: number, exitCode: number, diagnostic?: unknown) {
+    async finish(index: number, exitCode: number | null, diagnostic?: unknown) {
       await until(`managed executor ${index + 1}`, () => executions.length > index);
       executions[index]!.finish(exitCode, diagnostic);
     },

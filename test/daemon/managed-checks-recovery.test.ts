@@ -2,9 +2,70 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { executionFixture } from './managed-checks-execution.ts';
-import { heldImplementation, inputOptions } from './managed-checks-helpers.ts';
+import { heldImplementation, inputOptions, value, worker } from './managed-checks-helpers.ts';
+import type {
+  WorkerCheckResult,
+  WorkerCheckStatus,
+} from '../../src/feature/runs/types/verification/worker.ts';
 import { until } from './harness.ts';
 import { CONFIG } from '../feature/runs/review/helpers.ts';
+
+it.each([
+  { label: 'late zero exit', late: true, exitCode: 0, status: 'interrupted' },
+  { label: 'missing exit code', late: false, exitCode: null, status: 'unknown' },
+  { label: 'on-time zero exit', late: false, exitCode: 0, status: 'passed' },
+])(
+  'worker gate distinguishes $label from a reusable success',
+  async ({ late, exitCode, status }) => {
+    let now = Date.now();
+    const fixture = await executionFixture(undefined, null, { now: () => now });
+    const { h } = fixture;
+    let client: Awaited<ReturnType<typeof worker>> | undefined;
+    try {
+      const { state, attempt, token } = await heldImplementation(h);
+      client = await worker(h, token);
+      const args = { checkId: 'gate' };
+      const { receiptId } = value<WorkerCheckResult>(await client.call('request', args));
+      await until('check executor started', () => fixture.starts === 1);
+      const deadline = state.verificationReceipts![0]!.managed!.deadline;
+      if (late) now = deadline;
+      await fixture.finish(0, exitCode);
+      await until('check receipt completed', () => !!state.verificationReceipts?.[0]?.completion);
+      expect(state.verificationReceipts![0]!.completion).toMatchObject({
+        exitCode,
+        timedOut: late,
+        cancelled: false,
+        logComplete: true,
+      });
+      expect(value<WorkerCheckStatus>(await client.call('status', { receiptId }))).toMatchObject({
+        status,
+        exitCode,
+      });
+      const report = h.call('report', {
+        token,
+        verdict: 'done',
+        summary: 'Submit the observed check result',
+        implementation: { files: [], resolutions: [], checks: [{ receiptId }] },
+      });
+      if (status === 'passed') {
+        await report;
+        expect(attempt.report?.implementation?.checks).toEqual([{ receiptId }]);
+      } else {
+        await expect(report).rejects.toThrow(/passed|fresh|unknown|interrupted/i);
+        expect(attempt.report).toBeNull();
+        expect(value<WorkerCheckResult>(await client.call('request', args))).toEqual({
+          receiptId,
+          status,
+        });
+      }
+      expect(fixture.starts).toBe(1);
+    } finally {
+      await client?.close();
+      await h.close();
+    }
+  },
+  30_000,
+);
 
 it('recovery attempts every independent owner and keeps dispatch closed after any failure', async () => {
   const fixture = await executionFixture();
