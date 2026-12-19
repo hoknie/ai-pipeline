@@ -6,9 +6,9 @@ import { createAgents as createServices } from '../../../src/app/agents.ts';
 const createAgents = (environment: NodeJS.ProcessEnv) => createServices(environment).agents;
 import { defaultRuntimes, RUNTIMES } from '../../../src/feature/swarm-config/types/index.ts';
 
-const NEW = ['codex', 'kilo', 'cline', 'copilot'] as const;
+const NEW = ['codex', 'kilo', 'cline', 'copilot', 'pi'] as const;
 
-describe('AgentsService with the four CLIs', () => {
+describe('AgentsService with the optional CLIs', () => {
   it.each(NEW)(
     'picks the executable of %s: AIP_<NAME>_BIN, then the command, then the name',
     (name) => {

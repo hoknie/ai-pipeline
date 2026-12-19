@@ -2,11 +2,13 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { singleUnitScope } from '../../src/feature/runs/types/index.ts';
 import type {
   WorkerCheckResult,
   WorkerCheckStatus,
 } from '../../src/feature/runs/types/verification/worker.ts';
 
+import { CONFIG } from '../feature/runs/review/helpers.ts';
 import { harness, until } from './harness.ts';
 import { executionFixture } from './managed-checks-execution.ts';
 import {
@@ -49,6 +51,100 @@ async function readStream(client: Worker, receiptId: string, stream: 'stdout' | 
 }
 
 describe('managed checks through worker MCP and the daemon', () => {
+  it('P10-R08: legacy required_checks still accepts only the old evidence form', async () => {
+    const f = await executionFixture(CONFIG);
+    const { h } = f;
+    try {
+      const { state, group, attempt, token } = await heldImplementation(h);
+      h.script({ review: [{ waitFor: h.gate('review'), noReport: true }] });
+      const report = (checks: { command: string; result: 'passed'; evidence: string }[]) =>
+        h.call('report', {
+          token,
+          verdict: 'done',
+          summary: 'Legacy evidence for the original contract',
+          implementation: { files: ['lib.ts'], resolutions: [], checks },
+        });
+      await expect(report([])).rejects.toThrow(/required|npm run check/);
+      expect(attempt.report).toBeNull();
+      const checks = [
+        { command: 'npm run check', result: 'passed' as const, evidence: 'Fake gate passed' },
+      ];
+      await report(checks);
+      h.open('implementation');
+      await until(
+        'ordinary reviewer receives the accepted report',
+        () => group.attempts.at(-1)?.stepId === 'review',
+      );
+      expect(group.attempts.at(-1)?.input.review?.implementation?.checks).toEqual(checks);
+      expect(state.run.verificationPolicy).toBeFalsy();
+      expect(state.verificationReceipts ?? []).toEqual([]);
+      expect(f.starts).toBe(0);
+    } finally {
+      await h.close();
+    }
+  });
+  it('P10-R05: scoped cancel interrupts A without retiring the simultaneously active check in B', async () => {
+    const f = await executionFixture(undefined, null, { now: () => 1_000_000 });
+    const { h } = f;
+    const clients: Worker[] = [];
+    try {
+      const { state, tokens } = await heldImplementation(h, 2, true);
+      const [a, b] = state.groups;
+      const [left, right] = [a!, b!];
+      expect(inputOptions(h, state, left).worktree).not.toBe(
+        inputOptions(h, state, right).worktree,
+      );
+      const ids: string[] = [];
+      for (const [index, group] of [left, right].entries()) {
+        const client = await worker(h, tokens[index]!);
+        clients.push(client);
+        const singleUnit = singleUnitScope(state, group, group.attempts.at(-1)!);
+        ids.push(
+          value<WorkerCheckResult>(await client.call('request', { checkId: 'gate', singleUnit }))
+            .receiptId,
+        );
+        await until('each group check actually started', () => f.starts === index + 1);
+      }
+      const [leftId, rightId] = [ids[0]!, ids[1]!];
+      expect(leftId).not.toBe(rightId);
+      const foreign = await clients[1]!.call('read_output', {
+        receiptId: leftId,
+        stream: 'stdout',
+        offset: 0,
+        limit: 4,
+      });
+      expect(foreign.isError).toBe(true);
+      const rightBudget = structuredClone(right.singleUnit);
+      await h.call('cancel', { runId: state.run.id, group: left.slug });
+      await until(
+        'A check interrupted',
+        () =>
+          state.verificationReceipts?.find((one) => one.id === leftId)?.status === 'interrupted',
+      );
+      expect((await clients[0]!.call('status', { receiptId: leftId })).isError).toBe(true);
+      expect(
+        value<WorkerCheckStatus>(await clients[1]!.call('status', { receiptId: rightId })).status,
+      ).toBe('running');
+      expect(right.singleUnit).toEqual(rightBudget);
+      await f.finish(1, 0);
+      await until(
+        'B publishes its own termination',
+        () => state.verificationReceipts?.find((one) => one.id === rightId)?.status === 'passed',
+      );
+      expect(await readStream(clients[1]!, rightId, 'stdout')).toBe(f.stdout);
+      expect(left.status).toBe('cancelled');
+      expect(right.status).toBe('running');
+      expect(f.starts).toBe(2);
+      expect(f.aborts).toBe(1);
+    } finally {
+      try {
+        await Promise.all(clients.map((client) => client.close()));
+      } finally {
+        await h.close();
+      }
+    }
+  }, 30_000);
+
   it.each(['cancel', 'restart'] as const)(
     '%s drains a running check without restoring its worker token or spawning again',
     async (mode) => {

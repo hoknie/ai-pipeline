@@ -1080,22 +1080,22 @@ describe('usage in the group header', () => {
       expect(header.className).not.toMatch(/-m[xrl]-|backdrop-blur/);
     });
 
-    it('is a single row before scrolling with the step and the buttons in it', () => {
+    it('is a single row before scrolling with the step and the buttons in it', async () => {
       mount({});
       expect(rows()).toHaveLength(1);
       const first = within(rows()[0] as HTMLElement);
       expect(first.getByText(row.stepName ?? '')).toBeTruthy();
       expect(first.queryByText(/\+367/)).toBeNull();
       expect(first.getByRole('button', skip)).toBeTruthy();
-      expect(first.getByRole('button', cancel)).toBeTruthy();
+      expect(await first.findByRole('button', cancel)).toBeTruthy();
     });
 
-    it('has two rows after scrolling: the title with the statuses, then the step, usage and buttons', () => {
+    it('has two rows after scrolling: the title with the statuses, then the step, usage and buttons', async () => {
       mount({ showUsage: true });
       expect(rows()).toHaveLength(1);
       const row0 = within(rows()[0] as HTMLElement);
       expect(row0.getByText(row.stepName ?? '')).toBeTruthy();
-      expect(row0.getByRole('button', cancel)).toBeTruthy();
+      expect(await row0.findByRole('button', cancel)).toBeTruthy();
       expect(row0.getByRole('switch', { name: /Specialist replies/ })).toBeTruthy();
       const collapse = document.querySelector('[data-slot="group-header-collapse"]') as HTMLElement;
       const titleRow = collapse.querySelector(
@@ -1161,13 +1161,13 @@ describe('usage in the group header', () => {
       }
     });
 
-    it('has two rows with the group title without a run', () => {
+    it('has two rows with the group title without a run', async () => {
       mount({ run: false });
       expect(rows()).toHaveLength(2);
       const first = within(rows()[0] as HTMLElement);
       const second = within(rows()[1] as HTMLElement);
       expect(first.getByText(row.title)).toBeTruthy();
-      expect(first.getByRole('button', cancel)).toBeTruthy();
+      expect(await first.findByRole('button', cancel)).toBeTruthy();
       expect(second.getByText(row.stepName ?? '')).toBeTruthy();
     });
   });

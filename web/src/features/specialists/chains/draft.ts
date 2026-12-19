@@ -40,6 +40,7 @@ const RUNTIME_NAMES: readonly string[] = [
   'kilo',
   'cline',
   'copilot',
+  'pi',
 ];
 
 function runtimeItemFrom(raw: unknown): ChainRuntimeDraft {

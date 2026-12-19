@@ -3,11 +3,12 @@ import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useElementHeight } from '../../../shared/lib/browser/useElementHeight.ts';
+import { ManagedPanel } from './managed/ManagedPanel.tsx';
 import { DeliveryFailed } from './screen/DeliveryFailed.tsx';
 import { GroupDialogs } from './screen/GroupDialogs.tsx';
 import { GroupHeader } from './screen/GroupHeader.tsx';
 import { GroupNotices } from './screen/GroupNotices.tsx';
-import { GroupTabsView } from './screen/GroupTabsView.tsx';
+import { GroupReadFailure, GroupTabsView } from './screen/GroupTabsView.tsx';
 import { UnitPlan } from './screen/UnitPlan.tsx';
 import type { GroupScreenProps } from './screen/types.ts';
 import { useGroupCtx } from './screen/useGroupCtx.ts';
@@ -27,10 +28,14 @@ export function GroupScreen(props: GroupScreenProps) {
       style={{ '--group-header-height': `${headerHeight}px` } as CSSProperties}
     >
       <GroupHeader ctx={ctx} onHeight={setHeader} />
+      <GroupReadFailure read={ctx.groupRead} />
       <DeliveryFailed ctx={ctx} />
       <GroupDialogs ctx={ctx} />
       <GroupNotices ctx={ctx} />
-      <UnitPlan view={ctx.view} step={props.openStep ?? ctx.view?.attempts.at(-1)?.stepId} />
+      {!ctx.managed.managed && props.receipt === undefined ? (
+        <UnitPlan view={ctx.view} step={props.openStep ?? ctx.view?.attempts.at(-1)?.stepId} />
+      ) : null}
+      <ManagedPanel ctx={ctx} read={ctx.managed} />
       <GroupTabsView ctx={ctx} />
     </section>
   );

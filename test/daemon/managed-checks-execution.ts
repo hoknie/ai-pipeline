@@ -19,6 +19,7 @@ export async function executionFixture(
     observationClock?: { epoch: string; now(): number };
     telemetry?: boolean;
     exitTelemetry?: boolean;
+    output?: { stdout: string; stderr: string };
     drain?(): Promise<void>;
     cleanup?(): Promise<void>;
   } = {},
@@ -31,8 +32,10 @@ export async function executionFixture(
   const reconciled: string[] = [];
   let aborts = 0;
   let releases = 0;
-  const stdout = 'stdout: café\nsecond diagnostic line\n';
-  const stderr = 'stderr: failure detail\nlast diagnostic line\n';
+  const { stdout, stderr } = setup.output ?? {
+    stdout: 'stdout: café\nsecond diagnostic line\n',
+    stderr: 'stderr: failure detail\nlast diagnostic line\n',
+  };
   const inputs: VerificationInputsProvider = {
     async acquire(state, group) {
       return {
@@ -96,8 +99,16 @@ export async function executionFixture(
           };
           signal.addEventListener('abort', abort, { once: true });
           try {
-            await output('stdout', Buffer.from(stdout));
-            await output('stderr', Buffer.from(stderr));
+            for (const [stream, text] of [
+              ['stdout', stdout],
+              ['stderr', stderr],
+            ] as const) {
+              const bytes = Buffer.from(text);
+              // Model real supervisor frames; the output port refuses callbacks over 64 KiB.
+              for (let offset = 0; offset < bytes.length; offset += 16_384) {
+                await output(stream, bytes.subarray(offset, offset + 16_384));
+              }
+            }
             const exit = await result;
             await setup.drain?.();
             return exit;

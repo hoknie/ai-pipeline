@@ -164,6 +164,7 @@ describe('OpenCode model options in the specialist form', () => {
         kilo: { tools: [], skills: [] },
         cline: { tools: [], skills: [] },
         copilot: { tools: [], skills: [] },
+        pi: { tools: [], skills: [] },
       },
     });
     const openPage = open(

@@ -5,7 +5,6 @@ import type { Database } from '../../../platform/sqlite/index.ts';
 import type { RegistryService } from '../../repos/services/index.ts';
 import { directoryName } from '../../repos/types/index.ts';
 import type { ConfigService } from '../../swarm-config/services/index.ts';
-import { findPipeline } from '../../swarm-config/types/index.ts';
 import type { TagCatalogService } from '../../tags/services/index.ts';
 import { cleanName, defaultTagColor, tagNamed, type Tag } from '../../tags/types/index.ts';
 import {
@@ -112,10 +111,12 @@ export class QueueProjects {
     const name =
       params.tag === undefined || params.tag.trim() === '' ? null : cleanName(params.tag);
     const color = name === null ? null : this.sharedColor(roots, name);
+    const checked = new Map<string, ItemFields>();
     for (const root of roots) {
-      const provider = this.dependencies.items.providerFor(root, params.provider);
+      const provider = items.providerFor(root, params.provider);
       const task = fields({ ...params, provider, task: texts.get(root) ?? params.task, after });
-      await this.checkProject(root, params, task, moment);
+      const managedTemplate = await this.checkProject(root, params, task, moment);
+      checked.set(root, { ...task, managedTemplate });
     }
 
     const snapshots = new Map(roots.map((root) => [root, structuredClone(store.of(root))]));
@@ -141,13 +142,7 @@ export class QueueProjects {
           let id = queueItemId(moment, randomInt(36 ** 3));
           while (used.has(id) || store.findItem(id)) id = queueItemId(moment, randomInt(36 ** 3));
           used.add(id);
-          const provider = items.providerFor(root, params.provider);
-          const task = fields({
-            ...params,
-            provider,
-            task: texts.get(root) ?? params.task,
-            after: waits,
-          });
+          const task = { ...checked.get(root)!, after: waits };
           const item = addItem(
             queue,
             { ...task, tags: taskTags.inherit(queue, own, waits, task.inheritTags) },
@@ -182,11 +177,21 @@ export class QueueProjects {
     params: QueueAddProjectsRequest,
     task: ItemFields,
     moment: number,
-  ): Promise<void> {
+  ) {
     const { store, registry } = this.dependencies;
     const label = this.labelOf(root);
     registry.requireEnabled(root);
-    await this.ensureIn(root, label, params);
+    const managedTemplate = await this.inProject(label, () =>
+      this.dependencies.items.ensureItem(
+        root,
+        task.pipeline,
+        task.variant,
+        task.skip,
+        task.provider,
+        {},
+        true,
+      ),
+    );
     await this.inProject(label, () =>
       ensureDeliveryTarget(
         this.dependencies.config,
@@ -198,6 +203,7 @@ export class QueueProjects {
     );
     refuseDuplicate(store.of(root), task, params.allowDuplicate, ` of project \`${label}\``);
     await this.inProject(label, () => this.checkNewItem(store.of(root), task, moment));
+    return managedTemplate;
   }
 
   /** Runs the checks of `addItem` on a copy of the queue: nothing changes. */
@@ -224,26 +230,6 @@ export class QueueProjects {
       if (isRejected(error)) throw rejected(`${errorMessage(error)} in project \`${label}\``);
       throw error;
     }
-  }
-
-  /** The pipeline, the variant, the provider and the skipped steps must exist in the configuration of the project. */
-  private async ensureIn(
-    root: string,
-    label: string,
-    params: QueueAddProjectsRequest,
-  ): Promise<void> {
-    if (!findPipeline(this.dependencies.config.load(root), params.pipeline)) {
-      throw rejected(`unknown pipeline \`${params.pipeline}\` in project \`${label}\``);
-    }
-    await this.inProject(label, () =>
-      this.dependencies.items.ensureItem(
-        root,
-        params.pipeline,
-        params.variant,
-        params.skip,
-        params.provider,
-      ),
-    );
   }
 
   /** The text of the item of every project: the shared task and the note of the project, if any. */

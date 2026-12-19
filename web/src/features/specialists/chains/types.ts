@@ -1,7 +1,7 @@
 import type { ChainMode, ReasoningEffort } from '../../../shared/api/types.ts';
 
 export type SpecialistRuntimeName =
-  'claude' | 'opencode' | 'agy' | 'codex' | 'kilo' | 'cline' | 'copilot';
+  'claude' | 'opencode' | 'agy' | 'codex' | 'kilo' | 'cline' | 'copilot' | 'pi';
 
 export interface ChainRuntimeDraft {
   runtime: SpecialistRuntimeName;

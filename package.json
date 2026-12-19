@@ -4,7 +4,25 @@
   "description": "aip: local orchestrator for a swarm of AI agents (Claude Code, OpenCode)",
   "type": "module",
   "aip": {
-    "workerChecks": "affected"
+    "workerChecks": "affected",
+    "regressionTests": [
+      {
+        "when": "src/feature/runs/types/review/",
+        "test": "test/feature/runs/review/cases.test.ts"
+      },
+      {
+        "when": "src/feature/runs/machine/review/",
+        "test": "test/feature/runs/review/cases.test.ts"
+      },
+      {
+        "when": "src/feature/runs/machine/unit-plan/",
+        "test": "test/feature/runs/unit-plan-review-regressions.test.ts"
+      },
+      {
+        "when": "src/feature/runs/machine/variant/",
+        "test": "test/feature/runs/variant-switch.test.ts"
+      }
+    ]
   },
   "license": "MIT",
   "repository": {
@@ -31,6 +49,7 @@
   "scripts": {
     "prepack": "npm run build",
     "build": "tsc -p tsconfig.build.json && vite build --config web/vite.config.ts",
+    "qa:browser": "node scripts/qa-browser.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p web/tsconfig.json",
     "test": "vitest run --project unit --project web --maxWorkers=3 && AIP_E2E=golden vitest run --project e2e --maxWorkers=3",
     "test:full": "vitest run --project unit --project web --maxWorkers=3 && vitest run --project e2e --maxWorkers=3",

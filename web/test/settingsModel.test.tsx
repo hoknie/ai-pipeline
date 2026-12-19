@@ -36,6 +36,7 @@ const catalog = (claude = {}) =>
         kilo: { models: [], error: null },
         cline: { models: [], error: null },
         copilot: { models: [], error: null },
+        pi: { models: [], error: null },
       },
     }),
   );

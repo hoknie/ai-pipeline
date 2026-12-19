@@ -13,6 +13,9 @@ function overrideStep(step: Step, override: StepOverride): Step {
       ? { additionalPrompt: override.additionalPrompt }
       : {}),
     ...(override.agent ? { agent: { ...override.agent } } : {}),
+    ...(override.managedImplementation === undefined
+      ? {}
+      : { managedImplementation: override.managedImplementation }),
   };
 }
 

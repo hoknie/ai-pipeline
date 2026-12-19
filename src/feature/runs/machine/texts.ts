@@ -20,8 +20,11 @@ export function questionsText(questions: readonly HumanQuestion[]): string {
 }
 
 /** The question of a human review: the finished step and what its specialist reported. */
-export function reviewQuestion(stepLabel: string, summary: string): string {
-  return `Step \`${stepLabel}\` is done and waits for your review. Summary:\n${summary.trim()}\n\nAnswer to accept, or describe what to change.`;
+export function reviewQuestion(stepLabel: string, summary: string, managed = false): string {
+  const instructions = managed
+    ? 'Answer `approve` to accept, or `request changes: <what to change>` to send it back.'
+    : 'Answer to accept, or describe what to change.';
+  return `Step \`${stepLabel}\` is done and waits for your review. Summary:\n${summary.trim()}\n\n${instructions}`;
 }
 
 export function lastSummary(group: Group): string {

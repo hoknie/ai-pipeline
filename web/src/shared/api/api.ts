@@ -7,6 +7,7 @@ import { webhooksApi, type WebhooksApi } from './integrations/webhooksApi.ts';
 import { queueApi, type QueueApi, type QueueSettingsPatch } from './queueApi.ts';
 import { runActionsApi, type RunActionsApi } from './runActionsApi.ts';
 import { runsApi, type RunsApi } from './runsApi.ts';
+import { managedApi, type ManagedApi } from './runs/managedApi.ts';
 import { statsApi, type StatsApi } from './statsApi.ts';
 import { systemApi, type SystemApi } from './systemApi.ts';
 import {
@@ -30,6 +31,7 @@ export type { UploadedFile } from './catalog/attachmentsApi.ts';
 export interface Api
   extends
     RunsApi,
+    ManagedApi,
     RunActionsApi,
     QueueApi,
     SystemApi,
@@ -54,6 +56,7 @@ function bound(repository: string | null): Api {
     forRepository: (next) => (next === repository ? api : bound(next)),
     repository,
     ...runsApi(),
+    ...managedApi,
     ...runActionsApi(),
     ...queueApi((path) => withRepository(path, repository)),
     ...systemApi(),

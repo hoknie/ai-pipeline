@@ -109,6 +109,33 @@ describe('a message to a running attempt', () => {
     ).toThrow('attempt 1 is not running');
   });
 
+  it.each(['pi', 'opencode'] as const)(
+    'stops %s after accepting the report and waits for exit',
+    (runtime) => {
+      const state = started();
+      const a = runningAttempt(state);
+      a.runtime = runtime;
+      const event = {
+        kind: 'report',
+        group: 'group-1',
+        seq: a.seq,
+        report: { verdict: 'done', summary: 'done', feedback: null },
+      } as const;
+      expect(transition(state, event, 2500)).toEqual([
+        {
+          kind: 'stop_attempt',
+          run: state.run.id,
+          group: 'group-1',
+          seq: a.seq,
+          afterReport: true,
+        },
+      ]);
+      expect(a.status).toBe('running');
+      expect(() => transition(state, event, 2501)).toThrow(/already reported/);
+      exit(state);
+      expect(a.status).toBe('finished');
+    },
+  );
   it('refuses a message to an attempt that already reported', () => {
     const state = started();
     const seq = runningAttempt(state).seq;

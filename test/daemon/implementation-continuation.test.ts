@@ -1,9 +1,13 @@
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import { controlledLaunch } from './implementation-supervisor.ts';
 import { git, settle, until } from './harness.ts';
+import { singleUnitScope } from '../../src/feature/runs/types/index.ts';
+import { executionFixture } from './managed-checks-execution.ts';
+import { heldImplementation, progressConfig, value, worker } from './managed-checks-helpers.ts';
+import { closeChain } from './unit-plan-chain.helpers.ts';
 import { writeConfigDirectory } from '../fixtures/config.ts';
 import {
   codeCalls,
@@ -68,7 +72,134 @@ vi.mock('../../src/feature/agents/services/supervisor.ts', async (original) => {
   };
 });
 
+async function measureContinuation(history: 'short' | 'long' | 'lost') {
+  let now = 1_000_000;
+  const f = await executionFixture(progressConfig, null, {
+    now: () => now,
+    environment: { AIP_FAKE_CONTROLLED_TREE: '1', AIP_FAKE_FIRST_SESSION_ID: 'session-1' },
+  });
+  const { h } = f;
+  let client: Awaited<ReturnType<typeof worker>> | undefined;
+  try {
+    const { state, group, attempt, token } = await heldImplementation(h, 1, true, 'observe');
+    const runId = state.run.id;
+    const call = codeCalls(h)[0]!;
+    await until('original session saved', () => attempt.sessionId === call.sessionId);
+    for (const [name, text] of Object.entries(retained)) writeFileSync(join(call.cwd, name), text);
+    const marker = 'Irrelevant transcript marker Ω';
+    const historicalText = marker.repeat(history === 'short' ? 1 : 1000);
+    appendFileSync(
+      call.historyFile,
+      `${JSON.stringify({ role: 'assistant', content: historicalText })}\n`,
+    );
+    const db = new DatabaseSync(join(call.home, 'opencode.db'));
+    try {
+      db.prepare('INSERT INTO message VALUES (?, ?, ?)').run(
+        'old-msg',
+        call.sessionId,
+        '{"role":"assistant"}',
+      );
+      db.prepare('INSERT INTO part VALUES (?, ?, ?, ?)').run(
+        'old-part',
+        'old-msg',
+        call.sessionId,
+        JSON.stringify({ type: 'text', text: historicalText }),
+      );
+    } finally {
+      db.close();
+    }
+    client = await worker(h, token);
+    const scope = singleUnitScope(state, group, attempt)!;
+    const { receiptId } = value<{ receiptId: string }>(
+      await client.call('request', {
+        checkId: 'gate',
+        singleUnit: scope,
+      }),
+    );
+    await f.finish(0, 1);
+    await until('failed receipt sealed', () => f.releases === 1);
+    const readOutput = { receiptId, stream: 'stdout', offset: 0, limit: 65_536 };
+    const original = value(await client.call('read_output', readOutput));
+    const receipts = structuredClone(state.verificationReceipts);
+    const writer = writerFor(h, 0);
+    if (history === 'lost') unlinkSync(join(call.home, 'opencode.db'));
+    now += 2000;
+    await expire(h, runId, attempt.seq);
+    await until('timeout revokes writer', () => writer.stopped);
+    writer.allowExit();
+    await until(
+      'CLI exit leaves the tree barrier',
+      () => !!group.singleUnit?.admissions[0]?.pendingExit,
+    );
+    expect(codeCalls(h)).toHaveLength(1);
+    expect((await client.call('read_output', readOutput)).isError).toBe(true);
+    await expect(
+      h.call('report', {
+        token,
+        singleUnit: scope,
+        verdict: 'done',
+        summary: 'Retired attempt',
+      }),
+    ).rejects.toThrow();
+    await writer.proveExit();
+    await until('one new writer after tree exit', () => codeCalls(h).length === 2);
+    const resumed = codeCalls(h)[1]!;
+    expect(resumed).toMatchObject({
+      cwd: call.cwd,
+      resume: history === 'lost' ? null : call.sessionId,
+    });
+    expect(resumed.workerToken).not.toBe(token);
+    if (history === 'lost') expect(resumed.home).not.toBe(call.home);
+    else expect(resumed.home).toBe(call.home);
+    const payload = `${resumed.prompt}\n${resumed.message}`;
+    const encoded = payload
+      .split('\n')
+      .find((line) => line.startsWith('{"version":1,"provenance":'));
+    expect(encoded).toBeDefined();
+    expect(JSON.parse(encoded!)).toMatchObject({
+      provenance: { mode: history === 'lost' ? 'full' : 'delta' },
+      facts: { checks: [{ receiptId, outcome: 'failed' }] },
+    });
+    if (history === 'lost') expect(payload).toContain(group.task);
+    expect(payload).not.toContain(marker);
+    expect(payload).not.toContain(token);
+    expect(state.verificationReceipts).toEqual(receipts);
+    expect(f.starts).toBe(1);
+    expect(group.singleUnit?.continuation?.continuations).toBe(1);
+    for (const [name, text] of Object.entries(retained))
+      expect(readFileSync(join(resumed.cwd, name), 'utf8')).toBe(text);
+    const currentClient = await worker(h, resumed.workerToken);
+    try {
+      expect(value(await currentClient.call('read_output', readOutput))).toEqual(original);
+    } finally {
+      await currentClient.close();
+    }
+    return {
+      historyBytes: Buffer.byteLength(historicalText),
+      sentBytes: Buffer.byteLength(resumed.prompt) + Buffer.byteLength(resumed.message),
+      initialBytes: Buffer.byteLength(call.prompt) + Buffer.byteLength(call.message),
+    };
+  } finally {
+    try {
+      await client?.close();
+    } finally {
+      await closeChain(h);
+    }
+  }
+}
+
 describe('implementation continuation through IPC and controlled fake-runtime tree proof', () => {
+  it('P10-R03: unchanged recovery sends no additional bytes when unrelated history grows', async () => {
+    const short = await measureContinuation('short');
+    const long = await measureContinuation('long');
+    const lost = await measureContinuation('lost');
+    expect(long.historyBytes).toBe(short.historyBytes * 1000);
+    expect(long.sentBytes).toBe(short.sentBytes);
+    expect(lost.initialBytes).toBeGreaterThan(0);
+    expect(lost.sentBytes).toBeGreaterThan(0);
+    console.info('P10 fake dispatch UTF-8 bytes (prompt + message)', { short, long, lost });
+  }, 45_000);
+
   it('retains dirty bytes, fences CLI exit, resumes exactly once, and persists the exhausted wallet', async () => {
     const f = await continuationFixture();
     const { h } = f;

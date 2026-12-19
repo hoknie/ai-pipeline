@@ -21,6 +21,7 @@ import {
 } from './unit-plan-chain.helpers.ts';
 import {
   escalationConfig,
+  escalationEnvironment,
   failSecondUnit,
   startPlan,
   task,
@@ -130,7 +131,7 @@ describe('unit-scoped escalation through the worker MCP and daemon', () => {
     'does not authorize another writer after partial usage on writer %i',
     async (index) => {
       const f = await executionFixture(escalationConfig, null, {
-        environment: { AIP_FAKE_CONTROLLED_TREE: '1' },
+        environment: escalationEnvironment,
         now: () => 1_000_000,
       });
       try {
@@ -172,7 +173,7 @@ describe('unit-scoped escalation through the worker MCP and daemon', () => {
       let now = 1_000_000;
       const sequence = scenario !== 'single chain';
       const f = await executionFixture(sequence ? sequenceConfig : escalationConfig, null, {
-        environment: { AIP_FAKE_CONTROLLED_TREE: '1' },
+        environment: escalationEnvironment,
         now: () => now,
       });
       const { h } = f;
@@ -322,7 +323,7 @@ describe('unit-scoped escalation through the worker MCP and daemon', () => {
 
   it('keeps the provider pin when no candidate route matches and charges nothing', async () => {
     const f = await executionFixture(escalationConfig, null, {
-      environment: { AIP_FAKE_CONTROLLED_TREE: '1' },
+      environment: escalationEnvironment,
       now: () => 1_000_000,
     });
     try {

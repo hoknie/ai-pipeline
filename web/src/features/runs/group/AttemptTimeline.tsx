@@ -1,8 +1,11 @@
 import type { Api } from '../../../shared/api/api.ts';
 import type { AttemptView } from '../../../shared/api/types.ts';
 import { useTranslation } from 'react-i18next';
+import type { ManagedStepView } from '../../../../../src/feature/runs/types/index.ts';
 
 import { Attempt } from './Attempt.tsx';
+import type { EvidenceHref } from './managed/evidence.ts';
+import { ReceiptList } from './managed/ReceiptList.tsx';
 
 /** Attempts of a group as a vertical timeline. */
 export function AttemptTimeline({
@@ -18,6 +21,9 @@ export function AttemptTimeline({
   retryable,
   onRetry,
   onMessage,
+  addressed = false,
+  managed,
+  evidenceHref,
 }: {
   api: Api;
   runId: string;
@@ -33,6 +39,9 @@ export function AttemptTimeline({
   onRetry: () => void;
   /** Opens the message to the specialist; offered for the running last attempt. */
   onMessage?: () => void;
+  addressed?: boolean;
+  managed?: ManagedStepView | null;
+  evidenceHref?: EvidenceHref | undefined;
 }) {
   const { t } = useTranslation();
   if (attempts.length === 0)
@@ -47,6 +56,7 @@ export function AttemptTimeline({
           group={group}
           attempt={attempt}
           initiallyOpen={attempt.seq === openSeq}
+          addressed={addressed && attempt.seq === openSeq}
           rawLog={attempt.seq === lastSeq ? rawLog : null}
           onlyReplies={onlyReplies}
           showJson={showJson}
@@ -58,7 +68,21 @@ export function AttemptTimeline({
           !attempt.interrupting
             ? { onMessage }
             : {})}
-        />
+        >
+          {managed?.step === attempt.stepId ? (
+            <section
+              aria-label={t('managedRun.receipts')}
+              className="grid min-w-0 gap-2 border-t p-3"
+            >
+              <h4 className="text-sm font-medium">{t('managedRun.receipts')}</h4>
+              <ReceiptList
+                checks={managed.checks.filter((check) => check.attempt === attempt.seq)}
+                step={attempt.stepId}
+                href={evidenceHref}
+              />
+            </section>
+          ) : null}
+        </Attempt>
       ))}
     </ol>
   );

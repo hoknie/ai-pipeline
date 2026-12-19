@@ -14,6 +14,8 @@ export interface VerificationLogsPort {
       redactionSafe: boolean;
     },
   ): Promise<string>;
+  /** Release an unused allocation when admission never committed. */
+  discardUnused(logRef: string): void;
   append(logRef: string, stream: VerificationLogStream, bytes: Uint8Array): Promise<void>;
   seal(
     logRef: string,

@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { FieldError } from '../../../../shared/api/types.ts';
@@ -160,12 +161,13 @@ export function StepFields(props: StepCardProps) {
   );
 }
 
-export function StepCard(props: StepCardProps) {
+export function StepCard(props: StepCardProps & { children?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <li aria-label={t('pipelines.step', { index: props.index + 1 })}>
       <Card className="flex flex-col gap-2 p-3">
         <StepFields {...props} />
+        {props.children}
       </Card>
     </li>
   );

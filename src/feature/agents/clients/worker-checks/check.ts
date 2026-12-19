@@ -9,8 +9,11 @@ import {
 } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { z } from 'zod';
+import { regressionTargets } from './regressions.ts';
+import { randomUUID } from 'node:crypto';
+import { readScenarios } from './scenarios.ts';
 import { digest, snapshot } from './inputs.ts';
-import { readResult, saveResult } from './history.ts';
+import { readResult, saveResult, recordFailure } from './history.ts';
 import { captureOutput, showOutput } from './output.ts';
 
 const policy = z.object({
@@ -20,6 +23,10 @@ const policy = z.object({
   stopAt: z.number().int().positive(),
 });
 type Policy = z.infer<typeof policy>;
+
+export function feedbackPolicy(raw: string) {
+  return policy.extend({ deadline: z.number().int().positive() }).parse(JSON.parse(raw));
+}
 
 function refuse(): never {
   throw new Error(
@@ -73,14 +80,29 @@ function acquire(lock: string) {
   writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
 }
 
-function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
-  const { root, base, history, stopAt } = config;
-  if (args[0]?.startsWith('--aip-output')) showOutput(history, args);
-  const selected = targets(args, root);
-  const target = JSON.stringify([...selected.options, ...selected.files]);
-  if (target.length > 4096) refuse();
-  const inputs = snapshot(root, base);
-  const key = digest([
+function selection(config: Policy, args: string[]) {
+  const selected = targets(args, config.root);
+  if (selected.options.length) return selected;
+  const extra = regressionTargets(config.root, config.base).filter(
+    (path) => !selected.files.includes(path),
+  );
+  if (!extra.length) return selected;
+  if (extra.length + selected.files.length > 8)
+    throw Error(
+      'More than eight targets with pinned regressions: ' +
+        JSON.stringify(extra) +
+        '. Use smaller batches or a project filter and verify pinned tests separately.',
+    );
+  const combined = targets(['run', ...selected.files, ...extra], config.root);
+  console.error(
+    '[aip] Pinned regression targets (still subject to --changed): ' + JSON.stringify(extra),
+  );
+  return combined;
+}
+
+function resultKey(inputs: string, target: string, env: NodeJS.ProcessEnv) {
+  return digest([
+    'scenario-summary-v1',
     inputs,
     target,
     process.version,
@@ -89,6 +111,16 @@ function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
       .filter(([k]) => k.endsWith('_BROWSER') || k === 'PLAYWRIGHT_BROWSERS_PATH')
       .sort(),
   ]);
+}
+
+function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
+  const { root, base, history, stopAt } = config;
+  if (args[0]?.startsWith('--aip-output')) showOutput(history, args);
+  const selected = selection(config, args);
+  const target = JSON.stringify([...selected.options, ...selected.files]);
+  if (target.length > 4096) refuse();
+  const inputs = snapshot(root, base);
+  const key = resultKey(inputs, target, env);
   mkdirSync(history, { recursive: true, mode: 0o700 });
   const file = join(history, key + '.json');
   const lock = file + '.lock';
@@ -96,6 +128,10 @@ function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
   const previous = readResult(file);
   if (previous && previous.inputs === inputs && previous.target === target) {
     unlinkSync(lock);
+    if (previous.summary) {
+      recordFailure(file, target, previous.exit, previous.summary);
+      console.error(previous.summary);
+    }
     if (previous.output) console.error('[aip] Saved diagnostics: --aip-output=' + key + ':0');
     console.error(
       '[aip] Reused targeted Vitest exit ' + previous.exit + ' for identical inputs: ' + target,
@@ -107,6 +143,7 @@ function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
     unlinkSync(lock);
     throw new Error('Report reserve reached. Save progress and send swarm_report now.');
   }
+  const report = join(history, randomUUID() + '.vitest.json');
   process.argv.splice(
     2,
     Infinity,
@@ -116,6 +153,9 @@ function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
     '--changed=' + base,
     '--passWithNoTests=false',
     '--maxWorkers=1',
+    '--reporter=default',
+    '--reporter=json',
+    '--outputFile.json=' + report,
   );
   console.error(
     '[aip] Targeted Vitest only. ' + Math.floor(left / 1000) + 's until report reserve.',
@@ -128,17 +168,25 @@ function begin(config: Policy, args: string[], env: NodeJS.ProcessEnv) {
   process.on('exit', (exit) => {
     clearTimeout(timer);
     try {
+      const failure = exit && exit !== 124 ? saveOutput() : undefined;
+      if (failure) recordFailure(file, target, exit, failure.summary);
       if (exit !== 124 && snapshot(root, base) === inputs)
         saveResult(file, {
           inputs,
           target,
           exit,
           finished: Date.now(),
-          output: exit ? saveOutput() : undefined,
+          scenarios: readScenarios(report),
+          ...failure,
         });
     } catch {
       console.error('[aip] Unable to preserve targeted check result.');
     } finally {
+      try {
+        unlinkSync(report);
+      } catch {
+        /* Aborted before the reporter wrote a result. */
+      }
       unlinkSync(lock);
     }
   });

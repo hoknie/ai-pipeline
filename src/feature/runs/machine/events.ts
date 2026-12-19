@@ -27,7 +27,7 @@ import type {
 export type Effect =
   | { kind: 'run_unit_final'; run: string; group: string; seq: number }
   | { kind: 'start_attempt'; run: string; group: string; seq: number }
-  | { kind: 'stop_attempt'; run: string; group: string; seq: number }
+  | { kind: 'stop_attempt'; run: string; group: string; seq: number; afterReport?: true }
   | { kind: 'commit'; run: string; group: string; stepId: string; summary: string; seq?: number }
   /** Commits the result of the split step into the ref of the run, before the groups start. */
   | { kind: 'commit_split'; run: string; stepId: string; summary: string }
@@ -85,6 +85,13 @@ export type DeliveryResult =
   | { kind: 'failed'; message: string };
 
 export type Event =
+  | {
+      kind: 'operator_strategy';
+      group: string;
+      step: string;
+      parentRevision: string;
+      reason: string;
+    }
   | {
       kind: 'attempt_observation';
       group: string;
@@ -170,6 +177,7 @@ export type Event =
   | { kind: 'commit_failed'; group: string; message: string; seq?: number }
   | {
       kind: 'commit_succeeded';
+      reviewHead?: string;
       group: string;
       seq: number;
       submission?: import('../types/unit-plan/model.ts').UnitSubmission;
@@ -192,7 +200,7 @@ export type Event =
   | { kind: 'variant_set'; variant: string; config: ResolvedConfig }
   /** The provider of the run changes; null: none. The service has checked that it is known. */
   | { kind: 'provider_set'; provider: string | null }
-  | { kind: 'hold'; hold: RunHold | null }
+  | { kind: 'hold'; hold: RunHold | null; operator?: true }
   /** An observer takes the incident; `specialist` is its profile and `pacing` the settings of the window at this moment. */
   | {
       kind: 'repair_start';
@@ -213,6 +221,7 @@ export type Event =
 /** What a transition works on: the run, the clock, the collected effects and two flags. */
 export interface Ctx {
   readonly verification?: VerificationReportContext;
+  readonly unavailableRuntimes?: ReadonlySet<string>;
   readonly state: RunState;
   readonly now: number;
   readonly effects: Effect[];

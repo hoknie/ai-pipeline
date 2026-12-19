@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../../../../shared/api/api.ts';
 import { liveTopics } from '../../../../shared/api/live/topics.ts';
+import type { Connection } from '../../../../shared/api/stream.ts';
 import { useConfirm } from '../../../../shared/ui/overlays/confirm.tsx';
 import { notifySuccess } from '../../../../shared/lib/browser/notify.ts';
 import type { GroupRow, GroupView, RunView, SystemStepRow } from '../../../../shared/api/types.ts';
 import { stepOfGroup, useSkipStep } from '../../header/skipStep.tsx';
+import type { ManagedRead } from '../managed/useManagedStep.ts';
 import { taskProgress } from '../taskProgress.ts';
 import { useGroupSpec } from '../useGroupSpec.ts';
 import type { Capabilities } from './capabilities.ts';
@@ -19,27 +21,74 @@ export function useGroupView(
   runId: string,
   slug: string,
   onError: (message: string) => void,
+  connection?: Connection,
 ) {
-  const [loaded, setLoaded] = useState<{ runId: string; slug: string; view: GroupView } | null>(
-    null,
-  );
+  const token = useMemo(() => ({ api, runId, slug, connection }), [api, runId, slug, connection]);
+  const [loaded, setLoaded] = useState<{
+    token: typeof token;
+    view: GroupView | null;
+    sample?: string;
+    failed: boolean;
+    fence: object;
+  } | null>(null);
   const watcher = useRef<ReturnType<typeof liveTopics.watch> | null>(null);
+  const confirmations = useRef<AbortController | null>(null);
+  const confirmationSignal = useCallback(
+    () => (confirmations.current ??= new AbortController()).signal,
+    [],
+  );
   useEffect(() => {
+    if (connection === 'reconnecting') return;
     const stop = liveTopics.watch(
       api,
       { kind: 'group', runId, group: slug },
-      (view) => setLoaded({ runId, slug, view }),
-      onError,
+      (view) => {
+        const sample = JSON.stringify(view);
+        setLoaded((before) => {
+          const fresh = before?.token === token && !before.failed;
+          // HTTP polling may allocate an identical view; this is not a new confirmation epoch.
+          if (fresh && before.sample === sample) return before;
+          return {
+            token,
+            view,
+            sample,
+            failed: false,
+            fence: fresh && before.view?.cancelRoute === view.cancelRoute ? before.fence : {},
+          };
+        });
+      },
+      (message) => {
+        // A now-invalid modal must not trap focus away from the local read retry.
+        confirmations.current?.abort();
+        confirmations.current = null;
+        setLoaded((before) => ({
+          token,
+          view: before?.token === token ? before.view : null,
+          failed: true,
+          fence: {},
+        }));
+        onError(message);
+      },
     );
     watcher.current = stop;
     return () => {
       watcher.current = null;
       stop();
     };
-  }, [api, runId, slug, onError]);
+  }, [api, runId, slug, onError, token, connection]);
   const refresh = useCallback(() => watcher.current?.refresh(), []);
-  const view = loaded?.runId === runId && loaded.slug === slug ? loaded.view : null;
-  return { view, refresh };
+  const view =
+    loaded?.token.api === api && loaded.token.runId === runId && loaded.token.slug === slug
+      ? loaded.view
+      : null;
+  const fence = loaded?.token === token && !loaded.failed ? loaded.fence : null;
+  return {
+    view,
+    refresh,
+    fence,
+    confirmationSignal,
+    groupReadFailed: loaded?.token === token && loaded.failed,
+  };
 }
 
 /** A request on the group: the buttons wait for it, a failure goes to the page. */
@@ -84,6 +133,7 @@ export function useGroupTabs(args: {
   version: string;
   view: GroupView | null;
   caps: Capabilities;
+  hasReceiptArtifacts: boolean;
   /** The run has attachments: the tab of them exists. */
   hasAttachments: boolean;
   /** The links of the run can be edited: the tab of them exists. */
@@ -112,7 +162,7 @@ export function useGroupTabs(args: {
   if (caps.changes) available.add('changes');
   if (spec?.design != null) available.add('design');
   if (spec?.tasks != null) available.add('tasks');
-  if (row.artifacts > 0) available.add('artifacts');
+  if (row.artifacts > 0 || args.hasReceiptArtifacts) available.add('artifacts');
   if (hasAttachments) available.add('attachments');
   if (hasLinks) available.add('links');
   const loaded = view !== null && (system || spec !== undefined);
@@ -138,6 +188,14 @@ export function useGroupSkip(
   return { skipper, skippable, canSkip };
 }
 
+/** Keep the legacy continuation out of managed implementation. */
+export function allowsLegacyGroupActions(row: Row, view: GroupView | null, managed: ManagedRead) {
+  if ('kind' in row) return true;
+  if (!view || view.unitPlan || view.singleUnit || managed.managed) return false;
+  // A selected step may resolve to managed even without a hint in the group projection.
+  return managed.scope === null || (!managed.stale && managed.result !== null);
+}
+
 /** Cancelling the group and marking its delivery as done, each after a confirmation. */
 export function useGroupCommands(args: {
   api: Api;
@@ -145,20 +203,39 @@ export function useGroupCommands(args: {
   row: Row;
   run: RunView | undefined;
   title: string;
+  legacyCancel: boolean;
+  cancelAllowed: boolean;
+  cancelFence: object | null;
+  confirmationSignal: () => AbortSignal;
   act: (work: () => Promise<unknown>, after?: () => void) => Promise<void>;
 }) {
-  const { api, runId, row, run, title, act } = args;
+  const { api, runId, row, run, title, legacyCancel, cancelAllowed, cancelFence, act } = args;
+  const { slug, step } = row;
   const { t } = useTranslation();
   const confirm = useConfirm();
+  const cancelTarget = useMemo(
+    () => (legacyCancel && cancelAllowed && cancelFence ? { api, runId, slug, step } : null),
+    [legacyCancel, cancelAllowed, cancelFence, api, runId, slug, step],
+  );
+  const currentCancelTarget = useRef<typeof cancelTarget>(null);
+  useLayoutEffect(() => {
+    currentCancelTarget.current = cancelTarget;
+    return () => {
+      currentCancelTarget.current = null;
+    };
+  }, [cancelTarget]);
   const cancelGroup = async () => {
+    if (!cancelTarget || currentCancelTarget.current !== cancelTarget) return;
     const yes = await confirm({
       title: t('runs.group.cancelTitle', { title }),
       description: t('runs.group.cancelDescription'),
       confirmLabel: t('runs.group.cancelGroup'),
       cancelLabel: t('runs.header.keep'),
       destructive: true,
+      signal: args.confirmationSignal(),
     });
-    if (yes)
+    // The group can become managed while the legacy confirmation dialog is open.
+    if (yes && currentCancelTarget.current === cancelTarget)
       await act(
         () => api.cancel(runId, row.slug),
         () => notifySuccess(t('runs.group.cancelled')),

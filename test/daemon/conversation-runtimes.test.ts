@@ -6,12 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { CODE_ONLY_CONFIG } from './harness.ts';
 import { run, start } from './control-harness.ts';
 
-const RUNTIMES = ['codex', 'kilo', 'cline', 'copilot'] as const;
+const RUNTIMES = ['codex', 'kilo', 'cline', 'copilot', 'pi'] as const;
 
 const configFor = (runtime: string, extra = '') =>
   CODE_ONLY_CONFIG.replace(
     'coder: { name: Coder }',
-    `coder: { name: C, runtime: ${runtime}${extra} }`,
+    `coder: { name: C, runtime: ${runtime}${runtime === 'pi' ? ', model: sol' : ''}${extra} }`,
   );
 
 interface Call {
@@ -50,6 +50,17 @@ describe.each(RUNTIMES)('%s execution', (runtime) => {
     expect(callsOf(h.fakeState)[0]?.worker?.args).toContain('--worker');
   });
 
+  it.runIf(runtime === 'pi')(
+    'stops after acknowledging the report even when the client would keep working',
+    async () => {
+      const h = await start(configFor(runtime));
+      h.script({ code: [{ realWorker: true, exitWaitFor: h.gate('never-release') }] });
+      const id = await run(h);
+      const view = await h.waitFor(id, (value) => value.finished);
+      expect(view.groups[0]?.status).toBe('merged');
+      expect(readFileSync(join(h.fakeState, 'worker.jsonl'), 'utf8')).toContain('"via":"mcp"');
+    },
+  );
   it('does not accept a successful process instead of a report', async () => {
     const h = await start(configFor(runtime));
     h.script({ code: [{ noReport: true }] });
@@ -72,7 +83,7 @@ describe.each(RUNTIMES)('%s execution', (runtime) => {
     expect(second?.resume).toBe(first?.sessionId);
     expect(second?.sessionId).toBe(first?.sessionId);
     // the fake read the real history file the first process wrote
-    expect(second?.historyBefore).toBe(1);
+    expect(second?.historyBefore).toBe(runtime === 'pi' ? 2 : 1);
     expect(second?.home).toBe(first?.home);
     // the worker of the first attempt is gone: a new token, a new server name
     expect(second?.workerToken).not.toBe(first?.workerToken);
@@ -218,7 +229,7 @@ describe('a chain from Codex to Copilot', () => {
   });
 });
 
-describe('the four CLIs next to the old ones', () => {
+describe('the optional CLIs next to the old ones', () => {
   it('runs a mixed pipeline of Claude and Copilot, and a chain on_error past a disabled runtime', async () => {
     const config = `swarm:
   max: 3

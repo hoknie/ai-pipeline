@@ -4,6 +4,7 @@ import {
   type Attempt,
   type Group,
   type RunState,
+  activeManagedStep,
   actionPointOf,
   attemptStepLabel,
   attemptVerdict,
@@ -170,6 +171,7 @@ export function groupView(
   const singleUnit = unitVisible ? singleUnitView(group) : undefined;
   const unitPlan = unitVisible ? groupUnitPlanView(state, group) : undefined;
   const continuation = unitVisible ? implementationContinuationView(state, group) : undefined;
+  const managedCancelStep = activeManagedStep(state, group);
   const attempts = group.attempts.map((attempt) => {
     const view = attemptView(
       state,
@@ -183,6 +185,10 @@ export function groupView(
   });
   return {
     runId: state.run.id,
+    ...(state.groups.includes(group) && (state.run.unitPlan || state.run.singleUnit)
+      ? { cancelRoute: managedCancelStep ? 'operator' : 'legacy' }
+      : {}),
+    ...(managedCancelStep ? { managedCancelStep } : {}),
     ...(singleUnit ? { singleUnit } : {}),
     ...(unitPlan ? { unitPlan } : {}),
     ...(continuation ? { implementationContinuation: continuation } : {}),

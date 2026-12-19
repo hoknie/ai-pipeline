@@ -1,3 +1,5 @@
+import { auditInstructions, designInstructions } from './audit.ts';
+import { caseInstructions, reviewerEvidence, reproductionPlan } from './cases.ts';
 import type { ReviewAssignment } from './protocol.ts';
 import type { StepInput } from '../step-input.ts';
 
@@ -7,6 +9,7 @@ export function reviewMessage(
   continuation?: StepInput['continuation'],
   envelope = false,
 ): string {
+  if (review.audit?.stage === 'design') return designInstructions;
   const common = [
     '## Managed review cycle',
     `Role: ${review.role}; reviewer step: ${review.reviewerStep}.`,
@@ -34,7 +37,7 @@ export function reviewMessage(
     );
   if (review.role === 'implementation' && (continuation || review.findings.length > 0))
     common.push(
-      'Continue from the existing worktree, session and saved progress. Start with the latest question or open findings and the affected paths. Reuse prior investigation. Reopen broader context only for missing facts, changed assumptions or regression risk. Check current code before relying on notes.',
+      'Continue from the existing worktree and saved progress. Start with the latest question or open findings and the affected paths. Reuse prior investigation. Reopen broader context only for missing facts, changed assumptions or regression risk. Check current code before relying on notes.',
     );
   if (!continuation && review.role === 'implementation')
     common.push(
@@ -45,19 +48,61 @@ export function reviewMessage(
     common.push(
       'The implementation/review loop has stalled. Do not repeat the old continue instruction. Identify the root cause and change the approach. Supply strategy: {summary, slices: [{title, acceptance}]}; preserve all original requirements, decompose into sequential testable slices, and specify the invariant and regression checks for each. Do not create new queue jobs or change settings.',
     );
+  if (review.protocol) common.push(caseInstructions(review));
+  appendFamilyInstructions(review, common);
+  if (review.audit) common.push(auditInstructions(review));
   // The canonical assignment remains intact for validation; projection is role-specific.
   const { implementation, strategy, ...assignment } = review;
+  if (envelope && review.role === 'implementation' && implementation?.risks?.length)
+    common.push(
+      'Prior risk IDs requiring current evidence: ' +
+        JSON.stringify(implementation.risks.map((r) => r.id)),
+    );
   const handoff = {
     ...assignment,
-    ...((review.role !== 'implementation' || !continuation) && implementation
-      ? { implementation }
-      : {}),
+    ...(review.protocol && review.role !== 'review'
+      ? implementation?.risks
+        ? {
+            priorRisks: implementation.risks.map(({ id, scenario, expected }) => ({
+              id,
+              scenario,
+              expected,
+            })),
+          }
+        : {}
+      : (review.role !== 'implementation' || !continuation) && implementation
+        ? { implementation: review.protocol ? reviewerEvidence(implementation) : implementation }
+        : {}),
     ...(!continuation || continuation.strategyChanged ? (strategy ? { strategy } : {}) : {}),
   };
   if (continuation)
     common.push(
       `Exact continuation of generation ${continuation.generation}, after attempt ${continuation.afterSeq}.`,
     );
-  if (!envelope) common.push(`Current handoff data:\n${JSON.stringify(handoff, null, 2)}`);
+  if (!envelope)
+    common.push(
+      `Current handoff data:\n${JSON.stringify(handoff, null, review.protocol ? undefined : 2)}`,
+    );
   return common.join('\n\n');
+}
+
+function appendFamilyInstructions(review: ReviewAssignment, common: string[]) {
+  if (review.role === 'implementation' && review.findings.length) {
+    common.push(reproductionPlan);
+    if (review.familyMatrix)
+      common.push(
+        'For every addressed ID including minor supply resolution.proof with before, neighbor and check (exact passed command or receiptId from implementation.checks). For plans or genuinely non-executable cases use staticReason instead, citing why and the exact trace. Group by identical cause within this unit, otherwise by finding ID. Exactly ONE resolution per group must also carry proof.matrix, an object with keys original, control, variant, transition, recovery. Each value is {test,before,after}: distinct named test with inputs, actual baseline observation, actual final observation. Original must change. Rows inherit proof.check; override with row.check for another passed command or receiptId. Keep short. Never invent execution.',
+      );
+  }
+  if (review.role === 'review') {
+    const owners = review.implementation?.resolutions
+      .filter((r) => r.proof?.matrix)
+      .map((r) => r.id);
+    if (owners?.length)
+      common.push(
+        'Supply review.familyChecks [{id,evidence}] exactly once per proof.matrix owner ' +
+          owners.join(', ') +
+          '. Independently verify baseline failure, original fix, controls, every sibling route, transition and retry. Look for an omitted route per cause. Cite actual assertions or explicit gaps. Keep separate closures for every resolved ID.',
+      );
+  }
 }

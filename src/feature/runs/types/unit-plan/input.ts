@@ -1,7 +1,7 @@
 import type { Run } from '../run.ts';
 import type { Group } from '../group.ts';
 import { planSourceRef } from './model.ts';
-import { groupPipeline } from '../../../swarm-config/types/index.ts';
+import { groupPipeline, managedReviewOf } from '../../../swarm-config/types/index.ts';
 import { runPipeline } from '../run.ts';
 
 /** Canonical source addresses are supplied by the daemon, never invented by a model. */
@@ -10,7 +10,7 @@ export function unitPlanInput(run: Run, group: Group): string {
   const plan = group.unitPlan;
   const unit = plan?.revision.units[plan.cursor];
   const pipeline = groupPipeline(run.config, runPipeline(run));
-  const reviewStep = pipeline.steps.find((step) => step.onReject?.goto === run.unitPlan!.stepId);
+  const reviewStep = managedReviewOf(pipeline.steps, run.unitPlan.stepId);
   const frozen = reviewStep && run.verificationPolicy?.pipelines[pipeline.id]?.[reviewStep.id];
   return (
     '\n\nExecutable unit plan (explicit snapshot opt-in):\n' +

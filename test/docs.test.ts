@@ -76,6 +76,25 @@ function anchor(heading: string): string {
 }
 
 describe('documentation examples', () => {
+  it('the documented review pipeline keeps text checks without verification opt-in', () => {
+    const feature = yamlBlocks('docs/configuration/review-cycles.md').find((block) =>
+      block.includes('escalation_specialist: coder-strong'),
+    );
+    expect(feature).toBeDefined();
+    const config = configFromFiles({
+      pipelines: { feature: feature! },
+      specialists: {
+        planner: 'name: Planner\npermissions: read\n',
+        coder: 'name: Coder\n',
+        reviewer: 'name: Reviewer\npermissions: read\n',
+        'coder-strong': 'name: Strong coder\n',
+      },
+    });
+    const review = findPipeline(config, 'feature')?.steps[2]?.onReject?.review;
+    expect(review?.requiredChecks).toEqual(['npm run check']);
+    expect(review?.verification).toBeUndefined();
+  });
+
   it('the OpenCode runtime example keeps the variant and base effort separate', () => {
     const reviewer = yamlBlocks('docs/configuration/runtimes.md').find((block) =>
       block.startsWith('name: OpenCode reviewer'),

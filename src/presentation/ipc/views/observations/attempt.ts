@@ -8,11 +8,18 @@ import { observationReferences } from './references.ts';
 import { escalationSource, escalationView } from './escalation.ts';
 
 /** Read-only projection; never backfills from logs or starts an effect. */
-export function observationsView(state: RunState, slug: string, seq?: number): ObservationsView {
+export function observationsView(
+  state: RunState,
+  slug: string,
+  seq?: number,
+  step?: string,
+): ObservationsView {
   const group = findGroup(state, slug);
   if (!group) throw rejected('observation scope not found');
   const attempt =
-    seq === undefined ? group.attempts.at(-1) : group.attempts.find((a) => a.seq === seq);
+    seq === undefined
+      ? group.attempts.findLast((a) => step === undefined || a.stepId === step)
+      : group.attempts.find((a) => a.seq === seq && (step === undefined || a.stepId === step));
   if (seq !== undefined && !attempt) throw rejected('observation scope not found');
   const enabled = state.run.progressObservations?.v === 1;
   const policy = state.run.implementationProgress;

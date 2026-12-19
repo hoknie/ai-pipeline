@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { ReactNode } from 'react';
 
 import type { ConfigEditorResponse, FieldError } from '../../../../shared/api/types.ts';
 import type { SpecialistOption } from '../../../../shared/lib/specialistLabels.ts';
@@ -31,6 +32,7 @@ export interface OverrideCardProps {
   disabled: boolean;
   errors: FieldError[];
   onChange: (next: OverrideDraft) => void;
+  children?: ReactNode;
 }
 
 type PromptState = 'keep' | 'own' | 'remove';
@@ -149,6 +151,7 @@ export function StepOverrideCard(props: OverrideCardProps) {
         />
         <Errors errors={fields.on('additional_prompt')} />
         <Errors errors={errors.filter((error) => !known.has(lastKey(error.path)))} />
+        {props.children}
       </Card>
     </li>
   );

@@ -9,6 +9,7 @@ import { createAgyRuntime } from '../../../src/feature/agents/clients/agy/index.
 import { createClineRuntime } from '../../../src/feature/agents/clients/cline/index.ts';
 import { createCodexRuntime } from '../../../src/feature/agents/clients/codex/index.ts';
 import { createCopilotRuntime } from '../../../src/feature/agents/clients/copilot/index.ts';
+import { createPiRuntime } from '../../../src/feature/agents/clients/pi/index.ts';
 import { createKiloRuntime } from '../../../src/feature/agents/clients/kilo/index.ts';
 import { createClaudeRuntime } from '../../../src/feature/agents/clients/claude/index.ts';
 import { defaultRuntimes } from '../../../src/feature/swarm-config/types/index.ts';
@@ -101,6 +102,7 @@ const NEW_FACTORIES = {
   kilo: createKiloRuntime,
   cline: createClineRuntime,
   copilot: createCopilotRuntime,
+  pi: createPiRuntime,
 };
 
 describe('AgentsService.models', () => {

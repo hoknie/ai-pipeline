@@ -380,11 +380,18 @@ describe('webhook test, log, redeliver', () => {
 
   it('a slow test call is not picked up by the dispatcher meanwhile', async () => {
     const { h, hook, id } = await hooked({ enable: false });
-    hook.answers.push({ status: 500, delayMs: 300 });
+    const response = Promise.withResolvers<void>();
+    hook.answers.push({ status: 500, gate: response.promise });
     const pending = h.notifications.webhooks.test(id);
-    await hook.waitFor(1);
-    await h.notifications.dispatcher.flush();
-    h.notifications.dispatcher.wake();
+    try {
+      await hook.waitFor(1);
+      await h.notifications.dispatcher.flush();
+      h.notifications.dispatcher.wake();
+      await h.notifications.dispatcher.idle();
+      expect(hook.received).toHaveLength(1);
+    } finally {
+      response.resolve();
+    }
     const result = await pending;
     expect(result).toMatchObject({ ok: false, statusCode: 500 });
     await after(h, HOUR);

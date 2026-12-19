@@ -16,8 +16,7 @@ import {
   isRepairGroup,
   isResolveGroup,
   isTerminal,
-  nextUnskipped,
-  reviewStep,
+  nextAfterSkip,
   runPipeline,
   stepStates,
   stepsOf,
@@ -25,7 +24,7 @@ import {
 import { finishDelivery, finishMessageGroup } from './delivery-flow.ts';
 import type { ActionOutcome, Ctx, Effect } from './events.ts';
 import { failRepair } from './repair.ts';
-import { managedRejection, skipReviewRepair } from './review/cycle.ts';
+import { followingStep, managedRejection, skipReviewRepair } from './review/cycle.ts';
 
 export function groupOf(m: Ctx, slug: string): Group {
   const group = findGroup(m.state, slug);
@@ -93,18 +92,10 @@ export function enqueueMerge(m: Ctx, group: Group, updateOnConflict: boolean): v
 }
 
 export function advanceStep(m: Ctx, group: Group, current: number): void {
-  const next = current + 1;
-  if (next < stepsOf(m.state.run, group).length) {
-    group.status = 'queued';
-    group.pending = {
-      ...freshPending(next),
-      ...(reviewStep(m.state.run, group, stepsOf(m.state.run, group)[next]!.id)
-        ? { managedResume: true }
-        : {}),
-    };
-  } else {
-    enqueueMerge(m, group, false);
-  }
+  const pending = followingStep(m, group, current);
+  if (!pending) return enqueueMerge(m, group, false);
+  group.status = 'queued';
+  group.pending = pending;
 }
 
 export function rejectedStep(m: Ctx, group: Group, attempt: Attempt, feedback: string): void {
@@ -123,7 +114,13 @@ export function rejectedStep(m: Ctx, group: Group, attempt: Attempt, feedback: s
   }
   if (managedRejection(m, group, attempt, feedback)) return;
   if (onReject === null) {
-    askHuman(group, attempt.stepIndex, feedback, null);
+    askHuman(
+      group,
+      attempt.stepIndex,
+      feedback,
+      null,
+      attempt.specialist === 'qa' ? 'request' : null,
+    );
     return;
   }
   const rounds = (group.rejections[attempt.stepId] ?? 0) + 1;
@@ -267,7 +264,7 @@ export function skipAhead(m: Ctx): void {
     if (group.status !== 'queued' || group.pending === null) continue;
     const step = stepsOf(run, group)[group.pending.stepIndex];
     if (!step || !run.skippedSteps.includes(step.id)) continue;
-    const next = nextUnskipped(run, group, group.pending.stepIndex + 1);
+    const next = nextAfterSkip(run, group, group.pending.stepIndex);
     if (next === null) {
       enqueueMerge(m, group, false);
     } else {

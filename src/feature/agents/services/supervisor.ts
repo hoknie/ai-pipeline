@@ -194,6 +194,10 @@ function exitOf(watched: Watched): Promise<ProcessExit> {
       watched.cleanup();
       stdout.close();
       stamp(1);
+      if (started && options.parser.finish) {
+        options.parser.finish();
+        for (const fact of options.parser.observations?.() ?? []) options.onObservation?.(fact);
+      }
       const exit = {
         code,
         signal,

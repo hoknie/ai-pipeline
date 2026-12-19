@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authorizeCheck } from '../../../../src/feature/runs/services/verification/authorization.ts';
+import { authorizeCheck } from '../../../../src/feature/runs/services/index.ts';
 import { observation } from './helpers.ts';
 
 describe('managed command authority', () => {

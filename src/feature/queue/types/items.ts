@@ -19,6 +19,7 @@ export const QUEUE_SKIPPED_MAX = 10;
 
 export interface QueueItem {
   unitEscalation?: import('../../runs/types/index.ts').UnitEscalationInput | undefined;
+  managedTemplate?: import('../../runs/types/index.ts').ManagedImplementationSnapshot | undefined;
   implementationProgress?:
     import('../../runs/types/index.ts').ImplementationProgressPolicy | undefined;
   unitPlan?: UnitPlanPolicy | undefined;
@@ -121,6 +122,7 @@ export interface Queue {
 export interface ItemFields {
   implementationProgress?: QueueItem['implementationProgress'];
   unitEscalation?: QueueItem['unitEscalation'];
+  managedTemplate?: QueueItem['managedTemplate'];
   unitPlan?: UnitPlanPolicy | undefined;
   implementationContinuation?: ImplementationContinuation | undefined;
   progressObservations?: import('../../runs/types/index.ts').ProgressObservations | undefined;

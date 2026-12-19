@@ -17,6 +17,8 @@ export interface HumanDecision {
   by: 'human' | 'autopilot' | 'observer';
   /** Number of the attempt that asked the question. */
   attemptSeq?: number;
+  /** Explicit decision on a managed implementation handoff, not inferred from comments. */
+  reviewOutcome?: 'approve' | 'changes';
 }
 
 export interface HumanMessage {
@@ -42,6 +44,8 @@ export interface RegistryProjectRef {
 export interface StepInput {
   /** Derived at spawn. Kept out of persisted prompts and conversation history fingerprints. */
   workerCheckGuidance?: string;
+  /** Bounded launch data. Never part of a verification receipt or instructions. */
+  checkObservations?: string[];
   singleUnit?: {
     runId: string;
     groupId: string;

@@ -1,7 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import type { ConfigEditorResponse, FieldError } from '../../../../shared/api/types.ts';
+import type { ConfigEditorResponse, FieldError, WriteLevel } from '../../../../shared/api/types.ts';
 import type { SpecialistOption } from '../../../../shared/lib/specialistLabels.ts';
 import { Button } from '../../../../shared/ui/forms/button.tsx';
 import { Input } from '../../../../shared/ui/forms/input.tsx';
@@ -11,9 +11,8 @@ import { stepIds } from '../../stepIds.ts';
 import type { Draft, StepDraft } from '../steps/draft.ts';
 import { useSpecialistNames } from '../steps/SpecialistNames.ts';
 import { StepOverrideCard } from './StepOverrideCard.tsx';
-import { hasDuplicateId, type OverrideDraft, type VariantDraft } from './variantDraft.ts';
-
-const PROMPT_HINT_LENGTH = 40;
+import { hasDuplicateId, type VariantDraft } from './variantDraft.ts';
+import { StepVariantCard, promptHint } from './StepVariantCard.tsx';
 
 function Errors({ errors }: { errors: FieldError[] }) {
   return errors.map((error) => (
@@ -56,16 +55,7 @@ type Found = ReturnType<typeof variantErrors>;
 type Onward = (change: (current: VariantDraft) => VariantDraft) => void;
 
 /** The card of the split and of every step. */
-function OverrideCards({
-  draft,
-  variant,
-  steps,
-  options,
-  view,
-  disabled,
-  found,
-  onVariant,
-}: {
+function OverrideCards(props: {
   draft: Draft;
   variant: VariantDraft;
   steps: { step: StepDraft; id: string }[];
@@ -74,13 +64,11 @@ function OverrideCards({
   disabled: boolean;
   found: Found;
   onVariant: Onward;
+  level: WriteLevel;
 }) {
   const { t } = useTranslation();
-  const hint = (text: string) =>
-    text.length > PROMPT_HINT_LENGTH ? `${text.slice(0, PROMPT_HINT_LENGTH)}…` : text;
+  const { draft, variant, steps, options, view, disabled, found, onVariant, level } = props;
   const delegated = Boolean(draft.split?.pipeline);
-  const setStep = (key: number, next: OverrideDraft) =>
-    onVariant((current) => ({ ...current, steps: new Map(current.steps).set(key, next) }));
   return (
     <ul className="flex flex-col gap-2" aria-label={t('variants.overrides')}>
       {draft.split ? (
@@ -89,7 +77,7 @@ function OverrideCards({
           title={t('variants.splitCard')}
           override={variant.split ?? {}}
           baseSpecialist={draft.split.specialist}
-          basePrompt={hint(draft.split.additionalPrompt)}
+          basePrompt={promptHint(draft.split.additionalPrompt)}
           options={options}
           view={view}
           disabled={disabled}
@@ -97,23 +85,21 @@ function OverrideCards({
           onChange={(next) => onVariant((current) => ({ ...current, split: next }))}
         />
       ) : null}
-      {delegated
-        ? null
-        : steps.map(({ step, id }) => (
-            <StepOverrideCard
-              key={step.key}
-              idPrefix={`variant-${variant.key}-step-${step.key}`}
-              title={t('variants.stepCard', { id })}
-              override={variant.steps.get(step.key) ?? {}}
-              baseSpecialist={step.specialist}
-              basePrompt={hint(step.additionalPrompt)}
-              options={options}
-              view={view}
-              disabled={disabled}
-              errors={found.step(id)}
-              onChange={(next) => setStep(step.key, next)}
-            />
-          ))}
+      {!delegated &&
+        steps.map(({ step, id }) => (
+          <StepVariantCard
+            key={step.key}
+            {...{ step, id, variant, options, view, disabled, level }}
+            steps={draft.steps}
+            errors={found.step(id)}
+            onChange={(next) =>
+              onVariant((current) => ({
+                ...current,
+                steps: new Map(current.steps).set(step.key, next),
+              }))
+            }
+          />
+        ))}
     </ul>
   );
 }
@@ -128,6 +114,7 @@ function VariantCards({
   disabled,
   errors,
   onVariant,
+  level,
 }: {
   draft: Draft;
   variant: VariantDraft;
@@ -137,6 +124,7 @@ function VariantCards({
   disabled: boolean;
   errors: FieldError[];
   onVariant: (change: (current: VariantDraft) => VariantDraft) => void;
+  level: WriteLevel;
 }) {
   const { t } = useTranslation();
   const names = useSpecialistNames();
@@ -168,6 +156,7 @@ function VariantCards({
         </>
       )}
       <OverrideCards
+        level={level}
         draft={draft}
         variant={variant}
         steps={steps}
@@ -243,6 +232,7 @@ export function VariantEditor({
   errors,
   onDraft,
   onRemove,
+  level,
 }: {
   draft: Draft;
   variant: VariantDraft;
@@ -253,6 +243,7 @@ export function VariantEditor({
   errors: FieldError[];
   onDraft: (change: (current: Draft) => Draft) => void;
   onRemove: () => void;
+  level: WriteLevel;
 }) {
   const { t } = useTranslation();
   const found = variantErrors(errors, pipelineId, variant, draft);
@@ -281,6 +272,7 @@ export function VariantEditor({
         disabled={disabled}
         errors={errors}
         onVariant={onVariant}
+        level={level}
       />
       <div>
         <Button variant="outline" disabled={disabled} onClick={onRemove}>

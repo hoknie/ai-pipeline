@@ -1,15 +1,20 @@
-import { DELIVERY_MODES } from '../../swarm-config/types/index.ts';
-import { ON_LIMIT_MODES, readImplementationProgress } from '../../runs/types/index.ts';
-import type { Database, Row } from '../../../platform/sqlite/index.ts';
-import { json, nullable, parse, text } from '../../../platform/sqlite/index.ts';
 import { QUEUE_SCOPES } from '../../swarm-config/types/index.ts';
+import { ON_LIMIT_MODES } from '../../runs/types/index.ts';
+import {
+  json,
+  nullable,
+  parse,
+  text,
+  type Database,
+  type Row,
+} from '../../../platform/sqlite/index.ts';
 import {
   emptyGlobalQueue,
   type GlobalQueue,
   type Queue,
   type QueueFilter,
-  type QueueItem,
 } from '../types/index.ts';
+import { hydrateItem } from './item-rows.ts';
 import { TaskLinksRepository } from './links.ts';
 
 export class QueueRepository {
@@ -111,8 +116,8 @@ export class QueueRepository {
         );
       this.database.prepare('DELETE FROM queue_items WHERE repository = ?').run(queue.repository);
       const insert = this.database.prepare(
-        `INSERT INTO queue_items (id, repository, position, pipeline, task, groups_json, title, error, created_at, auto_deliver, tags_json, inherit_tags, skip_json, delivery_mode, run_id, postponed, number, variant, global_position, provider, author_id, created_by_system, delivery_branch_json, single_unit_json, implementation_continuation_json, unit_plan_json, progress_observations_json, implementation_progress_json, unit_escalation_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO queue_items (id, repository, position, pipeline, task, groups_json, title, error, created_at, auto_deliver, tags_json, inherit_tags, skip_json, delivery_mode, run_id, postponed, number, variant, global_position, provider, author_id, created_by_system, delivery_branch_json, single_unit_json, implementation_continuation_json, unit_plan_json, progress_observations_json, implementation_progress_json, unit_escalation_json, managed_template_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       queue.items.forEach((item, position) => {
         this.links.replaceSource(
@@ -151,6 +156,7 @@ export class QueueRepository {
           json(item.progressObservations ?? null),
           json(item.implementationProgress ?? null),
           json(item.unitEscalation ?? null),
+          json(item.managedTemplate ?? null),
         );
       });
     }
@@ -260,64 +266,5 @@ function hydrateGlobalFilter(value: unknown): GlobalQueue['filter'] {
     pipelines: strings(filter.pipelines),
     projects: strings(filter.projects),
     tags: strings(filter.tags),
-  };
-}
-
-function hydrateItem(item: Row, after: string[]): QueueItem {
-  const escalation = nullable<NonNullable<QueueItem['unitEscalation']>>(
-    item.unit_escalation_json ?? null,
-  );
-  const policy = nullable<unknown>(item.implementation_progress_json ?? null);
-  const observations = nullable<NonNullable<QueueItem['progressObservations']>>(
-    item.progress_observations_json ?? null,
-  );
-  return {
-    ...(policy === null ? {} : { implementationProgress: readImplementationProgress(policy) }),
-    ...(escalation === null ? {} : { unitEscalation: escalation }),
-    id: String(item.id),
-    number: Number(item.number),
-    pipeline: String(item.pipeline),
-    variant: item.variant === null || item.variant === undefined ? 'default' : String(item.variant),
-    provider: text(item.provider ?? null),
-    author: text(item.author_id ?? null),
-    createdBySystem: Number(item.created_by_system ?? 0) === 1,
-    task: text(item.task ?? null),
-    groups: nullable(item.groups_json ?? null),
-    ...(observations ? { progressObservations: observations } : {}),
-    ...(item.unit_plan_json && item.unit_plan_json !== 'null'
-      ? { unitPlan: parse<NonNullable<QueueItem['unitPlan']>>(item.unit_plan_json) }
-      : {}),
-    ...(item.implementation_continuation_json
-      ? {
-          implementationContinuation:
-            nullable<NonNullable<QueueItem['implementationContinuation']>>(
-              item.implementation_continuation_json,
-            ) ?? undefined,
-        }
-      : {}),
-    ...(item.single_unit_json
-      ? {
-          singleUnit:
-            nullable<NonNullable<QueueItem['singleUnit']>>(item.single_unit_json) ?? undefined,
-        }
-      : {}),
-    title: text(item.title ?? null),
-    autoDeliver:
-      item.auto_deliver === null || item.auto_deliver === undefined
-        ? null
-        : Number(item.auto_deliver) === 1,
-    deliveryMode: DELIVERY_MODES.find((mode) => mode === item.delivery_mode) ?? null,
-    deliveryBranch: nullable(item.delivery_branch_json ?? null),
-    tags: item.tags_json ? parse(item.tags_json) : [],
-    inheritTags: Number(item.inherit_tags ?? 1) === 1,
-    skip: item.skip_json ? parse(item.skip_json) : [],
-    after,
-    postponed: Number(item.postponed ?? 0) === 1,
-    createdAt: Number(item.created_at),
-    error: text(item.error ?? null),
-    run: text(item.run_id ?? null),
-    ...(item.global_position === null || item.global_position === undefined
-      ? {}
-      : { globalPosition: Number(item.global_position) }),
   };
 }

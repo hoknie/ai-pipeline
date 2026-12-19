@@ -150,7 +150,15 @@ describe('truthful bounded module parser admission', () => {
     expect(captured.options.configuration).toEqual({
       backend: 'module-syntax-v1',
       parser: 'vm.SourceTextModule',
+      effectiveConfig: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
+    const changed = structuredClone(state);
+    changed.run.provider = 'other';
+    const options = async (s: RunState) =>
+      (await captureSyntaxInputs(key, s, group, attempt, definition, control())).options
+        .configuration;
+    expect(await options(structuredClone(state))).toEqual(captured.options.configuration);
+    expect(await options(changed)).not.toEqual(captured.options.configuration);
     expect(captured.source.toString()).toBe(source);
   });
 });

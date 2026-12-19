@@ -9,6 +9,7 @@ steps:
       goto: code
       max_rounds: 5
       review:
+        protocol: cases
         stagnant_rounds: 2
         recovery_step: plan
         # Set the project's mandatory gate commands here.

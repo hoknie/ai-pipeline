@@ -29,5 +29,7 @@ export { RunLessons, type LessonsDependencies } from './lessons/index.ts';
 export { RunVerificationService, type VerificationRequest } from './verification/service.ts';
 export type { VerificationInputsProvider, VerificationInputLease } from './verification/context.ts';
 export { worktreePath } from './effects/worktrees.ts';
-export { authorizeCheck } from './verification/authorization.ts';
+export { authorizeCheck } from '../types/verification/scope/authorization.ts';
 export { readContinuationFacts } from './verification/continuation/facts.ts';
+export { operatorControls } from '../machine/operator.ts';
+export { runOperatorControl, type OperatorAuthority } from './engine/operator.ts';

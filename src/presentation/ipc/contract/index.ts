@@ -17,6 +17,7 @@ export * from './processes.ts';
 export * from './queue.ts';
 export * from './repositories.ts';
 export * from './runs.ts';
+export * from './unit/operator.ts';
 export * from './stats/stats.ts';
 export * from './tags.ts';
 export * from './notifications/webhooks.ts';

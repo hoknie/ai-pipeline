@@ -238,7 +238,12 @@ describe('selected group implementation continuation', () => {
     const retry = vi.fn(async () => {
       throw new Error('Budget changed; refresh required');
     });
-    const api = mount(recovery(), retry);
+    const { implementationContinuation } = recovery();
+    // This legacy response has a recovery capability but no managed step projection.
+    const api = mount(
+      groupView({ implementationContinuation: implementationContinuation! }),
+      retry,
+    );
     const button = await screen.findByRole('button', { name: 'Continue' });
     const before = vi.mocked(api.group).mock.calls.length;
     fireEvent.click(button);

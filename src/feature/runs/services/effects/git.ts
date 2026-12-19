@@ -108,17 +108,13 @@ export class GitEffects {
       };
       const accept = async (head?: string, submission?: UnitSubmission) => {
         // Publish only after verification has authenticated the actual commit, never before.
-        await git(
-          tree,
-          'update-ref',
-          ref,
-          head ?? (await git(tree, 'rev-parse', 'HEAD')),
-          previous,
-        );
+        const reviewHead = head ?? (await git(tree, 'rev-parse', 'HEAD'));
+        await git(tree, 'update-ref', ref, reviewHead, previous);
         if (actionPoint === undefined) void this.dependencies.diff.refreshDiff(state, slug);
         if (seq !== undefined)
           await this.dependencies.context.apply(state, {
             kind: 'commit_succeeded',
+            ...(group.attempts.at(-1)?.input.review?.protocol ? { reviewHead } : {}),
             group: slug,
             seq,
             ...(submission ? { submission } : {}),

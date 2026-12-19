@@ -98,7 +98,10 @@ export class RunEffects implements EffectRunner {
       case 'start_attempt':
         return this.attempts.start(state, effect.group, effect.seq);
       case 'stop_attempt':
-        return this.running.stop({ run: effect.run, group: effect.group, seq: effect.seq });
+        return this.running.stop(
+          { run: effect.run, group: effect.group, seq: effect.seq },
+          effect.afterReport,
+        );
       case 'run_action':
         return this.actions.run(state, effect.group, effect.seq);
       case 'provider_unavailable':

@@ -32,6 +32,12 @@ export const escalationConfig = chainConfig
 
 export const task = 'Repair the second parser unit without weakening its criterion';
 
+// An obsolete/missing usage ledger blocks paid escalation even on complete stdout.
+export const escalationEnvironment = {
+  AIP_FAKE_CONTROLLED_TREE: '1',
+  AIP_FAKE_OPENCODE_V2: '1',
+};
+
 export async function startPlan(
   f: ChainFixture,
   pin: boolean,
@@ -105,7 +111,19 @@ export async function waitForOpenStep(f: ChainFixture, runId: string, index: num
 
 /** Three independent supervised completions on the same inputs, via the worker MCP. */
 export async function failSecondUnit(f: ChainFixture, runId: string) {
-  const call = await heldStep(f.h, runId, 'code', 1);
+  const call = await heldStep(f.h, runId, 'code', 1).catch((error: unknown) => {
+    const { group, attempt } = current(f.h, runId);
+    throw new Error(
+      `Second writer not ready: ${JSON.stringify({
+        group: group.status,
+        reason: group.reason,
+        step: attempt.stepId,
+        attempt: attempt.status,
+        attemptReason: attempt.reason,
+      })}`,
+      { cause: error },
+    );
+  });
   const { state, group, attempt } = current(f.h, runId);
   const scope = singleUnitScope(state, group, attempt)!;
   expect(scope.unitId).toBe('second');

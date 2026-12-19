@@ -181,7 +181,11 @@ export async function restartBoundary(h: Harness, runId: string, completed: numb
   await runs.engine.serial(() => runs.engine.apply(snapshot.state, { kind: 'hold', hold: null }));
 }
 
-export function chainScript(h: Harness, units = ['first', 'second', 'third']) {
+export function chainScript(
+  h: Harness,
+  units = ['first', 'second', 'third'],
+  extra: Parameters<Harness['script']>[0] = {},
+) {
   const held = (gate: string) => ({ waitFor: h.gate(gate), noReport: true });
   h.script({
     plan: [held('plan-0'), held('plan-1')],
@@ -194,6 +198,7 @@ export function chainScript(h: Harness, units = ['first', 'second', 'third']) {
     })),
     review: [held('review-0'), held('review-1')],
     qa: [held('qa-0')],
+    ...extra,
   });
 }
 

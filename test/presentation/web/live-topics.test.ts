@@ -148,6 +148,44 @@ describe('Topics', () => {
     expect(one.got.at(-1)).toMatchObject({ event: 'topic', id: 'g1' });
   });
 
+  it('P9-39/P9-44: forgets replay on error and delivers the same value only after rereading', async () => {
+    const a = { status: 'running' };
+    const fresh = Promise.withResolvers<typeof a>();
+    const read = vi
+      .fn(async () => ({ ...a }))
+      .mockResolvedValueOnce(a)
+      .mockRejectedValueOnce(panel('not_found', 'unknown run', 'runs.unknown'))
+      .mockReturnValueOnce(fresh.promise);
+    const topics = new Topics(read);
+    const [one, late] = [client('operator'), client('operator')];
+    const signal = () => topics.signal({ event: 'run', runId: 'r1' });
+    try {
+      topics.handle(one, { op: 'subscribe', id: 'one', topic: GROUP });
+      await flush();
+      signal();
+      await flush();
+      expect(one.got).toEqual([
+        { event: 'topic', id: 'one', data: a },
+        { event: 'topic_error', id: 'one', error: 'unknown run', code: 'runs.unknown' },
+      ]);
+      topics.handle(late, { op: 'subscribe', id: 'late', topic: GROUP });
+      await flush();
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(late.got).toEqual([]);
+      fresh.resolve({ ...a });
+      await flush();
+      expect(one.got.at(-1)).toEqual({ event: 'topic', id: 'one', data: a });
+      expect(late.got).toEqual([{ event: 'topic', id: 'late', data: a }]);
+      signal();
+      await flush();
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(one.got).toHaveLength(3);
+      expect(late.got).toHaveLength(1);
+    } finally {
+      topics.stop();
+    }
+  });
+
   it('reads again at once when the client asks', async () => {
     let status = 'ok';
     const read = vi.fn(async () => ({ status }));

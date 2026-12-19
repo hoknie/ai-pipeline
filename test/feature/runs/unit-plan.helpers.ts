@@ -210,7 +210,11 @@ export function atFinal(request = input()) {
 }
 
 /** Exercise the real report -> descendant exit -> commit acknowledgement protocol. */
-export function completeCurrent(state: RunState, outsideChanges: string[] = []) {
+export function completeCurrent(
+  state: RunState,
+  outsideChanges: string[] = [],
+  acknowledge = true,
+) {
   const group = state.groups[0]!;
   const attempt = group.attempts.at(-1)!;
   const scope = singleUnitScope(state, group, attempt)!;
@@ -279,12 +283,14 @@ export function completeCurrent(state: RunState, outsideChanges: string[] = []) 
     2401,
     facts,
   );
-  const advanced = transition(
-    state,
-    { kind: 'commit_succeeded', group: group.slug, seq: attempt.seq },
-    2402,
-    facts,
-  );
+  const advanced = acknowledge
+    ? transition(
+        state,
+        { kind: 'commit_succeeded', group: group.slug, seq: attempt.seq },
+        2402,
+        facts,
+      )
+    : [];
   return { deferred, committed, advanced };
 }
 

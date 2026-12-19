@@ -69,6 +69,7 @@ export interface AttemptObservations {
 }
 
 export interface ObservationsView {
+  managed?: import('./managed.ts').ManagedStepView;
   escalation?: {
     reason: string;
     requestedModel: string | null;

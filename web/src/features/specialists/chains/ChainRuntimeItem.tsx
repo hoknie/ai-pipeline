@@ -28,6 +28,7 @@ const RUNTIMES: readonly SpecialistRuntimeName[] = [
   'kilo',
   'cline',
   'copilot',
+  'pi',
 ];
 const REASONING_EFFORTS = [
   'none',

@@ -6,6 +6,7 @@ import type { Api } from '../src/shared/api/api.ts';
 import PipelinesPage from '../src/features/pipelines/PipelinesPage.tsx';
 import { PipelineForm } from '../src/features/pipelines/index.ts';
 import { isRemoveKey } from '../src/features/pipelines/form/canvas/canvasKeys.ts';
+import { activated } from '../src/features/pipelines/form/managed/context.ts';
 import type { EditorPipeline, FieldError } from '../src/shared/api/types.ts';
 
 import { act, choose, cleanup, fireEvent, render, screen, waitFor, within } from './render.tsx';
@@ -580,5 +581,171 @@ describe('the variants of a pipeline', () => {
     expect(variantsWritten(writePipeline)).toEqual({
       light: { name: 'Light one', skip: ['review'] },
     });
+  });
+});
+
+describe('managed implementation settings', () => {
+  const template = {
+    ...activated(undefined),
+    criteria: ['Keep public behavior'],
+    targetChecks: ['target'],
+  };
+  const raw = {
+    continuation_envelope: { version: 1 },
+    steps: [
+      RAW.steps[0],
+      { ...RAW.steps[1], managed_implementation: template },
+      {
+        ...RAW.steps[2],
+        on_reject: {
+          ...RAW.steps[2]!.on_reject,
+          review: {
+            required_checks: ['npm run check'],
+            verification: {
+              checks: [
+                { id: 'target', command: 'npm test', scope: 'target' },
+                { id: 'final', command: 'npm run check', scope: 'final' },
+              ],
+            },
+          },
+        },
+      },
+    ],
+    variants: { small: { steps: { code: { managed_implementation: false } } } },
+  };
+
+  it('shows final checks read-only and saves an off step without a template', async () => {
+    const writePipeline = saved();
+    render(<Page api={api({ writePipeline }, [entry('feature', { raw })])} />);
+    const toggle = await screen.findByRole('switch', { name: 'Managed implementation' });
+    expect(screen.getByRole('checkbox', { name: 'npm test' })).toHaveProperty('checked', true);
+    expect(screen.getByText('npm run check')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'npm run check' })).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText(/Planning criteria/)).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText(/Planning criteria/)).toHaveProperty('value', '');
+    fireEvent.click(toggle);
+    expect((await save(writePipeline)).steps[1]).not.toHaveProperty('managed_implementation');
+    expect(written(writePipeline)).toHaveProperty('continuation_envelope', { version: 1 });
+  });
+
+  it('changes explicit off back to inherit without writing the effective template', async () => {
+    const writePipeline = saved();
+    render(<Page api={api({ writePipeline }, [entry('feature', { raw })])} />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'small' }));
+    const mode = screen.getByRole('combobox', { name: 'Managed implementation' });
+    expect(mode).toHaveProperty('value', 'off');
+    fireEvent.change(mode, { target: { value: 'inherit' } });
+    const criteria = screen.getByLabelText(/Planning criteria/) as HTMLTextAreaElement;
+    expect(criteria.value).toBe('Keep public behavior');
+    expect(criteria.matches(':disabled')).toBe(true);
+    expect((await save(writePipeline)).steps[1]).toHaveProperty('managed_implementation', template);
+    expect(written(writePipeline)).toHaveProperty('variants.small', {});
+  });
+
+  it('shows a field error without discarding the invalid draft', async () => {
+    const writePipeline = vi.fn(async () => ({
+      ok: false as const,
+      reason: 'invalid' as const,
+      errors: [
+        {
+          path: 'swarm.pipelines.feature.steps[1].managed_implementation.limits.minAttemptMs',
+          message: 'Window exceeds timeout',
+        },
+      ],
+    }));
+    render(<Page api={api({ writePipeline }, [entry('feature', { raw })])} />);
+    const window = await screen.findByLabelText('Minimum attempt window (ms)');
+    fireEvent.change(window, { target: { value: '9999' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const section = screen.getByRole('region', { name: 'Managed implementation' });
+    expect(await within(section).findByText('Window exceeds timeout')).toBeTruthy();
+    expect(window).toHaveProperty('value', '9999');
+    expect(window.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('keeps the managed controls read-only for a shared pipeline', async () => {
+    render(<Page api={api({}, [entry('feature', { level: 'global', raw })])} />);
+    const toggle = await screen.findByRole('switch', { name: 'Managed implementation' });
+    expect(toggle.matches(':disabled')).toBe(true);
+    expect(screen.getByRole('checkbox', { name: 'npm test' }).matches(':disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('shows an executor gap beside the effective template and leaves unrelated steps alone', async () => {
+    const legacy = RAW.steps[2]!;
+    const noCatalog = { ...raw, steps: [...raw.steps.slice(0, 2), legacy] };
+    const pipelines = [entry('feature', { raw: noCatalog })];
+    const config = vi.fn(async () =>
+      configView({
+        pipelines,
+        specialists: [specialistEntry('coder', {}, { runtime: 'agy' })],
+      }),
+    );
+    render(<Page api={api({ config }, pipelines)} />);
+    const section = await screen.findByRole('region', { name: 'Managed implementation' });
+    expect(within(section).getByText(/no supported runtime route/)).toBeTruthy();
+    expect(within(section).getByText(/has no target checks/)).toBeTruthy();
+    expect(within(section).getByText(/No final checks are configured/)).toBeTruthy();
+    expect(screen.getAllByRole('switch', { name: 'Managed implementation' })).toHaveLength(1);
+  });
+
+  it('explains why a strict provider pin cannot use the chain’s other route', async () => {
+    const pipelines = [entry('feature', { raw })];
+    const chain = {
+      slug: 'writers',
+      level: 'project' as const,
+      file: '/repo/aip/chains/writers.yaml',
+      revision: 'writers-v1',
+      raw: { mode: 'by_provider', runtimes: [{ provider: 'other', runtime: 'claude' }] },
+    };
+    const config = vi.fn(async () =>
+      configView({
+        pipelines,
+        chains: [
+          {
+            ...chain,
+            sources: { project: { file: chain.file, revision: chain.revision, raw: chain.raw } },
+          },
+        ],
+        specialists: [specialistEntry('coder', { raw: { runtime_chain: 'writers' } })],
+        providers: [
+          {
+            slug: 'pinned',
+            level: 'project',
+            file: '/repo/aip/providers/pinned.yaml',
+            revision: null,
+            raw: { enabled: true },
+            sources: {},
+            effective: {
+              slug: 'pinned',
+              name: 'Pinned',
+              enabled: true,
+              access: [],
+              models: {},
+              level: 'project',
+            },
+          },
+        ],
+        settings: [
+          {
+            path: 'default_provider',
+            kind: 'provider',
+            value: 'pinned',
+            file: null,
+            globalOnly: false,
+            defaultValue: null,
+            globalValue: null,
+            written: { project: 'pinned' },
+          },
+        ],
+      }),
+    );
+    render(<Page api={api({ config }, pipelines)} />);
+    const section = await screen.findByRole('region', { name: 'Managed implementation' });
+    expect(within(section).getByText(/pinned provider pinned/).textContent).toContain(
+      'Another provider will not be selected.',
+    );
   });
 });

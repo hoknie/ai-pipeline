@@ -34,6 +34,16 @@ const SAMPLES: Record<Method, unknown> = {
   status: {},
   finished_runs: {},
   run_observations: target,
+  run_check_output: {
+    ...target,
+    step: 'code',
+    attempt: 1,
+    receiptId: 'rc',
+    stream: 'stdout',
+    offset: 0,
+    limit: 65536,
+  },
+  run_operator: { ...target, step: 'code', action: 'pause', key: 'request-1', expectedRevision: 1 },
   group: target,
   group_spec: target,
   group_file_diff: { ...target, path: 'a.ts' },
@@ -290,9 +300,9 @@ describe('provider requests of the shared level', () => {
 });
 
 describe('IPC requests', () => {
-  it('has 177 methods, each in the request schema once', () => {
+  it('has 179 methods, each in the request schema once', () => {
     const declared = requestSchema.options.map((option) => option.shape.method.value);
-    expect(methods).toHaveLength(177);
+    expect(methods).toHaveLength(179);
     expect(new Set(declared).size).toBe(declared.length);
     expect([...declared].sort()).toEqual([...methods].sort());
   });

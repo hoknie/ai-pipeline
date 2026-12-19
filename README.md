@@ -62,6 +62,7 @@ This installs the `aip` command and connects it to Claude Code and OpenCode when
          goto: code
          max_rounds: 5
          review:
+           protocol: cases
            stagnant_rounds: 2
            recovery_step: plan
            required_checks: [] # set your project's mandatory gate commands
