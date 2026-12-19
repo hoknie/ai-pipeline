@@ -8,6 +8,9 @@ The versions follow [Semantic Versioning](https://semver.org/).
 
 ### Features
 
+- **runs:** Gate code reviews on TypeScript checks before QA ([dfe5426](https://github.com/hoknie/ai-pipeline/commit/dfe542624447e1f1f14066c60d32148d32e83bbb))
+- **tests:** Updated test for time purpose ([14992ac](https://github.com/hoknie/ai-pipeline/commit/14992aca6efa30f3398ada323a8e6bd25947c746))
+- **docs:** Changelog updated ([6624fac](https://github.com/hoknie/ai-pipeline/commit/6624fac576f309ac5e8ce762931ebd8422e85e49))
 - **docs:** Updated ([98a9633](https://github.com/hoknie/ai-pipeline/commit/98a96339631978667751453c8649d14689a7305c))
 - Streamline managed review cycles, improve Pi token accounting and automate QA verification ([3879af2](https://github.com/hoknie/ai-pipeline/commit/3879af2d329f7cf976833c20e04caa25544481ae))
 - **AIP-508:** Escalate individual repair attempts without switching the entire run ([96bd347](https://github.com/hoknie/ai-pipeline/commit/96bd3473e759dc50f1da215a24a4c1326bc6c34d))
@@ -75,6 +78,7 @@ The versions follow [Semantic Versioning](https://semver.org/).
 
 ### Tests
 
+- **runs:** Expand managed implementation coverage and fix verification input types ([45a4153](https://github.com/hoknie/ai-pipeline/commit/45a415301523cfafdac68711f5187a4af6f7d511))
 - **AIP-490:** Cover and document the harness improvements lifecycle ([b3920e1](https://github.com/hoknie/ai-pipeline/commit/b3920e1747c1a999848637d84b65b2a0c02ffdf5))
 
 ### Other
