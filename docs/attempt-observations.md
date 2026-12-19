@@ -110,3 +110,68 @@ argv/env, tool output, secrets and runtime tool IDs are excluded from the summar
 Deleting a run deletes the summary along with its existing attempt record.
 Observations do not stop the agent or change its model, budget, cursor or verdict.
 There is no dedicated panel page for observations.
+
+## Managed implementation: evidence and controls
+
+Select the implementation step on the existing run group page, or add
+`--step STEP` to `aip observations`. Pass `step` to `run_observations` or
+`swarm_run_observations` to get the managed step section; omitting it keeps the
+previous response. The section separates accepted evidence from agent claims,
+historical outcomes from current freshness, and measured durations from unknowns.
+An old pass does not prove that current inputs pass. Remaining budget is not an ETA.
+Unknown model latency means a provider did not establish the relevant span; a
+measured zero means the observed span or counter really was zero. Do not infer
+inference latency by subtracting known tools/checks from elapsed time. A long check
+or productive investigation alone does not justify escalation. Observe records
+advice; only an eligible enforce snapshot can act, and neither mode can bypass
+writer exit, capability restrictions or a protected budget stop.
+
+For the current managed step, a read without `--attempt` can also return
+`managed.liveDiff`: a dated, read-only sample of uncommitted changes in the
+selected group's worktree. It contains no paths or patch text. Staged, unstaged,
+and untracked counts can overlap, but the distinct-path total counts each path
+once. Git-ignored files and dirtiness inside submodules are not counted. A
+missing, unreadable, or unsupported worktree yields unknown counts, not zero.
+This includes repositories configured with external Git clean/process filters:
+the read will not invoke them.
+Refreshing only rereads the worktree. Attempt and receipt links show historical
+evidence without a live sample; neither source substitutes for the other.
+
+To read saved output without requesting another check:
+
+```sh
+aip run check-output RUN RECEIPT --group GROUP --step STEP --attempt 3 --stream stdout --offset 0 --limit 4096 --json
+```
+
+IPC `run_check_output` takes `runId`, `group`, `step`, `attempt`, `receiptId`,
+`stream`, `offset`, and `limit`; host MCP `swarm_run_check_output` takes `run_id`
+instead of `runId`. The receipt must belong to that attempt. Start at byte zero
+for each stream independently, follow `nextOffset`, and stop at `eof`. Concatenate
+decoded base64 bytes before interpreting them as UTF-8. A missing or unverifiable
+log is unavailable; it is not an empty log and reading does not rerun the check.
+
+Use the revision and available actions from the latest step read:
+
+```sh
+aip run operator RUN pause --group GROUP --step STEP --expected-revision 12 --key INTENT --json
+```
+
+IPC `run_operator` takes `{runId,group,step,expectedRevision,key,action}`; host
+MCP `swarm_run_operator` wraps these fields in `request`. `rerun` also requires
+`previousReceipt` and `reason`; `strategy` requires `parentRevision` and `reason`.
+An action needs `run.read` and the applicable permission: `run.configure` for
+pause/strategy, `run.retry` for continue/rerun, or `run.cancel` for cancel.
+Pause holds the run, not just the selected group; Continue can release that
+operator hold. Cancel targets the selected group. Available actions also depend
+on run state and cannot bypass `human_only`.
+
+If a response is lost, retry with the **same key and exactly the same request**
+to recover the original confirmation, not to repeat the effect. The daemon checks
+current permissions even on replay. Reusing a key with changed parameters conflicts.
+On a stale revision, reread the step and decide again before issuing a new intent
+with a new key. A confirmation records the accepted action; it is not proof of
+process completion. Reread observations for subsequent state.
+
+Pipeline settings apply to future snapshots only. Saving settings in the editor
+does not change or signal a live run. To change a live run, use an action currently
+allowed by the daemon for that step.
