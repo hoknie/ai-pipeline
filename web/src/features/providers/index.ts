@@ -4,7 +4,7 @@ export {
   type ProvidersProjects,
 } from './page/ProvidersPage.tsx';
 export type { ProvidersScope } from './page/sources.ts';
-export { roleModelOptions, type RoleModelOption } from './roleModelOptions.ts';
+export { piGatewayModels, roleModelOptions, type RoleModelOption } from './roleModelOptions.ts';
 export { ProviderPicker, type ProviderPickerProps } from './picker/ProviderPicker.tsx';
 export { ProviderCreateDialog } from './picker/ProviderCreateDialog.tsx';
 export { matchProviders } from './picker/match.ts';

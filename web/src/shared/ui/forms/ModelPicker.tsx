@@ -63,7 +63,7 @@ function ModelOption({
       <Check className={chosen ? 'opacity-100' : 'opacity-0'} />
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span className="break-all">{model.name}</span>
-        {model.name !== model.id ? (
+        {model.name !== model.id && !model.selectionKey ? (
           <span className="break-all text-xs text-muted-foreground">{model.id}</span>
         ) : null}
       </span>
@@ -113,7 +113,7 @@ function ModelTrigger(
     id?: string;
     label: string;
     value: string;
-    known?: ModelEntry;
+    known?: ModelChoice;
     notInList: boolean;
     open: boolean;
     placeholder?: string;
@@ -142,7 +142,7 @@ function ModelTrigger(
         <span className="break-all">
           {value === '' ? placeholder || t('models.default') : (known?.name ?? value)}
         </span>
-        {known && known.name !== known.id ? (
+        {known && known.name !== known.id && !known.selectionKey ? (
           <span className="break-all text-xs text-muted-foreground">{known.id}</span>
         ) : null}
         {notInList ? (

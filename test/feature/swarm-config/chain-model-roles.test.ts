@@ -51,6 +51,21 @@ function errorsOf(text: string): FieldError[] {
 }
 
 describe('chain model roles', () => {
+  it('inherits provider models through a Pi prefix and honors explicit role overrides', () => {
+    const providers = registry.replace(
+      '        - { kind: cli, runtime: agy }',
+      '        - { kind: cli, runtime: pi, model_prefix: codex, models: { empty: sol } }',
+    );
+    for (const [role, model] of [
+      ['code', 'codex/base'],
+      ['empty', 'codex/sol'],
+    ]) {
+      const item = `{ model_role: ${role}, provider: gateway, runtime: pi }`;
+      const config = parseConfig(configuration(item, 'on_error', providers));
+      expect(config.chains[0]?.runtimes[0]).toMatchObject({ runtime: 'pi', model });
+    }
+  });
+
   it.each(['on_error', 'random', 'round_robin', 'by_provider'])(
     'resolves a role to concrete values in %s without retaining the source reference',
     (mode) => {

@@ -1,11 +1,35 @@
 import { describe, expect, it } from 'vitest';
 
-import { roleModelOptions } from '../src/features/providers/index.ts';
+import { piGatewayModels, roleModelOptions } from '../src/features/providers/index.ts';
 import { accessState, providerView, roleView } from './providerFixtures.ts';
 
 const roles = [roleView('think', 'Think'), roleView('code', 'Code'), roleView('light', 'Light')];
 
 describe('roleModelOptions', () => {
+  it('keeps Pi role references distinct from fixed IDs and filters unrelated gateway routes', () => {
+    const provider = providerView('openai', {
+      access: [
+        { ...accessState({ runtime: 'opencode', modelPrefix: 'gateway/codex' }), models: {} },
+        { ...accessState({ runtime: 'pi', modelPrefix: 'codex' }), models: {} },
+      ],
+      models: {
+        think: { model: 'astra' },
+        code: { model: 'sol' },
+        light: { model: 'terra' },
+      } as never,
+    });
+    expect(roleModelOptions(provider, roles, 'pi').map((item) => item.model)).toEqual([
+      'codex/astra',
+      'codex/sol',
+      'codex/terra',
+    ]);
+    const catalog = ['gateway/codex/astra', 'gateway/codex2/other', 'other/codex/sol'].map(
+      (id) => ({ id, name: id, group: 'gateway' }),
+    );
+    expect(piGatewayModels(provider, catalog).map((item) => item.id)).toEqual(['codex/astra']);
+    expect(piGatewayModels({ ...provider, access: provider.access.slice(1) }, catalog)).toEqual([]);
+  });
+
   it('only resolves own role keys, including constructor', () => {
     const role = roleView('constructor', 'Constructor');
     const provider = providerView('proxy', {

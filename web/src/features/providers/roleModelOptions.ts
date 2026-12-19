@@ -1,4 +1,22 @@
-import type { ProviderView, RoleView } from '../../shared/api/types.ts';
+import type { ModelEntry, ProviderView, RoleView } from '../../shared/api/types.ts';
+
+/** Offer fixed IDs only for a matching gateway namespace on the same provider. */
+export function piGatewayModels(provider: ProviderView, catalog: ModelEntry[]): ModelEntry[] {
+  const cli = provider.access.filter((item) => item.kind === 'cli' && item.enabled);
+  const prefix = cli.find((item) => item.runtime === 'pi')?.modelPrefix;
+  if (!prefix) return [];
+  const source = cli.find(
+    (item) => item.runtime === 'opencode' && item.modelPrefix?.endsWith('/' + prefix),
+  )?.modelPrefix;
+  if (!source) return [];
+  const result: ModelEntry[] = [];
+  for (const model of catalog) {
+    if (!model.id.startsWith(source + '/')) continue;
+    const id = prefix + model.id.slice(source.length);
+    result.push({ id, name: id, group: source });
+  }
+  return result;
+}
 
 /** A role's source identity and current model, for display in a chain item. */
 export interface RoleModelOption {

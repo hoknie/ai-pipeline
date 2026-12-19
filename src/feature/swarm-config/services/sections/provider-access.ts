@@ -40,7 +40,7 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ENDPOINT_RUNTIMES: readonly Runtime[] = ['claude', 'codex', 'kilo', 'cline', 'copilot', 'pi'];
 
 /** Runtimes that name the provider of a model by a prefix. */
-const PREFIX_RUNTIMES: readonly Runtime[] = ['opencode', 'kilo'];
+const PREFIX_RUNTIMES: readonly Runtime[] = ['opencode', 'kilo', 'pi'];
 
 function checkEndpoint(ctx: ValidateContext, value: unknown, path: string): AccessEndpoint | null {
   const mapping = readMapping(ctx, value, path);
@@ -108,7 +108,7 @@ function checkCli(
       const prefix = readString(ctx, field, fieldPath);
       const problem = prefix === null ? null : prefixProblem(prefix);
       if (!PREFIX_RUNTIMES.includes(access.runtime)) {
-        addError(ctx, fieldPath, 'is supported by the opencode and kilo runtimes only');
+        addError(ctx, fieldPath, 'is supported by the opencode, kilo and pi runtimes only');
       } else if (problem !== null) addError(ctx, fieldPath, problem);
       else if (prefix !== null) access.modelPrefix = prefix;
     } else if (key === 'endpoint') {

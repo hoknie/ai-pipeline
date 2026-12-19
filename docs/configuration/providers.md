@@ -24,10 +24,10 @@ models:                  # the model of each role
 
 - **`kind: cli`** goes through an agent CLI:
   - `runtime`: `claude`, `opencode`, `agy`, `codex`, `kilo`, `cline` or `copilot`.
-  - `model_prefix` (`opencode` and `kilo` only): the part of the model ID the CLI needs before the model, such as `gproxy/glmcode`. The full ID is `<model_prefix>/<model>`; for `opencode` it must read `provider/model`.
+  - `model_prefix` works with `opencode`, `kilo` and `pi`. The CLI receives `<model_prefix>/<model>`. OpenCode requires a full `provider/model` ID.
   - `endpoint` (`claude`, `codex`, `kilo`, `cline`, `copilot`, `pi`): `base_url` and `key_env`, the **name** of an environment variable that holds the key. A key is never written in a file.
   - `command` and `args`: replace `runtimes.<runtime>.command` and `args` for this route. Shared level only.
-  - `models`: replaces the models of some roles for this route.
+  - `models` overrides individual roles on this route. Omit it to follow provider changes.
   - `enabled`: `false` switches the route off.
 - **`kind: api`** is a place for a direct channel (`enabled`, `endpoint`, `models`). It is not implemented: the route is always unavailable.
 

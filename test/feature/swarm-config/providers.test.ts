@@ -230,13 +230,13 @@ describe('an access of a provider', () => {
     expectError(errors, 'swarm.providers.p.access[1].runtime', 'unknown key');
   });
 
-  it('takes a model_prefix only for opencode and kilo and checks its form', () => {
+  it('takes a model_prefix only for opencode, kilo and pi and checks its form', () => {
     const errors = errorsOf(
       only(
         '{ kind: cli, runtime: claude, model_prefix: zai }, { kind: cli, runtime: kilo, model_prefix: "/a" }, { kind: cli, runtime: opencode, model_prefix: "a b" }',
       ),
     );
-    expectError(errors, 'swarm.providers.p.access[0].model_prefix', 'opencode and kilo');
+    expectError(errors, 'swarm.providers.p.access[0].model_prefix', 'opencode, kilo and pi');
     expectError(errors, 'swarm.providers.p.access[1].model_prefix', '`/`');
     expectError(errors, 'swarm.providers.p.access[2].model_prefix', 'spaces');
   });

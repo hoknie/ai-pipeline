@@ -29,6 +29,11 @@ describe('slugOf', () => {
 
 describe('accessFields', () => {
   it('shows the fields of the runtime and the level', () => {
+    expect(accessFields('pi', 'global')).toEqual({
+      modelPrefix: true,
+      endpoint: true,
+      command: true,
+    });
     expect(accessFields('opencode', 'global')).toEqual({
       modelPrefix: true,
       endpoint: false,

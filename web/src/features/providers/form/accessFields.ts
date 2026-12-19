@@ -10,7 +10,7 @@ export const RUNTIME_OPTIONS = [
   'pi',
 ] as const;
 
-const PREFIX_RUNTIMES: readonly string[] = ['opencode', 'kilo'];
+const PREFIX_RUNTIMES: readonly string[] = ['opencode', 'kilo', 'pi'];
 const ENDPOINT_RUNTIMES: readonly string[] = ['claude', 'codex', 'kilo', 'cline', 'copilot', 'pi'];
 
 /** Which fields of an access the form shows. */
