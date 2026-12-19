@@ -44,8 +44,11 @@ together when defining variants and skips.
 
 ## Before QA
 
-The daemon runs the first applicable command before launching the `qa`
-specialist. Authorize it under `allow_commands` in the specialist definition.
+When a code review leads directly to an enabled `qa` step, the daemon checks
+types before spending tokens on the review. It checks again before QA so
+repairs after review are covered. Plan reviews and case design skip the
+early check. Both checks use the `qa` specialist's command permissions.
+Authorize the first applicable command under its `allow_commands`.
 
 | Project | Command |
 | --- | --- |
