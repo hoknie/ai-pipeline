@@ -89,7 +89,9 @@ jobs:
         id: version
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-        run: echo "version=$(scripts/release.sh check-tag "$TAG")" >> "$GITHUB_OUTPUT"
+        run: |
+          version="$(scripts/release.sh check-tag "$TAG")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   gates:
     needs: check
@@ -121,8 +123,11 @@ jobs:
           prefix="$RUNNER_TEMP/aip-prefix"
           npm install --global --prefix "$prefix" dist/release/*.tgz
           answer="$("$prefix/bin/aip" --version)"
+          if [ "$answer" != "$VERSION" ]; then
+            echo "::error::Installed aip reports '$answer', expected '$VERSION'." >&2
+            exit 1
+          fi
           echo "$answer"
-          [ "$answer" = "$VERSION" ]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
