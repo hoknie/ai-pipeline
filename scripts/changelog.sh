@@ -32,8 +32,56 @@ REPOSITORY="$(repository)"
 
 tag_exists() { git rev-parse -q --verify "refs/tags/$1" >/dev/null; }
 
-# The newest v* tag reachable from <ref>, or nothing.
-tag_before() { git describe --tags --abbrev=0 --match 'v[0-9]*' "$1" 2>/dev/null || true; }
+# A reword changes commit IDs but preserves trees and author timestamps.
+# Only match a unique snapshot of the published package version. Never move tags.
+rewritten_tags() {
+    local tag history="" key match
+    while IFS= read -r tag; do
+        if [ -z "$history" ]; then history="$(git log --format='%T:%at %H' HEAD)"; fi
+        key="$(git log -1 --format='%T:%at' "refs/tags/$tag" --)"
+        match="$(awk -v key="$key" '$1 == key { id=$2; n++ } END { if (n == 1) print id }' <<<"$history")"
+        [ -n "$match" ] || continue
+        if git show "$match:package.json" 2>/dev/null | node -e '
+            const pkg = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            process.exit("v" + pkg.version === process.argv[1] ? 0 : 1);
+        ' "$tag" 2>/dev/null; then
+            echo "$tag $match"
+        fi
+    done < <(git tag -l 'v[0-9]*' --no-merged HEAD)
+}
+REWRITTEN="$(rewritten_tags)"
+
+tag_ref() {
+    local tag ref
+    while read -r tag ref; do
+        if [ -n "$tag" ] && [ "$tag" = "$1" ]; then echo "$ref"; return; fi
+    done <<<"$REWRITTEN"
+    echo "$1"
+}
+
+release_tags() {
+    local tag
+    if [ -z "$REWRITTEN" ]; then
+        git tag -l 'v[0-9]*' --merged "$1" --sort=-version:refname
+        return
+    fi
+    while IFS= read -r tag; do
+        if git merge-base --is-ancestor "$(tag_ref "$tag")" "$1" 2>/dev/null; then echo "$tag"; fi
+    done < <(git tag -l 'v[0-9]*' --sort=-version:refname)
+}
+
+tag_before() {
+    local last tag ref
+    last="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$1" 2>/dev/null || true)"
+    while read -r tag ref; do
+        [ -n "$ref" ] || continue
+        git merge-base --is-ancestor "$ref" "$1" 2>/dev/null || continue
+        if [ -z "$last" ] || git merge-base --is-ancestor "$(tag_ref "$last")" "$ref"; then
+            last="$tag"
+        fi
+    done <<<"$REWRITTEN"
+    echo "$last"
+}
 
 # entries <git log range...>: the grouped list, with nothing when the range holds no change.
 entries() {
@@ -99,23 +147,25 @@ entries() {
 # section <heading> <previous tag or nothing> <end ref> <date>
 section() {
     local heading="$1" previous="$2" end="$3" date="$4" range body
+    previous="$(tag_ref "$previous")"
+    end="$(tag_ref "$end")"
     if [ -n "$previous" ]; then range="$previous..$end"; else range="$end"; fi
     body="$(entries "$range")"
     if [ "$heading" = "Unreleased" ]; then echo "## [Unreleased]"; else echo "## [$heading] - $date"; fi
     echo
     if [ -n "$body" ]; then echo "$body"; else echo "No notable changes."; fi
     if [ -n "$REPOSITORY" ] && [ -n "$previous" ]; then
-        local to="v$heading"; [ "$heading" = "Unreleased" ] && to="HEAD"
         echo
-        echo "[Full diff]($REPOSITORY/compare/$previous...$to)"
+        echo "[Full diff]($REPOSITORY/compare/$previous...$end)"
     fi
 }
 
 # section_of <X.Y.Z>: the tag's own commits when the tag exists, the commits since the last tag otherwise.
 section_of() {
-    local version="$1"
+    local version="$1" end
     if tag_exists "v$version"; then
-        section "$version" "$(tag_before "v$version^")" "v$version" "$(git log -1 --format=%cs "v$version")"
+        end="$(tag_ref "v$version")"
+        section "$version" "$(tag_before "$end^")" "$end" "$(git log -1 --format=%cs "v$version")"
     else
         section "$version" "$(tag_before HEAD)" HEAD "$(date +%Y-%m-%d)"
     fi
@@ -133,11 +183,11 @@ EOF
 
 rebuild() {
     local tags=() previous="" tag
-    while IFS= read -r tag; do tags+=("$tag"); done < <(git tag -l 'v[0-9]*' --merged HEAD --sort=-version:refname)
+    while IFS= read -r tag; do tags+=("$tag"); done < <(release_tags HEAD)
     {
         header
         local last="${tags[0]:-}" unreleased
-        if [ -n "$last" ]; then unreleased="$(entries "$last..HEAD")"; else unreleased="$(entries HEAD)"; fi
+        if [ -n "$last" ]; then unreleased="$(entries "$(tag_ref "$last")..HEAD")"; else unreleased="$(entries HEAD)"; fi
         if [ -n "$unreleased" ]; then echo; section Unreleased "$last" HEAD ""; fi
         local i
         for ((i = 0; i < ${#tags[@]}; i++)); do
@@ -152,12 +202,13 @@ rebuild() {
 
 # next <level>: the version after the last tag.
 next() {
-    local level="${1:-auto}" last major minor patch
+    local level="${1:-auto}" last major minor patch range
     last="$(tag_before HEAD)"
+    range="$(tag_ref "$last")"
     last="${last#v}"; last="${last%%-*}"; last="${last:-0.0.0}"
     IFS=. read -r major minor patch <<<"$last"
     if [ "$level" = "auto" ]; then
-        local range; range="$(tag_before HEAD)"; range="${range:+$range..}HEAD"
+        range="${range:+$range..}HEAD"
         local body; body="$(entries "$range")"
         [ -n "$body" ] || die "there is no change since the last tag"
         if grep -q '^### Breaking changes' <<<"$body"; then level="major"
@@ -208,7 +259,7 @@ write_section() {
 release() {
     local wanted="${1:-auto}" last version stale=""
     last="$(tag_before HEAD)"
-    [ -z "$last" ] || [ -n "$(git rev-list "$last..HEAD")" ] || die "there is no commit since $last"
+    [ -z "$last" ] || [ -n "$(git rev-list "$(tag_ref "$last")..HEAD")" ] || die "there is no commit since $last"
     if [ "v$VERSION" != "$last" ] && ! tag_exists "v$VERSION" \
         && [[ "$wanted" = auto || "$wanted" = "$VERSION" ]]; then
         version="$VERSION"

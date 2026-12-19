@@ -6,11 +6,105 @@ The versions follow [Semantic Versioning](https://semver.org/).
 
 ## [0.7.1] - 2026-12-19
 
+### Features
+
+- **runs:** Gate code reviews on TypeScript checks before QA ([6d709e0](https://github.com/hoknie/ai-pipeline/commit/6d709e06d2aae689301d45a6b1c150033385e2b6))
+- **tests:** Updated test for time purpose ([ee1074a](https://github.com/hoknie/ai-pipeline/commit/ee1074af9d8afa38522754170c0e332ff7cc407e))
+- **docs:** Changelog updated ([60e4ac7](https://github.com/hoknie/ai-pipeline/commit/60e4ac7cb1ca76bf99599f72b28e3c3bf5620e71))
+- **docs:** Updated ([c729c04](https://github.com/hoknie/ai-pipeline/commit/c729c0448767db348414f3caac3ce052dd47499b))
+- Streamline managed review cycles, improve Pi token accounting and automate QA verification ([7fce47e](https://github.com/hoknie/ai-pipeline/commit/7fce47eb38295867226cda55f97e6e191ca0b4b5))
+- **AIP-508:** Escalate individual repair attempts without switching the entire run ([1d6e92a](https://github.com/hoknie/ai-pipeline/commit/1d6e92ae160981874513b7a0d2415c390927715f))
+- Updated guidance ([fe91630](https://github.com/hoknie/ai-pipeline/commit/fe91630d0a4a811fed5f9747554d12b4de552342))
+- Ui fixes and updates ([063541b](https://github.com/hoknie/ai-pipeline/commit/063541bb88958d202414738a2a9cd07cb81a03a5))
+- **AIP-507:** Added attempt observe ([5c234a5](https://github.com/hoknie/ai-pipeline/commit/5c234a55c6cfaccf9a291eecd83286557164758d))
+- Ui updates ([e7819dd](https://github.com/hoknie/ai-pipeline/commit/e7819dd686c3a1e9880fbdf06eec384e99caa74c))
+- **AIP-506:** Add attempt timing and progress observability ([978c9f3](https://github.com/hoknie/ai-pipeline/commit/978c9f3afdaedeecf83784ccd8db74ed65bd3178))
+- **AIP-505:** Add sequential execution of structured plan units ([03882eb](https://github.com/hoknie/ai-pipeline/commit/03882ebc738583ab411bd39f00159c22a65065ca))
+- **AIP-516:** Display artifacts and images in a modal ([6b1a281](https://github.com/hoknie/ai-pipeline/commit/6b1a281185d638442a2a2c60c31f9b930b023145))
+- **AIP-513:** Added continue after timeout ([78b95be](https://github.com/hoknie/ai-pipeline/commit/78b95be365d301c9bf0f6e31598bb391b894435d))
+- **AIP-515:** Gate improvements behind a feature flag ([1d929c1](https://github.com/hoknie/ai-pipeline/commit/1d929c1764765d508447ce01d83a6fb97360ec7a))
+- Added worker checks ([fb7eb5a](https://github.com/hoknie/ai-pipeline/commit/fb7eb5a801404f783f9d641aa40ddd2fe02579ba))
+- **AIP-514:** Add experimental feature flags ([2cd637b](https://github.com/hoknie/ai-pipeline/commit/2cd637bd51e5902dc7e15265549e6481d32f72d1))
+- **AIP-512:** Add single-unit write admission and persistent budget ([7f25b05](https://github.com/hoknie/ai-pipeline/commit/7f25b054c491ab6cf1dbdab5a98133522db39a89))
+- **AIP-489:** Add improvement settings and dashboard ([4607a7e](https://github.com/hoknie/ai-pipeline/commit/4607a7e7d7311dc09756681d11eaf3b67db4f3be))
+- **AIP-488:** Add human decisions for improvement proposals ([021233c](https://github.com/hoknie/ai-pipeline/commit/021233c4db676c935b982a0206afab705d9e81e6))
+- **AIP-502:** Add managed checks with receipts and retained output ([3e35020](https://github.com/hoknie/ai-pipeline/commit/3e35020036649dcfdb4eb2ec77be410eeeeecb01))
+- **AIP-501:** Add verification receipts and freshness tracking ([89819f7](https://github.com/hoknie/ai-pipeline/commit/89819f783df3aa468876e8b7f811eb84e3a94beb))
+
+### Fixes
+
+- Updated tests perf ([22913a0](https://github.com/hoknie/ai-pipeline/commit/22913a03537ee5f2ace1deb71aebd95681e94bee))
+- Updated improve link ([0d7f980](https://github.com/hoknie/ai-pipeline/commit/0d7f98088fb3ee6c4bfe8d77f0e3635bb29e9ef1))
+- Removed useless block ([e4886db](https://github.com/hoknie/ai-pipeline/commit/e4886db54f9ff5a81749b3d33ff49e98a6f8556d))
+
+### Tests
+
+- **runs:** Expand managed implementation coverage and fix verification input types ([9a0527a](https://github.com/hoknie/ai-pipeline/commit/9a0527aceb80e64cd22e17c9e620cddb4321ab29))
+- **AIP-490:** Cover and document the harness improvements lifecycle ([9e13641](https://github.com/hoknie/ai-pipeline/commit/9e13641b2b63c6c2697c0df4cd1321c250c1409f))
+
 ### Other
 
-- **ci:** Fix error output ([c3beb64](https://github.com/hoknie/ai-pipeline/commit/c3beb648a7ec8167ca9317cead435967342cb1cd))
+- **build:** Bump version ([ce4f4ce](https://github.com/hoknie/ai-pipeline/commit/ce4f4ce9cba44221e883400239b0ca2676376c97))
+- **ci:** Fix error output ([0bfb4c3](https://github.com/hoknie/ai-pipeline/commit/0bfb4c3e47acc5b154a6187ca6b64611fcab7dd9))
+- **docs:** Changelog updated ([06aa0a0](https://github.com/hoknie/ai-pipeline/commit/06aa0a02285ab936789a39b4711ce73e6ef215cd))
+- Updated specialists ([cdea378](https://github.com/hoknie/ai-pipeline/commit/cdea3789888e2f7b9b2e9d85f9a16f826917851b))
+- **AIP-503:** Hand off implementation state without re-exploring the project ([b9eacf8](https://github.com/hoknie/ai-pipeline/commit/b9eacf8e37ae475ba1c934e0c70c9216b17ee31f))
 
-[Full diff](https://github.com/hoknie/ai-pipeline/compare/v0.7.0...v0.7.1)
+[Full diff](https://github.com/hoknie/ai-pipeline/compare/v0.6.0...ce4f4ce9cba44221e883400239b0ca2676376c97)
+
+## [0.6.0] - 2026-11-29
+
+### Features
+
+- **AIP-486:** Generate isolated harness improvement candidates ([ab40ee6](https://github.com/hoknie/ai-pipeline/commit/ab40ee6efac79d9264bcc17c30c16e1f238e8c16))
+- **AIP-485:** Detect recurring problems and generate improvement hypotheses ([e7209f0](https://github.com/hoknie/ai-pipeline/commit/e7209f01f182f7ee1ba88fa232aa59662a151987))
+- Updated target recovery ([224cfde](https://github.com/hoknie/ai-pipeline/commit/224cfde656d94fadf92f5475a1b56681ca850ccd))
+- **AIP-484:** Add improvement settings and persistent state ([1ebbcb9](https://github.com/hoknie/ai-pipeline/commit/1ebbcb92721ea85563e16d130ef72d2e65b9048c))
+- Updated build warnings ([235268e](https://github.com/hoknie/ai-pipeline/commit/235268ee2b34c76e73a74386aa312ef8866d8bae))
+- **AIP-494:** Select the target delivery branch in task forms ([a33b692](https://github.com/hoknie/ai-pipeline/commit/a33b692c1bbdb0c722e608c8d5ed3d35f699176e))
+- Updated chunk split ([807bfd0](https://github.com/hoknie/ai-pipeline/commit/807bfd0bfbafc71cb76ac46bf8e3663822042bf8))
+- Added codex dashboard (alpha) ([6763984](https://github.com/hoknie/ai-pipeline/commit/676398457d6143726eb43107c95844ecbb8fd95b))
+- Updated probes ([71c7797](https://github.com/hoknie/ai-pipeline/commit/71c7797422c164d916400248f4490c14f92a962f))
+- Updated observers ([8a47aae](https://github.com/hoknie/ai-pipeline/commit/8a47aaeaf619cc0d2921a9d87705ac2242ab701c))
+- **AIP-481:** Improve editor focus and add headings, horizontal rules and linked task mentions ([b319984](https://github.com/hoknie/ai-pipeline/commit/b319984d55e4fdca10c033606f4f5208ea1c539e))
+- **AIP-492:** Add pinned provider badges to run cards ([f8708d8](https://github.com/hoknie/ai-pipeline/commit/f8708d8e3eb1b1b3628d8b8738305124d0b3179b))
+- **AIP-477:** Bound harness probes and require paired evidence ([9ef8517](https://github.com/hoknie/ai-pipeline/commit/9ef8517c54c1cb70b9047bf52560f45f2123189c))
+- Added review cycle ([d57184d](https://github.com/hoknie/ai-pipeline/commit/d57184d5be5d804de1dfe6defd11156c17391100))
+- **AIP-479:** Add visual markdown task editor with source editing and diagrams ([66ce95f](https://github.com/hoknie/ai-pipeline/commit/66ce95f0df7849ca5f1eff437554ba9fb3f7a918))
+- Updated review stage ([03b595f](https://github.com/hoknie/ai-pipeline/commit/03b595fa77b28b2612cc40189388cb40f1c8ec01))
+- **AIP-478:** Add auto-delivery to target branches ([e3a2e6f](https://github.com/hoknie/ai-pipeline/commit/e3a2e6f7304f116ffbf5458e85fb84d535399799))
+- **AIP-474:** Add contrast probes of pipeline variants ([60d663f](https://github.com/hoknie/ai-pipeline/commit/60d663f7dd658f4f3fc56c9e7d247e0b7eb16d11))
+- **AIP-475:** Add probe runs with an alternative harness on the same input ([c045036](https://github.com/hoknie/ai-pipeline/commit/c0450367c89b467ef23523065fbc558b27c6fb85))
+- **AIP-462:** Commit split results to the run ref and deliver them with groups ([bb7da31](https://github.com/hoknie/ai-pipeline/commit/bb7da3199a5949854fbb41297249c52171637a11))
+- **AIP-472:** Add specialist lesson format and storage in aip state ([a21b32f](https://github.com/hoknie/ai-pipeline/commit/a21b32f4e840d4c5607de499ea3715c8a7a7ea14))
+- **AIP-471:** Add conflicts, usage and review rounds to lessons signal ([e28bf61](https://github.com/hoknie/ai-pipeline/commit/e28bf61fa7d7e1db227fab81989b4451143dcea2))
+- **AIP-470:** Add lessons from earlier runs to specialist attempts ([1a8e65b](https://github.com/hoknie/ai-pipeline/commit/1a8e65bb1d7a95d27053dde5df1970a99c14190c))
+- Updated force provider switch in ru ([ce5ab97](https://github.com/hoknie/ai-pipeline/commit/ce5ab975412ef43782c26e5864e7a8687499fe51))
+- Update swarm consistently launch ([94038b4](https://github.com/hoknie/ai-pipeline/commit/94038b4159ab0d8085260a08471744942265eb6e))
+- **AIP-467:** Clean run worktree and refs on task removal, add clean action ([60b7732](https://github.com/hoknie/ai-pipeline/commit/60b77327bd04f5129afecce38eecaa39b1123724))
+- **AIP-464:** Add signed inbound service-registry events with pipeline rules ([7e2a2b3](https://github.com/hoknie/ai-pipeline/commit/7e2a2b32ed8debd6d2293cdfd1d9fa39994d1b28))
+
+### Fixes
+
+- **AIP-498:** Preserve unrelated staged changes in commit delivery ([9df3ebf](https://github.com/hoknie/ai-pipeline/commit/9df3ebf776b0089694ad58017f6f20bab8c46f0d))
+- **AIP-496:** Show progress while starting a queued task ([ac41c69](https://github.com/hoknie/ai-pipeline/commit/ac41c693818c9bde3a4eb8c4398e208dd5c0c353))
+- **AIP-495:** Make the editor surface fill its field ([72bb8a3](https://github.com/hoknie/ai-pipeline/commit/72bb8a331cee70ccdf1674dd73428a5b306236ea))
+- **AIP-493:** Use project delivery settings in task creation form ([0ab3556](https://github.com/hoknie/ai-pipeline/commit/0ab3556cb8da0bb74b9db73cf9537e50f59234ed))
+- **AIP-480:** Preserve provider model role references in chains ([f50dcaf](https://github.com/hoknie/ai-pipeline/commit/f50dcaf455b6601b440ffe14c117abd76496409b))
+- **AIP-473:** Warn in the attempt log when lessons are cut by the limit ([98361b3](https://github.com/hoknie/ai-pipeline/commit/98361b39b873aa112d5b0ae75a8e72400b8c6223))
+- **AIP-468:** Clamp chart tooltip position to prevent horizontal page scroll ([0384602](https://github.com/hoknie/ai-pipeline/commit/0384602f278b608748c1d7ff193eabee9c12a7fe))
+
+### Documentation
+
+- **AIP-499:** Update readme for the current project ([f277e90](https://github.com/hoknie/ai-pipeline/commit/f277e904e4e5bbeef71771801f9f701197b2c77d))
+- **AIP-476:** Document harness comparison criteria ([3a42648](https://github.com/hoknie/ai-pipeline/commit/3a42648d9ef8d9d5869d1fc584787e962480334a))
+
+### Other
+
+- **build:** Bump version ([3296faa](https://github.com/hoknie/ai-pipeline/commit/3296faa46a5d562317338c21ca6b12e0e9022ec4))
+- **AIP-491:** Сессии и последовательные раунды ревью ([acda588](https://github.com/hoknie/ai-pipeline/commit/acda5885a3e8346d3058dd8712c91b36d0d2f05c))
+
+[Full diff](https://github.com/hoknie/ai-pipeline/compare/v0.5.0...v0.6.0)
 
 ## [0.5.0] - 2026-11-21
 
