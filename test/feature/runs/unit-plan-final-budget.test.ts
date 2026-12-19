@@ -18,6 +18,18 @@ function replan(group: Group, revision: string): void {
   installPlan(group, { ...structuredClone(parent), revision, parentRevision: parent.revision });
 }
 
+import { specialistsOf } from '../../../src/feature/agents/types/permissions.ts';
+it('refreshes future assignments without reopening the writer on failed final retry', () => {
+  const f = atFinal();
+  finishFinal(context(f.state), f.group.slug, f.attempt.seq, [], 700, 'failed');
+  const specialists = specialistsOf(f.state.run.config);
+  specialists.specialists[0]!.prompt = 'new prompt';
+  const plan = structuredClone(f.group.unitPlan!.revision);
+  const effects = transition(f.state, { kind: 'retry', group: f.group.slug, specialists }, 2700);
+  expect(f.state.run.config.specialists[0]!.prompt).toBe('new prompt');
+  expect(f.group.unitPlan!.revision).toEqual(plan);
+  expect(effects.filter((e) => e.kind === 'run_unit_final')).toHaveLength(1);
+});
 describe('cumulative unit-plan final-check budget', () => {
   it.each(['agent', 'wall'] as const)(
     'keeps the final %s budget stop after human acknowledgement and two database restarts',

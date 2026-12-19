@@ -16,6 +16,8 @@ import {
   temporaryStorage,
 } from '../../feature/storage.ts';
 import { finish, run, step } from '../../feature/runs/helpers.ts';
+import { started } from '../../feature/runs/unit-plan.helpers.ts';
+import { transition } from '../../../src/feature/runs/machine/index.ts';
 import { addItem, emptyQueue } from '../../../src/feature/queue/types/index.ts';
 
 describe('migrations', () => {
@@ -35,6 +37,29 @@ describe('migrations', () => {
     expect(tables()).toEqual(before);
     const mode = store.database.prepare('PRAGMA journal_mode').get() as { journal_mode: string };
     expect(mode.journal_mode).toBe('wal');
+  });
+
+  it('upgrades a schema-82 terminal managed group without backfilling elapsed time', () => {
+    const { state, group, attempt } = started();
+    transition(state, { kind: 'cancel', group: group.slug }, 3000);
+    const store = temporaryStorage();
+    try {
+      store.runs.saveRun(state);
+      store.database.exec(
+        'ALTER TABLE groups DROP COLUMN managed_terminal_at; PRAGMA user_version = 82',
+      );
+      migrate(store.database.connection);
+      expect(SCHEMA_VERSION).toBe(83);
+      expect(store.database.prepare('SELECT managed_terminal_at FROM groups').get()).toEqual({
+        managed_terminal_at: null,
+      });
+      const loaded = store.runs.loadRun(state.run.id)!.groups[0]!;
+      expect(loaded).toMatchObject({ status: 'cancelled' });
+      expect(loaded.attempts.at(-1)).toMatchObject({ seq: attempt.seq, finishedAt: 3000 });
+      expect(loaded).not.toHaveProperty('managedTerminalAt');
+    } finally {
+      store.database.close();
+    }
   });
 
   it('adds history indexes to an older database without changing saved attempts and usage', () => {
@@ -119,7 +144,14 @@ describe('migration to hidden refs', () => {
     expect(loaded.run).toMatchObject({ title: null, name: null, namingUsage: null });
     expect(loaded.run.fromQueue).toBe(false);
     expect(loaded.run.config.claude.settings).toBe('isolated');
-    expect(SCHEMA_VERSION).toBe(80);
+    expect(SCHEMA_VERSION).toBe(83);
+    expect(loaded.groups[0]).not.toHaveProperty('managedTerminalAt');
+    expect(
+      store.database
+        .prepare('SELECT managed_terminal_at FROM groups WHERE run_id = ?')
+        .get('legacyrun001'),
+    ).toMatchObject({ managed_terminal_at: null });
+    expect(loaded.revision).toBe(0);
     expect(loaded.run.unitEscalation).toBeNull();
     expect(loaded.groups[0]!.questions).toBeNull();
   });

@@ -425,6 +425,27 @@ rules:
       () => as(h, bob, 'status', { runId }),
       () => as(h, bob, 'cancel', { runId }),
       () => as(h, bob, 'run_observations', { runId, group: created.groups[0]!.slug }),
+      () => as(h, bob, 'run_observations', { runId, group: created.groups[0]!.slug, step: 'code' }),
+      () =>
+        as(h, bob, 'run_check_output', {
+          runId,
+          group: created.groups[0]!.slug,
+          step: 'code',
+          attempt: 1,
+          receiptId: 'unobservable',
+          stream: 'stdout',
+          offset: 0,
+          limit: 64,
+        }),
+      () =>
+        as(h, bob, 'run_operator', {
+          runId,
+          group: created.groups[0]!.slug,
+          step: 'code',
+          expectedRevision: 0,
+          key: 'foreign-intent',
+          action: 'cancel',
+        }),
     ]) {
       const error = await refusal(call());
       expect(error.remoteCode).not.toBe('access.denied');

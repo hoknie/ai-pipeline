@@ -1,3 +1,6 @@
+import { causeHistory, reviewAudit } from './audit.ts';
+import { isSkipped } from '../skip.ts';
+import { caseContext, repeatCases } from './cases.ts';
 import {
   blocksReview,
   type ReviewAssignment,
@@ -35,6 +38,7 @@ export function reviewHistory(group: Group, reviewerStep: string, before = Infin
       item.stepId === reviewerStep &&
       item.status === 'finished' &&
       (!item.input.review?.revision || item.report?.handoff === 'accepted') &&
+      item.input.review?.audit?.stage !== 'design' &&
       item.report?.review &&
       !(item.report.verdict === 'done' && item.input.humanReview && !item.input.reviewed) &&
       item.report.verdict !== 'needs_human',
@@ -56,6 +60,19 @@ export function recoveryUsed(group: Group, reviewerStep: string, reviewOnly = fa
       item.input.review.reviewerStep === reviewerStep &&
       (!reviewOnly || !item.input.review.progressRecovery),
   );
+}
+
+export function repeatedBlockers(group: Group, reviewer: string, threshold: number) {
+  const history = reviewHistory(group, reviewer);
+  if (!history.at(-1)?.input.review?.protocol) return [];
+  if (history.at(-1)?.input.review?.audit) return causeHistory(history).recurring;
+  const resets = group.attempts.filter(
+    (a) =>
+      a.input.review?.reviewerStep === reviewer &&
+      a.input.review.role === 'recovery' &&
+      !!a.report?.strategy,
+  );
+  return repeatCases(history, resets.slice(0, 1), threshold);
 }
 
 export function stagnantRounds(group: Group, reviewerStep: string): number {
@@ -116,11 +133,7 @@ function acceptedImplementation(
   );
 }
 
-export function reviewAssignment(
-  run: Run,
-  group: Group,
-  pending: Pending,
-): ReviewAssignment | undefined {
+function participants(run: Run, group: Group, pending: Pending) {
   const steps = stepsOf(run, group);
   const current = steps[pending.stepIndex];
   const last = group.attempts.at(-1);
@@ -136,6 +149,15 @@ export function reviewAssignment(
     : current
       ? reviewStep(run, group, current.id)
       : undefined;
+  return { current, reviewer, recoveryFor, continuing, last };
+}
+
+export function reviewAssignment(
+  run: Run,
+  group: Group,
+  pending: Pending,
+): ReviewAssignment | undefined {
+  const { current, reviewer, recoveryFor, continuing, last } = participants(run, group, pending);
   const policy = reviewer?.onReject?.review;
   if (!reviewer || !policy) return undefined;
   const frozen = run.verificationPolicy;
@@ -143,7 +165,8 @@ export function reviewAssignment(
   const pipeline = groupPipeline(run.config, runPipeline(run));
   const verification = frozen?.pipelines[pipeline.id]?.[reviewer.id];
   const recent = [...group.attempts].reverse();
-  const previous = reviewHistory(group, reviewer.id).at(-1);
+  const history = reviewHistory(group, reviewer.id);
+  const previous = history.at(-1);
   const repair =
     run.unitEscalation && pending.progressRecovery && current?.id === reviewer.onReject?.goto;
   const role =
@@ -163,6 +186,16 @@ export function reviewAssignment(
   )?.report?.strategy;
   return {
     role,
+    ...(policy.protocol
+      ? {
+          protocol: policy.protocol,
+          familyMatrix: true as const,
+          ...(policy.independentAudit && !isSkipped(run, reviewer.id)
+            ? { audit: reviewAudit(group.attempts, reviewer.id, history) }
+            : {}),
+          ...(role === 'review' ? caseContext(history, group.attempts, implementation) : {}),
+        }
+      : {}),
     ...((repair || role === 'recovery') &&
     (pending.progressRecovery || (continuing && last?.input.review?.progressRecovery))
       ? { progressRecovery: pending.progressRecovery ?? last?.input.review?.progressRecovery }
@@ -183,7 +216,8 @@ export function reviewAssignment(
     findings: assignedFindings(group, reviewer.id, role),
     requiredChecks: [...(verification?.requiredChecks ?? policy.requiredChecks)],
     ...(verification ? { verification: structuredClone(verification.policy) } : {}),
-    ...(implementation?.report?.implementation
+    ...(implementation?.report?.implementation &&
+    !(policy.protocol && group.unitPlan && role !== 'review')
       ? {
           implementation:
             implementation.report.finalImplementation ?? implementation.report.implementation,

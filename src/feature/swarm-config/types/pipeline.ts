@@ -1,4 +1,5 @@
 import { type StagePoints } from './action.ts';
+import type { ManagedImplementationTemplate } from './managed/implementation.ts';
 import type { ReasoningEffort, Runtime } from './specialist.ts';
 
 export const MAX_GROUPS_RANGE = [1, 20] as const;
@@ -26,6 +27,7 @@ export interface StepOverride {
   agent?: StepAgent;
   /** `null` removes the additional prompt; absent keeps it. */
   additionalPrompt?: string | null;
+  managedImplementation?: ManagedImplementationTemplate | false;
 }
 
 export interface PipelineVariant {
@@ -44,6 +46,10 @@ export interface OnReject {
 }
 
 export interface ReviewPolicy {
+  /** Frozen when parsing new structured cycles. Older snapshots keep their handoff format. */
+  independentAudit?: true;
+  protocol?: 'cases' | 'plan';
+  advanceAfterFix?: true;
   stagnantRounds: number;
   recoveryStep?: string;
   escalationSpecialist?: string;
@@ -74,6 +80,7 @@ export interface Step {
   additionalPrompt: string | null;
   /** After `done` the group stops for a review by a person before the next step. */
   humanReview: boolean;
+  managedImplementation?: ManagedImplementationTemplate | false;
   /** Executor override of a variant, set in the snapshot of a run only. */
   agent?: StepAgent;
 }

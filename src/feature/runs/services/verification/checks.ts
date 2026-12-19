@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { checkObservation } from '../effects/observations/check.ts';
 import { executeVerification } from '../effects/verification-execution/execute.ts';
 import { recoverManagedChecks } from '../effects/verification-execution/recover.ts';
@@ -13,8 +12,11 @@ import type {
 import type { WorkerCheckRequest, WorkerCheckResult } from '../../types/verification/worker.ts';
 import type { RunChecksDependencies } from './observations/context.ts';
 export type { RunChecksDependencies } from './observations/context.ts';
-import { beginVerification } from './begin.ts';
-import { authorizeCheck } from './authorization.ts';
+import { reserveCheck, type CheckAdmission, type CheckContext } from './check-start.ts';
+import { authorizeCheck } from '../../types/verification/scope/authorization.ts';
+import type { OperatorAcknowledgment, OperatorCommand } from '../../types/operator/command.ts';
+import type { OperatorAuthority } from '../engine/operator.ts';
+import { operatorRerun } from './operator/rerun.ts';
 import { activeCheckWorker } from './worker-context.ts';
 import { readCheckOutput, readCheckStatus, type CheckReadDependencies } from './check-reads.ts';
 import {
@@ -44,20 +46,56 @@ export class RunChecksService {
   }
 
   async request(request: WorkerCheckRequest): Promise<WorkerCheckResult> {
+    const resolve = () => this.context(request.token, request.singleUnit);
+    const reserved = await this.prepare(
+      resolve(),
+      request.checkId,
+      (admission, checkPreparation) => {
+        const current = resolve();
+        return reserveCheck(this.dependencies, current, request.checkId, admission, {
+          ...(request.rerun ? { rerun: request.rerun } : {}),
+          ...(this.trustedFinal.has(request.token)
+            ? {
+                retryFinal: true,
+                timeoutMs: Math.max(
+                  1,
+                  current.group.unitPlan!.final!.reservedMs -
+                    (this.dependencies.now() - current.group.unitPlan!.final!.startedAt),
+                ),
+              }
+            : {}),
+          checkPreparation,
+        });
+      },
+      resolve,
+    );
+    return { receiptId: reserved.receipt.id, status: reserved.receipt.status };
+  }
+
+  operatorRerun(
+    request: OperatorCommand,
+    authority: OperatorAuthority,
+  ): Promise<OperatorAcknowledgment> {
+    return operatorRerun(this.dependencies, request, authority, this.prepare.bind(this));
+  }
+
+  private async prepare<R extends CheckAdmission | { acknowledgment: OperatorAcknowledgment }>(
+    context: CheckContext,
+    checkId: string,
+    reserve: (
+      admission: VerificationExecutionAdmission,
+      checkPreparation: () => void,
+    ) => Promise<R>,
+    resolve: () => CheckContext,
+  ): Promise<R> {
     const deps = this.dependencies;
-    const context = this.context(request.token, request.singleUnit);
     if (this.closed || deps.engine.stopping || deps.engine.reconciling)
       throw rejected('daemon is stopping or reconciling; managed checks are closed');
     if (!context.attempt.input.review?.verification)
       throw rejected(
         'Managed checks are not enabled in this legacy snapshot. Use the previous shell/report path without receipts.',
       );
-    const definition = authorizeCheck(
-      context.state,
-      context.group,
-      context.attempt,
-      request.checkId,
-    );
+    const definition = authorizeCheck(context.state, context.group, context.attempt, checkId);
     const execution = deps.execution;
     const gap =
       execution?.capabilityGap() ?? (execution ? null : 'runtime has no supervised check executor');
@@ -86,9 +124,20 @@ export class RunChecksService {
       );
       this.admissions.set(admission, { runId: context.state.run.id, group: context.group.slug });
       try {
-        controller.signal.throwIfAborted();
-        if (deps.now() >= deadline) throw rejected('managed check preparation timed out');
-        return await this.reserve(request, admission, { signal: controller.signal, deadline });
+        const checkPreparation = () => {
+          controller.signal.throwIfAborted();
+          if (deps.now() >= deadline) throw rejected('managed check preparation timed out');
+          if (this.closed || deps.engine.stopping || deps.engine.reconciling)
+            throw rejected('daemon is stopping or reconciling; managed checks are closed');
+        };
+        const reserved = await deps.engine.serial(async () => {
+          checkPreparation();
+          return reserve(admission, checkPreparation);
+        });
+        if ('created' in reserved && reserved.created)
+          this.launch(resolve, reserved.receipt, admission);
+        else await this.release(admission);
+        return reserved;
       } catch (error) {
         await this.release(admission);
         throw error;
@@ -101,63 +150,6 @@ export class RunChecksService {
       if (remaining) this.pending.set(key, remaining);
       else this.pending.delete(key);
     }
-  }
-
-  private async reserve(
-    request: WorkerCheckRequest,
-    admission: VerificationExecutionAdmission,
-    control: { signal: AbortSignal; deadline: number },
-  ): Promise<WorkerCheckResult> {
-    const deps = this.dependencies;
-    const reserved = await deps.engine.serial(async () => {
-      control.signal.throwIfAborted();
-      if (deps.now() >= control.deadline) throw rejected('managed check preparation timed out');
-      if (this.closed || deps.engine.stopping || deps.engine.reconciling)
-        throw rejected('daemon is stopping or reconciling; managed checks are closed');
-      const context = this.context(request.token, request.singleUnit);
-      authorizeCheck(context.state, context.group, context.attempt, request.checkId);
-      if (!deps.logs) throw rejected('managed check output storage is unavailable');
-      const begun = await beginVerification(
-        { engine: deps.engine, now: deps.now, logs: () => deps.logs! },
-        context,
-        {
-          runId: context.state.run.id,
-          groupId: context.group.slug,
-          attemptSeq: context.attempt.seq,
-          generation: context.attempt.generation,
-          checkId: request.checkId,
-          invocationId: randomUUID(),
-          eventId: randomUUID(),
-        },
-        admission.options,
-        admission.redaction,
-        {
-          ...(request.rerun ? { rerun: request.rerun } : {}),
-          ...(this.trustedFinal.has(request.token)
-            ? {
-                retryFinal: true,
-                timeoutMs: Math.max(
-                  1,
-                  context.group.unitPlan!.final!.reservedMs -
-                    (deps.now() - context.group.unitPlan!.final!.startedAt),
-                ),
-              }
-            : {}),
-          checkPreparation: () => {
-            control.signal.throwIfAborted();
-            if (deps.now() >= control.deadline)
-              throw rejected('managed check preparation timed out');
-            if (this.closed || deps.engine.stopping || deps.engine.reconciling)
-              throw rejected('daemon is stopping or reconciling; managed checks are closed');
-          },
-        },
-      );
-      const receipt = context.state.verificationReceipts!.find((one) => one.id === begun.id)!;
-      return { receipt, created: begun.created === true };
-    });
-    if (!reserved.created) await this.release(admission);
-    else this.launch(request.token, reserved.receipt, admission, request.singleUnit);
-    return { receiptId: reserved.receipt.id, status: reserved.receipt.status };
   }
 
   status(request: Parameters<typeof readCheckStatus>[1]) {
@@ -198,10 +190,9 @@ export class RunChecksService {
   }
 
   private launch(
-    token: string,
+    resolve: () => CheckContext,
     receipt: VerificationReceiptV1,
     admission: VerificationExecutionAdmission,
-    singleUnit?: UnitScope,
   ): void {
     const deps = this.dependencies;
     const controller = new AbortController();
@@ -241,7 +232,7 @@ export class RunChecksService {
       fence: () =>
         deps.engine.serial(async () => {
           if (deps.engine.stopping) throw rejected('daemon is stopping');
-          const current = this.context(token, singleUnit);
+          const current = resolve();
           if (
             current.state.run.id !== receipt.runId ||
             current.group.slug !== receipt.groupId ||

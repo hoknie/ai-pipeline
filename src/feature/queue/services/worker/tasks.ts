@@ -67,6 +67,8 @@ export class WorkerTasks {
         params.variant,
         params.skip,
         params.provider,
+        {},
+        true,
       );
       const queue = store.of(repository);
       if (params.links?.some((link) => link.kind === 'parent')) throw rejected(PARENT_IS_THE_RUN);

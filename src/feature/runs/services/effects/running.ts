@@ -46,11 +46,15 @@ export class RunningAgents {
   }
 
   /** Stops the agent of an attempt; its exit comes as usual. */
-  stop(key: AttemptKey): void {
+  stop(key: AttemptKey, afterReport = false): void {
     const running = this.running.get(keyOf(key));
     if (!running) return;
     clearTimeout(running.timer);
-    running.process.stop();
+    if (!afterReport) return running.process.stop();
+    // Leave the worker MCP pipe alive for its acknowledgement. Never signal a replacement.
+    setTimeout(() => {
+      if (this.running.get(keyOf(key)) === running) running.process.stop();
+    }, 150).unref();
   }
 
   addNaming(process: SupervisedProcess, run: string): void {

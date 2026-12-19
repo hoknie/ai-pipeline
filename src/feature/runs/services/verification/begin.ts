@@ -18,12 +18,14 @@ import type { VerificationRequest } from './service.ts';
 import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
 import { assertFinalSubmission } from './unit-plan/submission.ts';
 import { finalCheckRerun } from './unit-plan/final.ts';
+import type { OperatorEngineCommit } from '../engine/operator.ts';
 
 interface ManagedVerificationStart {
   rerun?: CheckRerun;
   retryFinal?: boolean;
   timeoutMs?: number;
   checkPreparation?(): void;
+  operatorCommit?(receiptId: string): OperatorEngineCommit;
 }
 
 interface BeginDependencies {
@@ -71,6 +73,25 @@ function managedStart(
     : {};
 }
 
+function priorManagedCheck(
+  state: RunState,
+  scope: Parameters<typeof selectCheckAdmission>[1],
+  key: string,
+  managed: ManagedVerificationStart | undefined,
+) {
+  if (!managed) return;
+  const existing = selectCheckAdmission(
+    state.verificationReceipts ?? [],
+    scope,
+    key,
+    managed.rerun,
+  );
+  // An operator acknowledgment can only be replayed from the command ledger.
+  if (existing && managed.operatorCommit)
+    throw rejected('a check rerun already exists for this receipt');
+  if (existing) return { id: existing.id, logRef: existing.logRef, created: false };
+}
+
 /** Caller holds engine.serial and has resolved the current attempt fence. */
 export async function beginVerification(
   dependencies: BeginDependencies,
@@ -108,15 +129,8 @@ export async function beginVerification(
   const key = checkAdmissionKey(scope, definition.id, definition.revision, before);
   if (managed?.retryFinal && !managed.rerun)
     managed = { ...managed, rerun: finalCheckRerun(state, scope, key) };
-  if (managed) {
-    const existing = selectCheckAdmission(
-      state.verificationReceipts ?? [],
-      scope,
-      key,
-      managed.rerun,
-    );
-    if (existing) return { id: existing.id, logRef: existing.logRef, created: false };
-  }
+  const existing = priorManagedCheck(state, scope, key, managed);
+  if (existing) return existing;
   const spent = (state.verificationReceipts ?? []).filter(
     (receipt) =>
       receipt.managed && receipt.groupId === group.slug && receipt.attemptSeq === attempt.seq,
@@ -127,9 +141,8 @@ export async function beginVerification(
     invocationId: request.invocationId,
     eventId: request.eventId,
   };
-  const logRef = await dependencies
-    .logs()
-    .begin(verificationLogScope({ ...scope, provenance }), redaction);
+  const logs = dependencies.logs();
+  const logRef = await logs.begin(verificationLogScope({ ...scope, provenance }), redaction);
   const startedAt = dependencies.now();
   const start = {
     ...scope,
@@ -147,7 +160,17 @@ export async function beginVerification(
     startedAt,
     ...managedStart(key, startedAt, spent, managed),
   };
-  managed?.checkPreparation?.();
-  await dependencies.engine.apply(state, { kind: 'verification_started', start });
+  try {
+    managed?.checkPreparation?.();
+    await dependencies.engine.apply(
+      state,
+      { kind: 'verification_started', start },
+      managed?.operatorCommit?.(start.id),
+    );
+  } finally {
+    // A publication or release error after the write must not remove a committed log.
+    if (!state.verificationReceipts?.some((receipt) => receipt.id === start.id))
+      logs.discardUnused(logRef);
+  }
   return { id: start.id, logRef, ...(managed ? { created: true } : {}) };
 }

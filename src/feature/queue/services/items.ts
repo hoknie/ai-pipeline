@@ -37,6 +37,7 @@ import { ensureDeliveryTarget } from './target/target.ts';
 import { fields } from './target/fields.ts';
 
 export interface QueueItemsDependencies {
+  managedTemplateGap?: string | null;
   observationClock?: { epoch: string; now(): number };
   store: QueueStore;
   advance: QueueAdvance;
@@ -76,19 +77,20 @@ export class QueueItems {
     const queue = store.of(repository);
     const moment = now();
     params = { ...params, provider: this.providerFor(repository, params.provider) };
-    await this.ensureItem(
+    const managedTemplate = await this.ensureItem(
       repository,
       params.pipeline,
       params.variant,
       params.skip,
       params.provider,
       params,
+      true,
     );
     params = stampEnqueue(params, this.dependencies.observationClock);
     const plan = links.plan(repository, params, params.links);
     const { after } = plan;
     const manual = resolveManualTags(tags.of(repository), params.tags ?? []);
-    const { postponed: _postponed, ...task } = fields({ ...params, after });
+    const { postponed: _postponed, ...task } = fields({ ...params, after, managedTemplate });
     refuseDuplicate(queue, task, params.allowDuplicate);
     if (plan.parent !== null) this.checkNewItem(queue, task, moment);
     const parentTag = await links.parentTag(repository, plan.parent);
@@ -192,8 +194,9 @@ export class QueueItems {
     skip: readonly string[] = [],
     provider: string | null | undefined = null,
     policies: ItemPolicies = {},
+    atCreation = false,
   ) {
-    ensureItemPolicy(
+    const template = ensureItemPolicy(
       this.dependencies.config,
       repository,
       pipeline,
@@ -201,7 +204,11 @@ export class QueueItems {
       skip,
       provider,
       policies,
+      atCreation,
     );
+    if (template && this.dependencies.managedTemplateGap)
+      throw rejected(this.dependencies.managedTemplateGap);
+    return template;
   }
 
   /** The ids a task waits for: ids of queue items or runs of any project (see `TaskLinks.resolveAfter`). */
@@ -247,19 +254,20 @@ export class QueueItems {
     const queue = store.of(repository);
     const moment = now();
     params = { ...params, provider: this.providerFor(repository, params.provider) };
-    await this.ensureItem(
+    const managedTemplate = await this.ensureItem(
       repository,
       params.pipeline,
       params.variant,
       params.skip,
       params.provider,
       params,
+      true,
     );
     params = stampEnqueue(params, this.dependencies.observationClock);
     const plan: LinkPlan = links.plan(repository, params, params.links);
     const { after } = plan;
     let own = inherited ?? resolveManualTags(tags.of(repository), params.tags ?? []);
-    const task = fields({ ...params, after });
+    const task = fields({ ...params, after, managedTemplate });
     refuseDuplicate(queue, task, params.allowDuplicate);
     if (specialistRun !== undefined) plan.parent = specialistRun;
     else if (plan.parent !== null) {

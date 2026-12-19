@@ -1,3 +1,4 @@
+import { riskPlan } from '../../agents/types/index.ts';
 import type {
   HumanDecision,
   PreviousStep,
@@ -43,7 +44,7 @@ export function buildInput(
   );
   const latest = new Map(reports.map((attempt) => [attempt.stepId, attempt]));
   const attempts = review ? latestOutcomes(reports) : reports;
-  const prompt = fullPrompt(run, group, specialist.prompt, step.additionalPrompt ?? null);
+  const prompt = fullPrompt(run, group, specialist.prompt, step, !!review);
   const input: StepInput = {
     ...(review ? { review: structuredClone(review) } : {}),
     ...(review ? { decisionCount: group.decisions.length } : {}),
@@ -65,7 +66,7 @@ export function buildInput(
     decisions: inputDecisions(group, resumedFrom, !!continuation, (decision) =>
       review ? decisionQuestion(group, decision) : decision.question,
     ),
-    ...(step.humanReview ? { humanReview: true } : {}),
+    ...(step.humanReview && review?.audit?.stage !== 'design' ? { humanReview: true } : {}),
     ...(pending.reviewed ? { reviewed: true } : {}),
     ...(!continuation && run.attachments.length > 0
       ? {
@@ -97,12 +98,25 @@ function fullPrompt(
   run: Run,
   group: Group,
   specialistPrompt: string | null,
-  additional: string | null,
+  step: ReturnType<typeof stepsOf>[number],
+  reviewing: boolean,
 ) {
+  const steps = stepsOf(run, group);
+  const position = steps.findIndex((x) => x.id === step.id);
+  const planning =
+    !reviewing &&
+    steps.some(
+      (s) =>
+        s.onReject?.review?.protocol &&
+        (s.onReject.review.recoveryStep === step.id ||
+          (s.onReject.review.independentAudit &&
+            position < steps.findIndex((x) => x.id === s.onReject?.goto))),
+    );
   return (
-    buildPrompt(specialistPrompt, group.task, additional) +
+    buildPrompt(specialistPrompt, group.task, step.additionalPrompt ?? null) +
     splitInstruction(run, group) +
-    unitPlanInput(run, group)
+    unitPlanInput(run, group) +
+    (planning ? '\n' + riskPlan : '')
   );
 }
 

@@ -56,6 +56,29 @@ export function isSkipped(run: Run, stepId: string): boolean {
   return run.skippedSteps.includes(stepId);
 }
 
+/** The early reviewer runs before its target. Skipping it must still issue that target. */
+export function nextAfterSkip(run: Run, group: Group, index: number) {
+  const target = designTarget(run, group, index);
+  return nextUnskipped(run, group, target ?? index + 1);
+}
+
+function designTarget(run: Run, group: Group, index: number) {
+  const steps = stepsOf(run, group);
+  const reviewer = steps[index];
+  if (!reviewer?.onReject?.review?.independentAudit) return;
+  if (
+    group.attempts.some(
+      (a) =>
+        a.stepId === reviewer.id &&
+        a.input.review?.audit?.stage === 'design' &&
+        a.report?.handoff === 'accepted',
+    )
+  )
+    return;
+  const target = steps.findIndex((s) => s.id === reviewer.onReject?.goto);
+  if (target >= 0 && !isSkipped(run, steps[target]!.id)) return target;
+}
+
 /** The first step at or after `from` that the run does not skip, or `null`. */
 export function nextUnskipped(run: Run, group: Group, from: number): number | null {
   const steps = stepsOf(run, group);
@@ -92,9 +115,9 @@ function position(state: RunState, group: Group, count: number): number {
     return count;
   }
   const running = group.attempts.find((attempt) => attempt.status === 'running');
-  if (running) return running.stepIndex;
-  if (group.pending) return group.pending.stepIndex;
-  return group.attempts.at(-1)?.stepIndex ?? 0;
+  const index =
+    running?.stepIndex ?? group.pending?.stepIndex ?? group.attempts.at(-1)?.stepIndex ?? 0;
+  return designTarget(state.run, group, index) ?? index;
 }
 
 /** Each step of the group pipeline: passed by every group, under way, or still ahead. */

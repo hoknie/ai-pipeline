@@ -127,6 +127,9 @@ function reachableConversation(state: RunState, group: Group, item: Attempt): bo
 export function effectiveSpecialist(specialist: Specialist, attempt: Attempt): Specialist {
   return {
     ...specialist,
+    ...(attempt.input.review?.audit?.stage === 'design'
+      ? { permissions: 'read' as const, queue: false }
+      : {}),
     runtime: attempt.runtime as Specialist['runtime'],
     model: attempt.model,
     variant: attempt.variant,

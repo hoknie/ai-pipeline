@@ -5,10 +5,13 @@ import {
 } from '../../../feature/runs/services/index.ts';
 
 import { rejected } from '../../../platform/errors/index.ts';
+import { activeManagedStep, findGroup } from '../../../feature/runs/types/index.ts';
 import { visible } from './access/visible.ts';
 import { authorParam } from './access/author.ts';
+import { guardCurrentUser } from './access/guard.ts';
 import type { HandlerTable, IpcContext } from './types.ts';
-import { readObservations } from './observations/read.ts';
+import { readCheckOutput, readObservations } from './observations/read.ts';
+import { applyOperatorCommand } from './operator/command.ts';
 
 /** Applies an event to the run and answers with its view. */
 async function event(
@@ -22,6 +25,8 @@ async function event(
 /** The runs: their status and what a person or a specialist does with them. */
 export const runHandlers = {
   run_observations: readObservations,
+  run_check_output: readCheckOutput,
+  run_operator: applyOperatorCommand,
   status: async (params, context) => {
     const { services, snapshots } = context;
     const now = services.now();
@@ -39,7 +44,18 @@ export const runHandlers = {
     return { runs: runs.map((state) => snapshots.run(state, now)), next: page.next };
   },
   cancel: (params, context) =>
-    event(context, params.runId, { kind: 'cancel', group: params.group ?? null }),
+    event(context, params.runId, (state) => {
+      const group = params.group ?? null;
+      if (params.legacyGroup) {
+        guardCurrentUser({ method: 'cancel', params }, context);
+        const target = group === null ? undefined : findGroup(state, group);
+        if (target && activeManagedStep(state, target))
+          throw rejected(
+            'Current step requires managed cancellation. Refresh the run and try again.',
+          );
+      }
+      return { kind: 'cancel', group };
+    }),
   run_skip: (params, context) =>
     event(context, params.runId, { kind: 'step_skip', step: params.step, skip: params.skip }),
   run_variant: (params, context) =>

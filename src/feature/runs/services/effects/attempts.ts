@@ -28,6 +28,8 @@ import type { UsageBuffers } from './usage.ts';
 import { logPath, workspaceOf } from './worktrees.ts';
 import { observeAttempt } from './conversations/observe.ts';
 import { guardProbeInput, readyToLaunch } from './prepare/probe-input.ts';
+import { checkBeforeQa } from './prepare/qa.ts';
+import { loadRevisionChecks } from './prepare/deterministic.ts';
 import { loadContinuationFacts, launchInput } from './prepare/continuation.ts';
 import { claimWriter, watchWriter, writerTimeout } from './unit/runtime.ts';
 import { saveProvenance } from './conversations/provenance.ts';
@@ -85,6 +87,8 @@ export class AttemptStarter {
       const lessons = prepared.escalationProfile
         ? null
         : this.dependencies.lessons.blockFor(state.run, specialist.slug);
+      const fail = (message: string) => this.fail(state, key, { kind: 'spawn', message });
+      const begin = (skills: AttemptSkills) => this.begin(prepared, directory, skills);
       // the network of the registry runs outside the serial queue, inside `startWithSkills`
       await startWithSkills(
         this.dependencies,
@@ -94,8 +98,16 @@ export class AttemptStarter {
         runtime,
         lessons,
         directory,
-        (skills) => this.begin(prepared, directory, logPath(state, slug, seq), skills),
-        (message) => this.fail(state, key, { kind: 'spawn', message }),
+        (skills) =>
+          checkBeforeQa(
+            this.dependencies,
+            this.parts.running,
+            prepared,
+            directory,
+            () => begin(skills),
+            fail,
+          ),
+        fail,
         () => failedPreparation(this.dependencies, state, key),
       );
       skillsOwnPreparation = true;
@@ -106,20 +118,16 @@ export class AttemptStarter {
   }
 
   /** Writes the warnings, issues the token and launches the agent. */
-  private async begin(
-    prepared: Prepared,
-    directory: string,
-    log: string,
-    skills: AttemptSkills,
-  ): Promise<void> {
+  private async begin(prepared: Prepared, directory: string, skills: AttemptSkills): Promise<void> {
     const { state, key, specialist, runtime, worktree } = prepared;
     await ensureConversation(this.dependencies.context, prepared, this.dependencies);
-    logSkillWarnings(log, specialist, runtime, worktree, skills);
+    logSkillWarnings(logPath(state, key.group, key.seq), specialist, runtime, worktree, skills);
     const token = this.parts.running.issueToken(key);
     await this.parts.outside.begin(state, key);
     let process: SupervisedProcess;
     try {
       await loadContinuationFacts(this.dependencies, prepared);
+      await loadRevisionChecks(prepared);
       if (
         !(await readyToLaunch(this.dependencies, prepared)) ||
         !(await claimWriter(this.dependencies, prepared))
@@ -212,7 +220,10 @@ export class AttemptStarter {
         ...withProxy(this.dependencies.environment, this.dependencies.network.proxy()),
       },
       worktree,
-      specialist: resolved,
+      specialist:
+        attempt.input.review?.audit?.stage === 'design'
+          ? effectiveSpecialist(resolved, attempt)
+          : resolved,
       ...(isEscalationAttempt(state.run, group, attempt) ? { escalationProfile: specialist } : {}),
       attachments,
     };
@@ -244,7 +255,7 @@ export class AttemptStarter {
       input: launchInput(prepared),
       checkScope: {
         base: state.run.baseCommit,
-        timeoutMs: specialist.timeoutSeconds * timings.timeoutUnitMs,
+        timeoutMs: Math.max(1, writerTimeout(this.dependencies, prepared)),
       },
       worktree,
       environment,
@@ -276,7 +287,7 @@ export class AttemptStarter {
     return launchProcess(launch, {
       cwd: worktree,
       logPath: log,
-      ...launchObservations(this.dependencies, prepared),
+      ...launchObservations(this.dependencies, prepared, folder),
       environment,
       graceMs,
       drainMs: timings.drainMs,

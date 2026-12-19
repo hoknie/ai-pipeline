@@ -43,6 +43,7 @@ export function VariantPane({
           pipelineId={editor.id}
           options={options}
           view={view}
+          level={editor.level}
           disabled={disabled}
           errors={editor.errors}
           onDraft={setDraft}

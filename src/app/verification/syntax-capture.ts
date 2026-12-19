@@ -96,6 +96,7 @@ export function syntaxInputOptions(
   planRevision: string,
   key: Awaited<ReturnType<typeof syntaxKey>>,
   snapshotWitness: GitVerificationSnapshot,
+  run: RunState['run'],
 ): VerificationInputOptions {
   return {
     worktree,
@@ -103,7 +104,22 @@ export function syntaxInputOptions(
     cwd: '.',
     invocationApproved: true,
     environment: {},
-    configuration: { backend: 'module-syntax-v1', parser: 'vm.SourceTextModule' },
+    configuration: {
+      backend: 'module-syntax-v1',
+      parser: 'vm.SourceTextModule',
+      effectiveConfig: createHash('sha256')
+        .update(
+          JSON.stringify([
+            run.provider,
+            run.config.specialists,
+            run.config.chains,
+            run.config.runtimes,
+            run.config.providers,
+            run.config.claude,
+          ]),
+        )
+        .digest('hex'),
+    },
     checkCatalogRevision,
     planRevision,
     toolchain: {
@@ -194,6 +210,7 @@ export async function captureSyntaxInputs(
         JSON.stringify(attempt.input.review!.revision),
         authenticationKey,
         snapshotWitness,
+        state.run,
       ),
     };
   } catch {

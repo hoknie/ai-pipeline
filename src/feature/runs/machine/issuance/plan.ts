@@ -9,7 +9,6 @@ import {
   allGroups,
   isRepairGroup,
   REPOSITORY_LIMIT,
-  attemptSeed,
   poolOf,
   runningByPool,
   type PoolSlot,
@@ -22,7 +21,6 @@ import {
   repositoryLimits,
   runningByRepository,
   runningBySpecialist,
-  selectAttemptRuntime,
   specialistName,
   specialistOfStep,
   stepsOf,
@@ -36,6 +34,7 @@ import { OFF_NETWORK, type NetworkSnapshot } from '../../../network/types/index.
 import { unitExitPending } from '../unit/budget.ts';
 import { planWaiting } from '../../types/unit-plan/current.ts';
 import { pendingEscalation } from '../../types/unit/resolve-escalation.ts';
+import { plannedRuntime } from './runtime.ts';
 
 export interface DispatchPlan {
   /** Groups the scheduler starts now, in start order. */
@@ -100,30 +99,11 @@ function bump(counts: Map<string, number>, key: string): void {
   counts.set(key, (counts.get(key) ?? 0) + 1);
 }
 
-/** The runtime and model the next attempt of the group would start with. */
-function plannedRuntime(
-  state: RunState,
-  group: Group,
-  specialist: Specialist,
-  stepId: string,
-  holds: Map<string, number>,
-): SelectedRuntime | null {
-  const stepIndex = group.pending?.stepIndex ?? 0;
-  const seq = (group.attempts.at(-1)?.seq ?? 0) + 1;
-  return selectAttemptRuntime({
-    specialist,
-    chains: state.run.config.chains,
-    defaults: state.run.config.defaults,
-    limitHolds: holds,
-    attempts: group.attempts,
-    stepIndex,
-    round: group.attempts.filter((a) => a.stepIndex === stepIndex).length + 1,
-    resume: (group.pending?.resume || group.pending?.managedResume) ?? false,
-    managedResume: group.pending?.managedResume,
-    keepRuntime: group.pending?.keepRuntime ?? false,
-    provider: state.run.provider,
-    seed: attemptSeed(state.run.id, group.slug, stepId, seq),
-  });
+function countStart(counters: Counters, repository: string, specialist?: string, pool?: string) {
+  if (specialist) bump(counters.specialist, specialist);
+  if (pool !== undefined) bump(counters.pool, pool);
+  counters.machine += 1;
+  bump(counters.repository, repository);
 }
 
 /** The one limit of the machine, the pool or the repository that holds the candidate; null when none. */
@@ -214,7 +194,9 @@ export function planDispatch(
     const slug = specialist?.slug;
     const selected =
       grant?.choice ??
-      (specialist && step ? plannedRuntime(state, group, specialist, step.id, holds) : undefined);
+      (specialist && step
+        ? plannedRuntime(state.run, group, specialist, step.id, holds)
+        : undefined);
     if (selected === null && specialist) {
       fail.push({ state, group, reason: providerMissing(state, specialist) });
       continue;
@@ -255,10 +237,7 @@ export function planDispatch(
       continue;
     }
     start.push(selected ? { state, group, selected } : { state, group });
-    if (slug) bump(counters.specialist, slug);
-    if (pool) bump(counters.pool, pool.key);
-    counters.machine += 1;
-    bump(counters.repository, state.run.repository);
+    countStart(counters, state.run.repository, slug, pool?.key);
   }
   return { start, waits, fail };
 }

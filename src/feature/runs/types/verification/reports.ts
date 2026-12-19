@@ -3,7 +3,7 @@ import type { VerificationPolicyV1 } from '../../../swarm-config/types/index.ts'
 import type { VerificationFingerprint } from './fingerprint.ts';
 import { verificationReceiptFreshness } from './freshness.ts';
 import type { VerificationReceiptV1 } from './receipt.ts';
-import { sameVerificationScope } from './receipt.ts';
+import { sameVerificationScope, supersededVerificationReceipt } from './receipt.ts';
 
 export type VerificationReportScope = Pick<
   VerificationReceiptV1,
@@ -62,18 +62,7 @@ export function resolveVerificationReport(
       return fail('foreign or stale verification receipt scope');
     if (receipt.scope !== scope)
       return fail(`required verification receipt must have ${scope} scope`);
-    if (
-      context.receipts.some(
-        (other) =>
-          other.id !== receipt.id &&
-          other.checkId === receipt.checkId &&
-          sameVerificationScope(other, receipt) &&
-          (other.managed?.rerun?.previousId === receipt.id ||
-            (receipt.managed !== undefined &&
-              other.managed?.key === receipt.managed.key &&
-              other.managed.ordinal > receipt.managed.ordinal)),
-      )
-    )
+    if (supersededVerificationReceipt(receipt, context.receipts))
       return fail('verification receipt has been superseded by a rerun');
     const definitions = context.policy.checks.filter((item) => item.id === receipt.checkId);
     if (definitions.length !== 1) return fail('unknown or ambiguous verification check ID');

@@ -1,5 +1,9 @@
 import { rejected } from '../../../../platform/errors/index.ts';
-import { groupPipeline, type ResolvedConfig } from '../../../swarm-config/types/index.ts';
+import {
+  groupPipeline,
+  managedReviewOf,
+  type ResolvedConfig,
+} from '../../../swarm-config/types/index.ts';
 import type { ImplementationContinuation } from '../unit/continuation.ts';
 import { checkedSingleUnit } from '../unit/validate.ts';
 import type { PlanRevision, UnitPlanPolicy } from './model.ts';
@@ -47,7 +51,7 @@ export function checkedUnitPlan(
       )
   )
     throw rejected('unitPlan.stepId requires a preceding read-only planner');
-  const review = steps.find((step) => step.onReject?.goto === value.stepId)?.onReject?.review;
+  const review = managedReviewOf(steps, value.stepId)?.onReject?.review;
   if (!continuation || pipeline.continuationEnvelope?.version !== 1 || !review?.verification)
     throw rejected(
       'unitPlan requires implementationContinuation, continuationEnvelope and verification',

@@ -15,7 +15,7 @@ export function ImplementationContinuation({
   view: GroupView;
   busy: boolean;
   allowed: boolean;
-  onContinue?: (attemptSeq: number) => void;
+  onContinue?: ((attemptSeq: number) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const recovery = view.implementationContinuation;

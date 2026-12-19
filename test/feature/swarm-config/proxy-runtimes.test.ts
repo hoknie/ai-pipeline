@@ -7,7 +7,7 @@ import {
 import { validateQueueSection } from '../../../src/feature/swarm-config/services/index.ts';
 import { RUNTIMES, withConfigDefaults } from '../../../src/feature/swarm-config/types/index.ts';
 
-const NEW = ['codex', 'kilo', 'cline', 'copilot'] as const;
+const NEW = ['codex', 'kilo', 'cline', 'copilot', 'pi'] as const;
 
 describe.each(NEW)('%s configuration', (runtime) => {
   it('is a runtime of specialists, defaults, naming and the observer, never the default', () => {
@@ -59,7 +59,7 @@ describe.each(NEW)('%s configuration', (runtime) => {
 });
 
 describe('the list of runtimes', () => {
-  it('names the old three first and the four CLIs after them, without cursor or gemini', () => {
+  it('names the old three first and the optional CLIs after them, without cursor or gemini', () => {
     expect(RUNTIMES).toEqual(['claude', 'opencode', 'agy', ...NEW]);
     expect(() => configFromFiles({ specialists: { coder: 'name: C\nruntime: cursor' } })).toThrow();
     expect(() => configFromFiles({ specialists: { coder: 'name: C\nruntime: gemini' } })).toThrow();

@@ -53,7 +53,8 @@ export function projectContinuation(
       authority: 'canonical',
       value: canonicalReview(input.review, group),
     });
-  records.push(...advisoryRecords([...latest.values()], group, summary));
+  const repair = input.review?.role === 'implementation' && input.review.findings.length > 0;
+  records.push(...advisoryRecords([...latest.values()], group, summary, repair));
   records.push(...humanMessages(group, pending));
   if (pending.feedback || pending.humanAnswer)
     records.push({
@@ -126,6 +127,7 @@ function advisoryRecords(
   attempts: Attempt[],
   group: Group,
   summary: (attempt: Attempt) => string,
+  repair: boolean,
 ): ContinuationRecord[] {
   return attempts.map((attempt) => ({
     kind: 'handoff',
@@ -144,8 +146,12 @@ function advisoryRecords(
       verdict: attempt.report!.verdict,
       summary: summary(attempt),
       accepted: attempt.report!.handoff === 'accepted',
-      ...(attempt.report!.implementation
-        ? { implementation: structuredClone(attempt.report!.implementation) }
+      ...(!repair && attempt.report!.implementation
+        ? {
+            implementation: structuredClone(
+              attempt.report!.finalImplementation ?? attempt.report!.implementation,
+            ),
+          }
         : {}),
       ...(attempt.report!.strategy ? { strategy: structuredClone(attempt.report!.strategy) } : {}),
     },
@@ -159,6 +165,10 @@ function canonicalReview(review: NonNullable<StepInput['review']>, group: Group)
     marker && group.attempts.find((a) => a.seq === marker.sourceSeq)?.progressDecision;
   return structuredClone({
     role: review.role,
+    ...(review.audit ? { audit: review.audit } : {}),
+    ...(review.protocol
+      ? { protocol: review.protocol, diff: review.diff, closedIds: review.closedIds }
+      : {}),
     ...(marker && decision?.id === marker.decisionId
       ? {
           progressRecovery: {

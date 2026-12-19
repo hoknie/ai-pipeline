@@ -8,6 +8,7 @@ const HISTORY_RUNTIMES = [
   'kilo',
   'cline',
   'copilot',
+  'pi',
   'command',
 ] as const;
 const ATTEMPT_STATUSES = ['running', 'finished', 'failed', 'cancelled'] as const;

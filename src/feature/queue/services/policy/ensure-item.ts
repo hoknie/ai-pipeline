@@ -16,7 +16,8 @@ export function ensureItemPolicy(
   skip: readonly string[],
   provider: string | null | undefined,
   policies: ItemPolicies,
-): void {
+  atCreation = false,
+) {
   const config = configService.load(repository);
   if (!findPipeline(config, pipeline)) {
     const known = config.pipelines.map((candidate) => candidate.id).join(', ') || 'none';
@@ -30,5 +31,5 @@ export function ensureItemPolicy(
   const providerError =
     provider === null || provider === undefined ? null : providerProblem(config, provider);
   if (providerError !== null) throw rejected(providerError);
-  checkUnitPolicies(config, pipeline, variant, skipped, policies);
+  return checkUnitPolicies(config, pipeline, variant, skipped, provider, atCreation, policies);
 }

@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from 'node:path';
 
 /**
- * The fake codex, kilo, cline and copilot: one script per protocol of the four CLIs that keep a
+ * The fake conversation CLIs: one script per protocol of the CLIs that keep a
  * conversation in their own private state. A resume reads the real history file of that state, so a
  * test sees whether the state survived; the worker and the specialist servers are read from the
  * config the adapter wrote for the attempt, and `gate` actions run the generated gate.
@@ -67,7 +67,7 @@ interface Layout {
 }
 
 function readServers(map: Record<string, { command: string | string[]; args?: string[] }>) {
-  const names = Object.keys(map).filter((name) => name.startsWith('aip-'));
+  const names = Object.keys(map).filter((name) => name.startsWith(mode === 'pi' ? 'aip_' : 'aip-'));
   const worker = names.sort((a, b) => a.length - b.length)[0];
   const server = worker ? map[worker]! : null;
   const command = Array.isArray(server?.command) ? server.command : [server?.command ?? ''];
@@ -88,6 +88,20 @@ function runGate(command: string, request: unknown): string {
 }
 
 function layout(): Layout {
+  if (mode === 'pi') {
+    const file = join(option('--agent-dir')!, 'mcp.json');
+    const parsed = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+    const resume = option('--session');
+    return {
+      history: option('--session-dir')!,
+      prompt: [option('--append-system-prompt'), option('-p')].join('\n'),
+      resume: resume ? JSON.parse(readFileSync(resume, 'utf8').split('\n')[0]!).id : null,
+      ...readServers(parsed.mcpServers ?? {}),
+      gate: null,
+      oneShot: args.includes('--no-session'),
+    };
+  }
+
   if (mode === 'codex') {
     const home = env.CODEX_HOME!;
     const oneShot = args.includes('--ephemeral');
@@ -164,13 +178,19 @@ const lay = layout();
 const idOf = () => `${mode}-session-${Math.random().toString(36).slice(2, 10)}`;
 
 function start(id: string, wrong: boolean): void {
-  if (mode === 'codex') emit({ type: 'thread.started', thread_id: id });
+  if (mode === 'pi') emit({ type: 'session', id });
+  else if (mode === 'codex') emit({ type: 'thread.started', thread_id: id });
   else if (mode === 'cline') emit({ type: 'task_started', taskId: id });
   else if (mode === 'copilot' && !wrong) emit({ type: 'session.start', data: { sessionId: id } });
   else if (mode === 'copilot') emit({ type: 'session.start', data: { sessionId: id } });
 }
 
 function say(id: string, text: string): void {
+  if (mode === 'pi')
+    return emit({
+      type: 'message_end',
+      message: { role: 'assistant', content: [{ type: 'text', text }] },
+    });
   if (mode === 'codex')
     emit({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text } });
   else if (mode === 'kilo') emit({ type: 'text', sessionID: id, part: { type: 'text', text } });
@@ -179,6 +199,15 @@ function say(id: string, text: string): void {
 }
 
 function usage(id: string, input: number, output: number): void {
+  if (mode === 'pi')
+    return emit({
+      type: 'message_end',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'working' }],
+        usage: { input, output },
+      },
+    });
   if (mode === 'codex')
     emit({ type: 'turn.completed', usage: { input_tokens: input, output_tokens: output } });
   else if (mode === 'kilo') {
@@ -206,8 +235,8 @@ if (lay.oneShot) {
 
 // The history of the private state: a resume of an id the state does not hold is an error.
 const resumed = lay.resume;
-const sessionId = resumed ?? idOf();
-const historyFile = join(lay.history, `${sessionId}.jsonl`);
+const sessionId = resumed ?? option('--session-id') ?? idOf();
+const historyFile = join(lay.history, (mode === 'pi' ? 'stamp_' : '') + sessionId + '.jsonl');
 let before = 0;
 let historyBefore: string[] = [];
 if (resumed !== null) {
@@ -219,9 +248,11 @@ if (resumed !== null) {
   before = historyBefore.length;
 }
 mkdirSync(lay.history, { recursive: true });
+if (mode === 'pi' && !resumed)
+  writeFileSync(historyFile, JSON.stringify({ type: 'session', id: sessionId }) + '\n');
 appendFileSync(
   historyFile,
-  `${JSON.stringify({ role: 'user', content: lay.prompt, prompt: lay.prompt })}\n`,
+  `${JSON.stringify(mode === 'pi' ? { type: 'message', message: { role: 'user', content: lay.prompt } } : { role: 'user', content: lay.prompt, prompt: lay.prompt })}\n`,
 );
 
 const step = /Step: "([^"]+)"/.exec(lay.prompt)?.[1] ?? 'unknown';
@@ -245,7 +276,13 @@ appendFileSync(
     worker: lay.server,
     workerToken: workerArgs[workerArgs.indexOf('--worker') + 1] ?? null,
     serverNames: lay.serverNames,
-    home: env.CODEX_HOME ?? env.COPILOT_HOME ?? env.XDG_DATA_HOME ?? option('--config') ?? null,
+    home:
+      option('--session-dir') ??
+      env.CODEX_HOME ??
+      env.COPILOT_HOME ??
+      env.XDG_DATA_HOME ??
+      option('--config') ??
+      null,
   })}\n`,
 );
 const counterPath = join(state, `count-${group}-${step}`.replace(/[^\w.-]/g, '_'));

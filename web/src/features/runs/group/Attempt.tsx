@@ -1,5 +1,5 @@
 import { ChevronRight, MessageSquare, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../../../shared/api/api.ts';
@@ -78,6 +78,8 @@ export function Attempt({
   showJson = false,
   onRetry,
   onMessage,
+  addressed = false,
+  children,
 }: {
   api: Api;
   runId: string;
@@ -94,10 +96,18 @@ export function Attempt({
   onRetry?: () => void;
   /** Opens the message to the specialist; given for the running last attempt only. */
   onMessage?: () => void;
+  addressed?: boolean;
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(initiallyOpen);
   const [raw, setRaw] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!addressed) return;
+    setOpen(true);
+    trigger.current?.focus();
+  }, [addressed]);
   const transcript = useTranscript(api, runId, group, attempt.seq, open);
   const verdict = attempt.verdict ?? attempt.status;
   return (
@@ -112,6 +122,7 @@ export function Attempt({
       <Collapsible open={open} onOpenChange={setOpen} className="rounded-lg border bg-card">
         <div className="sticky top-[var(--group-header-height,0px)] z-[5] flex items-center gap-2 rounded-t-lg bg-card pr-2">
           <CollapsibleTrigger
+            ref={trigger}
             aria-label={t('runs.attempt.label', {
               seq: attempt.seq,
               step: attempt.stepName ?? attempt.stepId,
@@ -134,6 +145,7 @@ export function Attempt({
               onRaw={setRaw}
             />
           ) : null}
+          {open ? children : null}
         </CollapsibleContent>
       </Collapsible>
     </li>

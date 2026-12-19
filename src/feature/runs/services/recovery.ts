@@ -16,7 +16,7 @@ export function recoverRuns(database: Database, runs: RunRepository, now: number
     const states = [...runs.activeRuns(), ...runs.deliveringRuns()];
     return states.map((state) => {
       const effects = transition(state, { kind: 'interrupted' }, now);
-      runs.writeRun(state);
+      state.revision = runs.writeRun(state);
       return { state, effects };
     });
   });

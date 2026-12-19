@@ -47,7 +47,7 @@ import {
 import type { EffectDependencies, EffectTimings } from './effects/context.ts';
 import { RunEffects } from './effects/effects.ts';
 import { RunCleanup } from './cleanup/index.ts';
-import { RunEngine, type VerificationPreflight } from './engine.ts';
+import type { RunEngine } from './engine.ts';
 import { RunLessons } from './lessons/index.ts';
 import { RunReads } from './reads.ts';
 import { RunRequests } from './requests.ts';
@@ -63,13 +63,14 @@ import {
   guardVerificationReports,
   guardedVerificationInputs,
 } from './verification/report-inputs/guard.ts';
-import { probeQueueOf, queueLimit } from './assembly/queues.ts';
-import { createReads } from './assembly/create.ts';
+import { probeQueueOf } from './assembly/queues.ts';
+import { createEngine, createReads } from './assembly/create.ts';
 
 export interface RunsDependencies {
   checkFailureFingerprint?: import('./verification/checks.ts').RunChecksDependencies['checkFailureFingerprint'];
   observationClock?: EffectDependencies['observationClock'];
   continuationFacts?: EffectDependencies['continuationFacts'];
+  managedTemplateGap?: string | null;
   verificationExecution?: VerificationExecutionPort;
   verificationLogs?: VerificationLogsPort;
   verificationInputs?: VerificationInputsProvider;
@@ -138,25 +139,6 @@ function createLessons(dependencies: RunsDependencies): RunLessons {
   });
 }
 
-function createEngine(
-  dependencies: RunsDependencies,
-  states: RunStates,
-  prepare: VerificationPreflight['prepare'],
-): RunEngine {
-  return new RunEngine({
-    states,
-    verification: { prepare },
-    now: dependencies.now,
-    wakeMarginMs: dependencies.timings.wakeMarginMs,
-    queue: dependencies.queue,
-    observe: dependencies.observe,
-    notify: dependencies.notify ?? { runChanged: () => undefined },
-    publish: dependencies.publish,
-    network: () => dependencies.network.snapshot(),
-    limit: () => queueLimit(dependencies.config),
-  });
-}
-
 export function createRunsServices(dependencies: RunsDependencies): {
   services: RunsServices;
   reserveProbe(
@@ -201,7 +183,8 @@ export function createRunsServices(dependencies: RunsDependencies): {
     completed: () => probes.completed(),
     restore: () => probes.restore(),
   };
-  const requests = new RunRequests({ states, engine, effects, registry, config, now, admissions });
+  const requestServices = { states, engine, effects, registry, config, now, admissions };
+  const requests = new RunRequests(requestServices, dependencies.managedTemplateGap);
   // The probes see the engine as their queue, plus the hold of the task queues for automatic plans.
   const probeQueue = probeQueueOf(engine, dependencies.queue);
   const probes = new RunProbes({

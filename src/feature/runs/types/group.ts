@@ -87,6 +87,8 @@ export type HumanOnly = 'review' | 'request' | 'review_cycle';
 export interface Group {
   unitPlan?: import('./unit-plan/model.ts').UnitPlanState;
   singleUnit?: import('./unit/index.ts').SingleUnitState | null;
+  /** Latest open-to-terminal edge of an admitted managed step; absent in older snapshots. */
+  managedTerminalAt?: number;
   slug: string;
   title: string;
   task: string;

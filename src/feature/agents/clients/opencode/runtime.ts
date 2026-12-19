@@ -1,3 +1,4 @@
+import { cachePlugin } from './cache.ts';
 import { join } from 'node:path';
 import { overlay } from '../../types/overlay.ts';
 import { userServerNames } from './user-servers.ts';
@@ -114,6 +115,7 @@ function oneShot(executable: string, extra: RuntimeExtra, request: OneShotReques
       },
     },
   };
+  const cache = cachePlugin(request.directory, request.model, config, extra.env.AIP_OPENCODE_CACHE);
   return {
     command: executable,
     args: [
@@ -129,8 +131,25 @@ function oneShot(executable: string, extra: RuntimeExtra, request: OneShotReques
       request.prompt,
     ],
     env: { ...extra.env, OPENCODE_CONFIG: configPath },
-    files: [{ path: configPath, content: JSON.stringify(config, null, 2) }],
+    files: [{ path: configPath, content: JSON.stringify(config, null, 2) }, ...cache],
     sessionId: null,
+  };
+}
+
+function attemptMcp(context: LaunchContext) {
+  return {
+    ...Object.fromEntries(
+      Object.entries(context.specialist.mcp ?? {}).map(([name, server]) => [
+        name,
+        {
+          type: 'local',
+          command: [server.command, ...server.args],
+          environment: server.env,
+          enabled: true,
+        },
+      ]),
+    ),
+    aip: { type: 'local', command: context.workerCommand, enabled: true },
   };
 }
 
@@ -139,20 +158,7 @@ function launch(executable: string, extra: RuntimeExtra, context: LaunchContext)
   const agent = opencodeAgentName(context.specialist.slug);
   const config = {
     $schema: 'https://opencode.ai/config.json',
-    mcp: {
-      ...Object.fromEntries(
-        Object.entries(context.specialist.mcp ?? {}).map(([name, server]) => [
-          name,
-          {
-            type: 'local',
-            command: [server.command, ...server.args],
-            environment: server.env,
-            enabled: true,
-          },
-        ]),
-      ),
-      aip: { type: 'local', command: context.workerCommand, enabled: true },
-    },
+    mcp: attemptMcp(context),
     agent: {
       [agent]: {
         description: `aip specialist ${context.specialist.name}`,
@@ -167,6 +173,12 @@ function launch(executable: string, extra: RuntimeExtra, context: LaunchContext)
   };
   const owned = [['agent', agent], ...Object.keys(config.mcp).map((name) => ['mcp', name])];
   const merged = overlay(context.overrides?.opencode ?? {}, config, owned);
+  const cache = cachePlugin(
+    context.attemptDirectory,
+    context.specialist.model,
+    merged,
+    extra.env.AIP_OPENCODE_CACHE ?? context.environment?.AIP_OPENCODE_CACHE,
+  );
   const isolated = context.opencodeMcp === 'isolated';
   const disabled = isolated
     ? Object.fromEntries(
@@ -200,6 +212,7 @@ function launch(executable: string, extra: RuntimeExtra, context: LaunchContext)
     },
     files: [
       { path: configPath, content: JSON.stringify(merged, null, 2) },
+      ...cache,
       ...(context.conversationDirectory
         ? [
             {

@@ -181,8 +181,13 @@ it('failed observation persistence rolls back memory and retry cannot sample new
       timedOut: false,
       cancelled: false,
     };
-    write = vi.spyOn(states, 'write').mockImplementationOnce(() => {
-      throw new Error('disk full');
+    const save = states.write.bind(states);
+    write = vi.spyOn(states, 'write').mockImplementation((candidate, command) => {
+      // A concurrent fake-worker update must not consume the fault intended for this receipt.
+      const saved = candidate.verificationReceipts?.find((receipt) => receipt.id === begun.id);
+      if (candidate.run.id === state.run.id && saved?.observation?.facts.eventId === facts.eventId)
+        throw new Error('disk full');
+      save(candidate, command);
     });
     await expect(verification.finish(state.run.id, begun.id, facts, options)).rejects.toThrow(
       'disk full',

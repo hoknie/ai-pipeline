@@ -13,7 +13,12 @@ import type { VerificationLogManifest } from '../repositories/verification-log-m
 import { LogRedactor } from './log-redaction.ts';
 import { verificationLogGroupSize, loadVerificationLog } from './log-quota.ts';
 import { sweepVerificationLogs } from './log-retention.ts';
-import { sealStreamDigest, verifiedLogDescriptor, verifyProtectedLog } from './log-integrity.ts';
+import {
+  readVerificationLogPage,
+  sealStreamDigest,
+  verifiedLogDescriptor,
+  verifyProtectedLog,
+} from './log-integrity.ts';
 
 interface Pending {
   manifest: VerificationLogManifest;
@@ -73,6 +78,16 @@ export class VerificationLogsService {
       closed: false,
     });
     return logRef;
+  }
+
+  discardUnused(logRef: string): void {
+    const pending = this.pending.get(logRef);
+    if (
+      pending &&
+      !pending.closed &&
+      streams.every((stream) => pending.manifest.descriptor.streams[stream].receivedBytes === 0)
+    )
+      this.pending.delete(logRef);
   }
 
   async append(logRef: string, stream: VerificationLogStream, bytes: Uint8Array): Promise<void> {
@@ -197,31 +212,7 @@ export class VerificationLogsService {
     )
       throw rejected('invalid log range');
     const manifest = await this.load(scope, logRef);
-    const size = manifest.descriptor.streams[stream].storedBytes;
-    if (offset > size) throw rejected('invalid log range');
-    const parts: Buffer[] = [];
-    let position = 0;
-    const end = Math.min(size, offset + limit);
-    for (const chunk of manifest.chunks[stream]) {
-      if (position < end && position + chunk.size > offset) {
-        const bytes = await this.dependencies.storage.get(chunk.uri);
-        if (!bytes || bytes.length !== chunk.size || logDigest(bytes) !== chunk.digest)
-          throw unavailable();
-        parts.push(bytes.subarray(Math.max(0, offset - position), end - position));
-      }
-      position += chunk.size;
-    }
-    const descriptor = await verifiedLogDescriptor(this.dependencies.storage, manifest.descriptor);
-    return {
-      logRef,
-      stream,
-      offset,
-      nextOffset: end,
-      eof: end === size,
-      base64: Buffer.concat(parts).toString('base64'),
-      complete: descriptor.complete,
-      losses: descriptor.losses,
-    };
+    return readVerificationLogPage(this.dependencies.storage, manifest, stream, offset, limit);
   }
 
   /** Preserve every sealed log of a live run, plus chunks of active writers. */

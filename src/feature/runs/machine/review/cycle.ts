@@ -1,4 +1,6 @@
 import {
+  reviewStep,
+  repeatedBlockers,
   findingsText,
   freshPending,
   openFindings,
@@ -53,7 +55,12 @@ export function managedRejection(
   const rounds = (group.rejections[attempt.stepId] ?? 0) + 1;
   group.rejections[attempt.stepId] = rounds;
   const target = steps.findIndex((step) => step.id === reject.goto);
-  const stagnant = stagnantRounds(group, attempt.stepId) >= policy.stagnantRounds;
+  const recurring = repeatedBlockers(group, attempt.stepId, policy.stagnantRounds);
+  if (recurring.length)
+    feedback +=
+      '\nReassess the root cause and change strategy for recurring cases: ' + recurring.join(', ');
+  const stagnant =
+    recurring.length > 0 || stagnantRounds(group, attempt.stepId) >= policy.stagnantRounds;
   const exhausted = rounds > reject.maxRounds;
   const planner = replanningStep(m, group, attempt);
   const recovery = recoveryAdmission(group, steps, attempt.stepId, rounds);
@@ -76,7 +83,7 @@ export function managedRejection(
     feedback,
     ...(planner >= 0 ? { recoveryFor: attempt.stepId } : { managedResume: true }),
   };
-  if (!exhausted && !stagnant && !plannerSpent && !repeat) {
+  if (!exhausted && (policy.advanceAfterFix || (!stagnant && !plannerSpent && !repeat))) {
     group.status = 'queued';
     return true;
   }
@@ -84,15 +91,17 @@ export function managedRejection(
     group.status = 'queued';
     group.pending = { ...freshPending(recovery), feedback, recoveryFor: attempt.stepId };
     // Preserve the ownership of an already-required review recovery/replan.
-    if (repeat && !stagnant && planner < 0)
+    if (repeat && (!stagnant || recurring.length > 0) && planner < 0)
       stageProgressRecovery(m, group, attempt, repeat, reject.maxRounds - rounds);
     return true;
   }
   const reason = exhausted
     ? `review limit exhausted (${rounds} rejections, limit ${reject.maxRounds})`
-    : plannerSpent
-      ? 'The required plan revision needs human authorization after strategy recovery'
-      : `review stalled for ${policy.stagnantRounds} revisions${recoveryUsed(group, attempt.stepId) ? ' after strategy recovery' : ''}`;
+    : recurring.length && attempt.input.review?.audit
+      ? 'Repeated cause requires a different strategy (' + recovery + ')'
+      : plannerSpent
+        ? 'The required plan revision needs human authorization after strategy recovery'
+        : `review stalled for ${policy.stagnantRounds} revisions${recoveryUsed(group, attempt.stepId) ? ' after strategy recovery' : ''}`;
   if (repeat) {
     attempt.progressDecision = {
       ...repeat,
@@ -107,7 +116,7 @@ export function managedRejection(
   }
   group.status = 'needs_human';
   group.humanOnly = 'review_cycle';
-  group.question = `${reason}. Choose a revised scope, a different implementation strategy or specialist, or explicitly authorize one more attempt. Counters are not reset.\n\n${findingsText(openFindings(group, attempt.stepId))}`;
+  group.question = `${recurring.length ? 'Recurring cases ' + recurring.join(', ') + '. ' : ''}${reason}. Choose a revised scope, a different implementation strategy or specialist, or explicitly authorize one more attempt. Counters are not reset.\n\n${findingsText(openFindings(group, attempt.stepId))}`;
   group.questions = null;
   group.pending.askedBy = attempt.seq;
   return true;
@@ -147,4 +156,26 @@ export function recoveryAdmission(
     return 'recovery_used';
   const index = steps.findIndex((step) => step.id === reject.review?.recoveryStep);
   return index >= 0 ? index : 'no_recovery_step';
+}
+
+export function followingStep(m: Ctx, group: Group, current: number) {
+  const steps = stepsOf(m.state.run, group);
+  const reviewer = steps[current + 1];
+  const last = group.attempts.at(-1);
+  const fixed =
+    reviewer?.onReject?.review?.advanceAfterFix &&
+    reviewer.onReject.goto === steps[current]?.id &&
+    last?.stepIndex === current &&
+    last.report?.verdict === 'done' &&
+    last.input.review?.role === 'implementation' &&
+    last.input.review.reviewerStep === reviewer.id &&
+    last.input.review.findings.length > 0;
+  const next = current + (fixed ? 2 : 1);
+
+  const step = steps[next];
+  if (!step) return null;
+  return {
+    ...freshPending(next),
+    ...(reviewStep(m.state.run, group, step.id) ? { managedResume: true } : {}),
+  };
 }

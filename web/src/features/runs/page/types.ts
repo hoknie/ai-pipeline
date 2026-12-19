@@ -1,5 +1,6 @@
 import type { Api } from '../../../shared/api/api.ts';
 import type { HistoryState, OpenedState } from '../../../shared/api/runs/runsState.ts';
+import type { Connection } from '../../../shared/api/stream.ts';
 import type { RunView } from '../../../shared/api/types.ts';
 import type { Route } from '../../../shared/lib/nav/route.ts';
 import type { RunFilterState, RunScope } from '../list/runFilter.ts';
@@ -10,6 +11,7 @@ export interface RunsPageProps {
   projectPaths?: ReadonlySet<string> | null;
   runs: RunView[];
   loaded: boolean;
+  connection?: Connection;
   /** Whether the run of the address is listed, being fetched by id, or unknown to the daemon. */
   openedState?: OpenedState;
   route: Route;

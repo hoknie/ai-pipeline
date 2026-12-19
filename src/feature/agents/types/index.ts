@@ -21,3 +21,4 @@ export {
 } from './review/continuation-revision.ts';
 export type { ContinuationFacts, ContinuationCheckFact } from './review/continuation-facts.ts';
 export * from './observations/model.ts';
+export { riskPlan } from './review/cases.ts';

@@ -84,6 +84,8 @@ it('starts a durably admitted run even when saving the next run fails', async ()
     expect(scheduled(store.runs.loadRun(b.state.run.id)!)).toEqual(scheduled(beforeB));
     store.database.exec('DROP TRIGGER fail_second');
     await engine.schedule();
+    // B's dispatch does not invalidate an operator confirmation on unchanged A.
+    expect(a.state.revision).toBe(durableA.revision);
     expect(a.state).toEqual(durableA);
     expect(b.group.status).toBe('running');
     expect(b.group.singleUnit?.admissions).toHaveLength(2);
@@ -114,8 +116,8 @@ it('rolls back a failed SQLite budget-stop save and publishes exactly once after
   timeout(state);
   cliExit(state);
   proof(state);
-  const before = structuredClone(state);
   store.runs.saveRun(state);
+  const before = structuredClone(state);
   // Fail after the run row is written, exercising the repository transaction too.
   store.database.exec(`CREATE TRIGGER fail_budget BEFORE INSERT ON groups
     BEGIN SELECT RAISE(ABORT, 'budget save unavailable'); END`);

@@ -8,12 +8,14 @@ import {
 } from '../../../src/feature/runs/types/index.ts';
 import { dispatch, transition } from '../../../src/feature/runs/machine/index.ts';
 import { admitUnit } from '../../../src/feature/runs/machine/unit/admission.ts';
+import { managedStep } from '../../../src/feature/runs/services/verification/operator/step.ts';
 import { CONFIG } from './review/helpers.ts';
 import { config, finish } from './helpers.ts';
 import { temporaryStorage } from '../storage.ts';
 import { RunEngine } from '../../../src/feature/runs/services/engine.ts';
 import type { RunStates } from '../../../src/feature/runs/services/states.ts';
 import type { Effect } from '../../../src/feature/runs/machine/index.ts';
+import { atFinal } from './unit-plan.helpers.ts';
 
 const descriptor: SingleUnitDescriptor = {
   v: 1,
@@ -56,11 +58,15 @@ function started() {
   return { state, group, attempt, scope };
 }
 
-function engineFor(state: ReturnType<typeof fixture>, write: () => void = () => {}) {
+function engineFor(
+  state: ReturnType<typeof fixture>,
+  write: () => void = () => {},
+  now: () => number = () => 4000,
+) {
   const effects: Effect[] = [];
   const engine = new RunEngine({
     states: { all: () => [state], write } as unknown as RunStates,
-    now: () => 4000,
+    now,
     wakeMarginMs: 0,
     queue: { runChanged() {}, wakeMoments: () => [] } as never,
     observe: { request() {} } as never,
@@ -77,6 +83,54 @@ function engineFor(state: ReturnType<typeof fixture>, write: () => void = () => 
   });
   return { engine, effects };
 }
+
+it('P9-52: a failed durable final edge or Retry restores the live wall boundary', async () => {
+  const { state, group, attempt } = atFinal();
+  const first = group.attempts.find((candidate) => candidate.stepId === 'code')!;
+  let now = 4000;
+  let refuse = true;
+  const { engine, effects } = engineFor(
+    state,
+    () => {
+      if (refuse) throw new Error('terminal write failed');
+    },
+    () => now,
+  );
+  const failure = {
+    kind: 'unit_final_finished' as const,
+    group: group.slug,
+    seq: attempt.seq,
+    receiptIds: [],
+    elapsedMs: 80,
+    problem: 'gate failed',
+  };
+  const wall = () => managedStep(state, group, 'code', null, now)!.time.wallMs;
+  try {
+    const open = structuredClone(state);
+    await expect(engine.apply(state, failure)).rejects.toThrow('terminal write failed');
+    expect(state).toEqual(open);
+    expect(effects).toEqual([]);
+    now += 200;
+    const elapsed = now - first.startedAt;
+    expect(wall()).toBe(elapsed);
+    refuse = false;
+    await engine.apply(state, failure);
+    expect(group.status).toBe('failed');
+    now += 200;
+    expect(wall()).toBe(elapsed);
+
+    const closed = structuredClone(state);
+    refuse = true;
+    await expect(engine.apply(state, { kind: 'retry', group: group.slug })).rejects.toThrow(
+      'terminal write failed',
+    );
+    expect(state).toEqual(closed);
+    expect(wall()).toBe(elapsed);
+    expect(effects).toEqual([]);
+  } finally {
+    engine.halt();
+  }
+});
 
 describe('accepted single-unit intent and wallet', () => {
   it.each([false, true])(
@@ -358,11 +412,14 @@ describe('accepted single-unit intent and wallet', () => {
     expect(group.singleUnit!.admissions[0]!.exited).toBe(true);
   });
 
-  it('holds done until tree exit, including reload and one failed terminal write', async () => {
+  it('C27-T: waits for the writer tree without continuation, across reload and a failed terminal write', async () => {
     const { state, group, attempt, scope } = started();
     const store = temporaryStorage();
+    const view = (run: typeof state) => managedStep(run, run.groups[0]!, 'code', null, 4000)!;
     try {
+      expect(state.run.implementationContinuation).toBeNull();
       transition(state, { kind: 'unit_spawn_claimed', scope }, 1100);
+      expect(view(state).reasonCode).toBeUndefined();
       transition(
         state,
         {
@@ -404,8 +461,10 @@ describe('accepted single-unit intent and wallet', () => {
       expect(attempt.status).toBe('running');
       expect(group.singleUnit!.admissions[0]!.pendingExit).toBeDefined();
       expect(group.singleUnit!.spentMs).toBe(2500);
+      expect(view(state)).toMatchObject({ status: 'running', reasonCode: 'awaiting-writer-exit' });
       store.runs.saveRun(state);
       const loaded = store.runs.loadRun(state.run.id)!;
+      expect(view(loaded).reasonCode).toBe('awaiting-writer-exit');
       let failed = false;
       const terminal = engineFor(loaded, () => {
         if (!failed) {
@@ -419,6 +478,7 @@ describe('accepted single-unit intent and wallet', () => {
         ).rejects.toThrow('terminal write failed');
         expect(loaded.groups[0]!.attempts.at(-1)!.status).toBe('running');
         expect(loaded.groups[0]!.singleUnit!.admissions[0]!.pendingExit).toBeDefined();
+        expect(view(loaded).reasonCode).toBe('awaiting-writer-exit');
         expect(terminal.effects).toEqual([]);
         await terminal.engine.apply(loaded, { kind: 'unit_writer_exited', scope, elapsedMs: 3000 });
         expect(terminal.effects.some((effect) => effect.kind === 'commit')).toBe(true);
@@ -427,6 +487,8 @@ describe('accepted single-unit intent and wallet', () => {
       }
       expect(loaded.groups[0]!.attempts.at(-1)!.status).toBe('finished');
       expect(loaded.groups[0]!.singleUnit!.spentMs).toBe(3000);
+      expect(loaded.groups[0]!.singleUnit!.admissions[0]!.runtimeExited).toBeUndefined();
+      expect(view(loaded).reasonCode).toBeUndefined();
       expect(
         transition(loaded, { kind: 'unit_writer_exited', scope, elapsedMs: 3000 }, 4100),
       ).toEqual([]);
@@ -434,6 +496,50 @@ describe('accepted single-unit intent and wallet', () => {
       store.database.close();
     }
   });
+
+  it.each(['cli-first', 'tree-first'] as const)(
+    'P9-33: timeout then ordinary Retry waits for tree proof (%s)',
+    (order) => {
+      const { state, group, attempt, scope } = started();
+      const view = () => managedStep(state, group, 'code', null, 4000)!;
+      transition(state, { kind: 'unit_spawn_claimed', scope }, 1100);
+      transition(state, { kind: 'timed_out', group: group.slug, seq: attempt.seq }, 1200);
+      expect(group.status).toBe('failed');
+      transition(state, { kind: 'retry', group: group.slug }, 1300);
+      expect(view()).toMatchObject({ status: 'queued', reasonCode: 'awaiting-writer-exit' });
+      expect(dispatch([state], 1400)).toEqual([]);
+      const cli = () =>
+        transition(
+          state,
+          {
+            kind: 'attempt_exited',
+            group: group.slug,
+            seq: attempt.seq,
+            exit: {
+              writerTreeExited: false,
+              sessionId: null,
+              usage: null,
+              failure: null,
+              outsideChanges: [],
+            },
+          },
+          1600,
+        );
+      if (order === 'cli-first') {
+        cli();
+        expect(view().reasonCode).toBe('awaiting-writer-exit');
+        expect(dispatch([state], 1700)).toEqual([]);
+      }
+      transition(state, { kind: 'unit_writer_exited', scope, elapsedMs: 600 }, 1800);
+      expect(view().reasonCode).toBeUndefined();
+      expect(group.singleUnit!.admissions[0]!.runtimeExited).toBeUndefined();
+      expect(dispatch([state], 1900)).toHaveLength(1);
+      const replacement = group.attempts.at(-1)!;
+      expect(replacement.seq).toBeGreaterThan(attempt.seq);
+      if (order === 'tree-first') cli();
+      expect(replacement.status).toBe('running');
+    },
+  );
 
   it('does not confuse CLI exit with exit of its live or unknown descendants', () => {
     const { state, group, attempt, scope } = started();

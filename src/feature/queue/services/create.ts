@@ -38,6 +38,7 @@ export function queuedRunIds(database: Database): Set<string> {
 }
 
 export function createQueueServices(dependencies: {
+  managedTemplateGap?: string | null;
   observationClock?: QueueItemsDependencies['observationClock'];
   database: Database;
   runs: RunsServices;
@@ -68,6 +69,7 @@ export function createQueueServices(dependencies: {
     ...{ store, scope, registry, runs, tags, attachments, config, repair, observe, links, now },
   });
   const shared = {
+    managedTemplateGap: dependencies.managedTemplateGap,
     observationClock: dependencies.observationClock,
     database,
     store,

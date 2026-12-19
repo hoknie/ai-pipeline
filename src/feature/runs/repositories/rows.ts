@@ -10,6 +10,7 @@ import type { HumanDecision } from '../../agents/types/index.ts';
 import type { Database, Row } from '../../../platform/sqlite/index.ts';
 import { nullable, parse, text } from '../../../platform/sqlite/index.ts';
 import { readVerificationReceipts } from './verification/receipts.ts';
+import { readOperatorRevision } from './operator.ts';
 import {
   type Attempt,
   type AttemptStatus,
@@ -42,7 +43,10 @@ export function hydrateRun(database: Database, row: Row): RunState {
   const groups = groupRows.map((group) => hydrateGroup(group, attemptRows));
   const verificationReceipts = readVerificationReceipts(database, runId);
   const policy = nullable<unknown>(row.implementation_progress_json ?? null);
+  const operator = readOperatorRevision(database, runId);
   return {
+    revision: Number(operator?.revision ?? 0),
+    ...(row.hold === 'paused' && operator?.operator_paused === 1 ? { operatorPaused: true } : {}),
     run: {
       id: runId,
       origin: ['ordinary', 'research', 'probe', 'experiment'].includes(String(row.origin))
@@ -123,6 +127,9 @@ function hydrateRepair(value: SQLInputValue): RunState['run']['repair'] {
 
 function hydrateGroup(group: Row, attemptRows: Row[]): Group {
   return {
+    ...(typeof group.managed_terminal_at === 'number'
+      ? { managedTerminalAt: group.managed_terminal_at }
+      : {}),
     ...(group.unit_plan_json && group.unit_plan_json !== 'null'
       ? { unitPlan: parse<NonNullable<Group['unitPlan']>>(group.unit_plan_json) }
       : {}),

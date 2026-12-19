@@ -279,6 +279,7 @@ const SAME_AS_ENGLISH = new Set([
   'Kilo Code CLI',
   'Cline CLI',
   'GitHub Copilot CLI',
+  'Pi',
   'anthropic, zai, openai',
   'Antigravity CLI (agy)',
   'Tokens',

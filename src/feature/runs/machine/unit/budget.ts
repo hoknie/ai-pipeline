@@ -53,14 +53,8 @@ export function continuationBudget(
     (state.run.unitPlan
       ? admissions.reduce((sum, a) => sum + a.elapsedMs, 0)
       : (unit?.spentMs ?? 0)) + reserved;
-  const stepSpent = (unit?.spentMs ?? 0) + reserved + finalBudgetSpent(group.unitPlan);
-  const stepWall = Math.max(
-    0,
-    now -
-      (allAdmissions.length
-        ? (group.attempts.find((a) => a.seq === allAdmissions[0]!.attemptSeq)?.startedAt ?? now)
-        : now),
-  );
+  const stepSpent = stepAgentSpent(group, reserved);
+  const stepWall = stepWallSpent(group, now);
   let tokens = 0;
   for (const admission of admissions) {
     // An unstarted attempt with proven no-spawn consumed no tokens. Otherwise
@@ -111,6 +105,42 @@ function unusedReservations(admissions: UnitAdmission[]): number {
   );
 }
 
+function stepAgentSpent(group: Group, reserved: number): number {
+  return (group.singleUnit?.spentMs ?? 0) + reserved + finalBudgetSpent(group.unitPlan);
+}
+
+function stepWallSpent(group: Group, now: number): number {
+  const seq = group.singleUnit?.admissions[0]?.attemptSeq;
+  return Math.max(0, now - (group.attempts.find((a) => a.seq === seq)?.startedAt ?? now));
+}
+
+/** Public balance, not a time-to-completion prediction. An unproven owner keeps its reserve. */
+export function implementationBalance(state: RunState, group: Group, now: number) {
+  const policy = state.run.implementationContinuation;
+  if (!policy) return { attempts: null, wallMs: null, agentMs: null, tokens: null };
+  const admissions = group.singleUnit?.admissions ?? [];
+  const known = admissions.every(
+    (a) =>
+      (a.exited && !a.spawned) ||
+      (a.runtimeExited && a.tokenUsageKnown && a.finalTokens !== undefined),
+  );
+  return {
+    // Continuations are capped per unit; there is no independent step-attempt wallet.
+    attempts: null,
+    wallMs: Math.max(0, policy.stepWallMs - stepWallSpent(group, now)),
+    agentMs: Math.max(
+      0,
+      policy.stepAgentMs - stepAgentSpent(group, unusedReservations(admissions)),
+    ),
+    tokens: known
+      ? Math.max(
+          0,
+          policy.stepTokens - admissions.reduce((sum, a) => sum + (a.finalTokens ?? 0), 0),
+        )
+      : null,
+  };
+}
+
 /** Sticky human-only stop: answering, retry and restart cannot refill the wallet. */
 export function stopContinuation(group: Group, reason: string): void {
   const wallet = group.singleUnit?.continuation;
@@ -120,14 +150,30 @@ export function stopContinuation(group: Group, reason: string): void {
     delete wallet.intentSeq;
   }
   const index = group.pending?.stepIndex ?? group.attempts.at(-1)?.stepIndex ?? 0;
-  askHuman(
-    group,
-    index,
-    `Implementation continuation stopped: ${reason}. Budget is not reset by retry.`,
-    null,
-    'request',
-  );
-  group.reason = `implementation_continuation: ${reason}`;
+  askHuman(group, index, continuationStopQuestion(reason), null, 'request');
+  group.reason = continuationStopDiagnostic(reason);
+}
+
+function continuationStopQuestion(reason: string): string {
+  return `Implementation continuation stopped: ${reason}. Budget is not reset by retry.`;
+}
+
+function continuationStopDiagnostic(reason: string): string {
+  return `implementation_continuation: ${reason}`;
+}
+
+/** A retained wallet stop cannot rename a different, subsequently asked human question. */
+export function activeContinuationStop(group: Group): string | undefined {
+  const reason = group.singleUnit?.continuation?.stopReason;
+  if (
+    reason &&
+    group.status === 'needs_human' &&
+    group.humanOnly === 'request' &&
+    group.questions === null &&
+    group.reason === continuationStopDiagnostic(reason) &&
+    group.question === continuationStopQuestion(reason)
+  )
+    return reason;
 }
 
 export function checkContinuationBudget(state: RunState, group: Group, now: number): boolean {
@@ -152,10 +198,31 @@ export function checkContinuationBudget(state: RunState, group: Group, now: numb
 
 /** Both final telemetry and the process-tree proof precede any wallet decision. */
 export function unitExitPending(state: RunState, group: Group): boolean {
-  return Boolean(
-    state.run.implementationContinuation &&
-    group.singleUnit?.admissions.some(
-      (item) => !item.exited || (item.spawned && !item.runtimeExited),
-    ),
-  );
+  return unitExitBarrier(state, group) !== null;
+}
+
+export function unitExitBarrier(
+  state: RunState,
+  group: Group,
+  revokedOnly = false,
+): 'awaiting-writer-exit' | 'awaiting-runtime-exit' | null {
+  const admissions = group.singleUnit?.admissions;
+  const continuation = state.run.implementationContinuation;
+  if (
+    admissions?.some(
+      (item) =>
+        (!revokedOnly || item.revoked) &&
+        !item.exited &&
+        (continuation || item.pendingExit || item.revoked),
+    )
+  )
+    return 'awaiting-writer-exit';
+  if (!continuation) return null;
+  if (
+    admissions?.some(
+      (item) => (!revokedOnly || item.revoked) && item.spawned && !item.runtimeExited,
+    )
+  )
+    return 'awaiting-runtime-exit';
+  return null;
 }

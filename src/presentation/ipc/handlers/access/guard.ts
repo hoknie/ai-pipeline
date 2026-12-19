@@ -1,4 +1,5 @@
 import { AppError, notFound } from '../../../../platform/errors/index.ts';
+import { actorOf } from '../../../../feature/identity/types/index.ts';
 import type { Request } from '../../contract/index.ts';
 import type { IpcContext } from '../types.ts';
 import { methodActions } from './method-actions.ts';
@@ -71,4 +72,12 @@ export function guard(request: Request, context: IpcContext): void {
       checkTarget(extra.action, extra.target(params, context), context);
     }
   }
+}
+
+/** After waiting in the run queue, authorize the current user, not the authenticated snapshot. */
+export function guardCurrentUser(request: Request, context: IpcContext): void {
+  if (context.actor.kind !== 'user') return;
+  const user = context.services.identity.users.byId(context.actor.user.id);
+  if (!user || user.disabled) throw accessDenied('active user required', null);
+  guard(request, { ...context, actor: actorOf(user) });
 }

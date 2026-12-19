@@ -38,6 +38,26 @@ export function managedHistory(
   if (databasePath) {
     const db = new DatabaseSync(databasePath);
     try {
+      if (environment.AIP_FAKE_OPENCODE_V2 === '1') {
+        // Model the current private ledger used by the tree-usage reader. Keep the
+        // default fixture on the legacy layout for history compatibility tests.
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, parent_id TEXT);
+          CREATE TABLE IF NOT EXISTS session_message
+            (id TEXT PRIMARY KEY, session_id TEXT, seq INTEGER, type TEXT, data TEXT);
+          CREATE TABLE IF NOT EXISTS session_part
+            (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, call_id TEXT, data TEXT);
+        `);
+        db.prepare('INSERT OR IGNORE INTO session_v2 (id) VALUES (?)').run(sessionId);
+        db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?)').run(
+          randomUUID(),
+          sessionId,
+          history.length,
+          'user',
+          JSON.stringify({ text: prompt }),
+        );
+        return { home, resume, sessionId, historyFile, historyBefore: history.length, history };
+      }
       db.exec('CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY)');
       db.exec(
         'CREATE TABLE IF NOT EXISTS message (id TEXT PRIMARY KEY, session_id TEXT, data TEXT)',

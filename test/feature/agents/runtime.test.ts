@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { reproductionPlan } from '../../../src/feature/agents/types/review/cases.ts';
 
 import {
   OBSERVER_SPECIALIST,
@@ -97,7 +98,8 @@ describe('message to the specialist', () => {
       'You are "Coder", a specialist in an aip swarm. Group: "Login". Step: "code".',
       'You work in an isolated git worktree: the current directory. Change files only inside it. Never run git push, git checkout or git switch, and never touch other directories.',
       'You may edit files inside the current directory and run only the allowed shell commands. No shell command is allowed. A chain (`&&`, `;`, `|`) runs only when every command in it is allowed, and one refused command refuses the whole call: run commands one at a time, and read files with the file tools instead of `echo` or `printf`.',
-      'If a tool call is refused for lack of permission, look for another way to do it within your permissions. Report "needs_human" only when the step cannot be done without the refused action, and name the refused command in the question.',
+      'Batch independent file reads and searches in one turn. Reuse unchanged results. Keep shell commands separate.',
+      'After a permission denial, do not repeat the command and look for another way to do it within your permissions. Report "needs_human" only if blocked and name the refused command in the question.',
       'Links like http://127.0.0.1:7341/#runs/<id> (or any ip address of local aip instance) and task numbers like #333 point at runs of this repository: read them with the tool `swarm_run_show` instead of asking a person for their content.',
       'When you are finished you MUST call the tool `swarm_report` exactly as the last action:',
       '- verdict "done" when the step is complete;',
@@ -145,6 +147,7 @@ describe('message to the specialist', () => {
     expect(userMessage(input)).toBe(
       [
         'Do: add a login',
+        reproductionPlan,
         '## Previous steps\n- plan (plan, done): plan ready\n- review (reviewer, rejected): has errors',
         '## Accepted answers to questions in this group (do not ask them again)\n- plan: Q: OAuth or password? A: use OAuth (by human)',
         '## Feedback to address\nno tests',

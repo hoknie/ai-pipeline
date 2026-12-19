@@ -25,6 +25,7 @@ const SUGGESTIONS: PickerOption[] = [
   'kilo',
   'cline',
   'copilot',
+  'pi',
 ].map((name) => ({
   name,
   source: 'builtin',

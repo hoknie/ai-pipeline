@@ -1,9 +1,11 @@
 import { rejected } from '../../../platform/errors/index.ts';
 import type { Database } from '../../../platform/sqlite/index.ts';
 import type { FinishedRunRepository, RunRepository } from '../repositories/index.ts';
+import { readOperatorReplay } from '../repositories/operator.ts';
 import { limitHolds, runTitle, type RunState } from '../types/index.ts';
 
 import { recoverRuns, type RecoveredRun } from './recovery.ts';
+import type { OperatorCommit } from '../types/operator/command.ts';
 
 export interface RunStatesDependencies {
   database: Database;
@@ -97,9 +99,12 @@ export class RunStates {
   }
 
   /** Writes the run; the engine tells everyone after. */
-  write(state: RunState): void {
-    this.dependencies.runs.saveRun(state);
+  write(state: RunState, command?: OperatorCommit): void {
+    this.dependencies.runs.saveRun(state, command);
   }
+
+  readonly operatorReplay = (runId: string, subject: string, key: string) =>
+    readOperatorReplay(this.dependencies.database, runId, subject, key);
 
   /** The highest task number of the repository among its runs. */
   maxNumber(repository: string): number {

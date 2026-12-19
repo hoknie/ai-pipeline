@@ -8,14 +8,14 @@ steps:
     specialist: reviewer
     on_reject:
       goto: code
-      max_rounds: 3
+      max_rounds: 1
+      review:
+        protocol: cases
+        advance_after_fix: true
     # appended to the reviewer prompt in this step only
     additional_prompt: Also check that the new tests actually assert something.
   - id: qa
     specialist: qa
-    on_reject:
-      goto: code
-      max_rounds: 2
 # commands run by the daemon around delivery; ids are files in actions/
 stages:
   before_delivery: [lint]

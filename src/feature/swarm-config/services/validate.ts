@@ -12,6 +12,7 @@ import {
 import { checkPipelines, checkSplitTargets } from './validate-pipelines.ts';
 import { checkChains, checkRuntimes } from './validate-runtimes.ts';
 import { checkVariantTargets } from './sections/variants.ts';
+import { checkTemplateTargets } from './sections/review/template-targets.ts';
 import { checkClaude, checkOpencode, checkAgy } from './sections/runtime-sections.ts';
 import {
   checkDefaults,
@@ -279,6 +280,7 @@ export function checkRoot(ctx: ValidateContext, root: unknown): ResolvedConfig {
     config.pipelines = checkPipelines(ctx, swarm.pipelines, knownSpecialists, actionPoints);
     checkSplitTargets(ctx, config.pipelines);
     checkVariantTargets(ctx, config);
+    checkTemplateTargets(ctx, config);
   }
   return config;
 }

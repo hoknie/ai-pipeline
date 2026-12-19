@@ -64,7 +64,8 @@ export function groupsRoutes({ call }: RouteKit): Route[] {
       method: 'POST',
       pattern: new RegExp(`^/api/runs/${segment}/groups/${segment}/(cancel|retry)$`),
       handle: ([runId, group, action], body) => {
-        if (action !== 'retry') return call('cancel', { runId: runId ?? '', group: group ?? '' });
+        if (action !== 'retry')
+          return call('cancel', { runId: runId ?? '', group: group ?? '', legacyGroup: true });
         const { refreshConfig, continueImplementation, attemptSeq } = parseBody(retryBody, body);
         return call('retry', {
           runId: runId ?? '',

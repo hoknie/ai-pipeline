@@ -14,6 +14,7 @@ describe('RUNTIME_KEYS', () => {
       'kilo',
       'cline',
       'copilot',
+      'pi',
     ]);
   });
 });
@@ -64,7 +65,7 @@ describe('matchesRuntime', () => {
   it('matches by title and key, by words and without case', () => {
     expect(found('code')).toEqual(['opencode', 'codex', 'kilo']);
     expect(found('CLI kilo')).toEqual(['kilo']);
-    expect(found('')).toHaveLength(7);
+    expect(found('')).toHaveLength(8);
     expect(found('nothing')).toEqual([]);
   });
 });

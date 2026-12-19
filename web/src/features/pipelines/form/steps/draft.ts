@@ -24,6 +24,7 @@ export interface StepDraft {
   humanReview: boolean;
   /** Preserve the protocol verbatim, including invalid values, for boundary diagnostics. */
   review?: unknown;
+  managedImplementation?: unknown;
   recoveryKey?: number;
 }
 
@@ -46,6 +47,7 @@ export interface Draft {
   stages: Partial<Record<ActionPoint, string[]>>;
   /** The variants of the file, in its order; what they change, by the key of the step. */
   variants: VariantDraft[];
+  continuationEnvelope?: unknown;
 }
 
 let nextKey = 1;
@@ -90,6 +92,9 @@ export function draftOf(raw: Record<string, unknown>): Draft {
       additionalPrompt: text(step.additional_prompt),
       humanReview: step.human_review === true,
       ...('review' in onReject ? { review: structuredClone(onReject.review) } : {}),
+      ...('managed_implementation' in step
+        ? { managedImplementation: structuredClone(step.managed_implementation) }
+        : {}),
     };
   });
   const derived = stepIds(steps.map((step) => ({ ...step, autoId: true })));
@@ -132,6 +137,9 @@ export function draftOf(raw: Record<string, unknown>): Draft {
     steps,
     stages: ownPointsOf(raw.stages),
     variants: variantsOf(raw.variants, steps),
+    ...('continuation_envelope' in raw
+      ? { continuationEnvelope: structuredClone(raw.continuation_envelope) }
+      : {}),
     split: split
       ? {
           specialist: text(split.specialist),
@@ -149,6 +157,8 @@ const asNumber = (value: string): number | string =>
 /** The file content of a draft; the key order of the existing file is kept by the writer. */
 export function valueOf(draft: Draft): Record<string, unknown> {
   const value: Record<string, unknown> = {};
+  if (draft.continuationEnvelope !== undefined)
+    value.continuation_envelope = draft.continuationEnvelope;
   if (draft.name.trim() !== '') value.name = draft.name.trim();
   const tags = draft.tags.map((tag) => tag.trim()).filter((tag) => tag !== '');
   if (tags.length > 0) value.tags = tags;
@@ -198,6 +208,8 @@ export function valueOf(draft: Draft): Record<string, unknown> {
     }
     if (step.additionalPrompt !== '') out.additional_prompt = step.additionalPrompt;
     if (step.humanReview) out.human_review = true;
+    if (step.managedImplementation !== undefined)
+      out.managed_implementation = step.managedImplementation;
     return out;
   });
   return value;
