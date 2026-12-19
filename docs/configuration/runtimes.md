@@ -1,7 +1,10 @@
 # Runtimes
 
-A runtime is the agent CLI that executes a step: `claude` (Claude Code), `opencode`, `agy` (Antigravity CLI), or one of five CLIs that can talk to your own LLM endpoint: `codex` (Codex CLI), `kilo` (Kilo Code CLI), `cline` (Cline CLI), `copilot` (GitHub Copilot CLI) and `pi` (Pi).
-A specialist picks one with [`runtime`](specialists.md#fields). This page covers how `aip` finds and starts it, and what a specialist inherits from your own setup.
+Enable an agent CLI in shared settings, then select it with
+[`runtime` on the specialist](specialists.md#fields).
+
+- [Pi](#pi) · [OpenCode models](#opencode-model-options) · [OpenCode caching](#opencode-responses-cache) · [Claude settings](#claudesettings)
+- [Connect your own endpoint](#clis-with-your-own-llm-endpoint) · [Compare runtimes](#what-differs-between-runtimes) · [Configure fallback](#runtime-chains)
 
 ## `runtimes`
 
@@ -41,6 +44,18 @@ The daemon reads the section on every start of an agent, so a change takes effec
 
 - If the section is wrong, the step fails with `spawn error: invalid swarm.runtimes: …`.
 - `aip setup` and `aip config check` use `command` only, not `args` and `env`.
+
+## Pi
+
+Use the `pi` executable from `@earendil-works/pi-coding-agent` (tested with 1.10.0). Set `runtimes.pi.enabled` to true or supply `AIP_PI_BIN`. Select `runtime: pi` and an explicit model on the specialist.
+For an OpenAI Responses endpoint set `AIP_PI_BASE_URL` including the API root and export the key in `AIP_PI_API_KEY`. To use a built-in provider instead, supply its model and environment credentials. AIP isolates the agent directory, so the user's Pi login and extensions are not loaded.
+
+Each attempt starts with a fresh worker MCP configuration and a tool policy. Pi stores the conversation in a private JSONL file. A resume requires the exact session header and readable message history. Token usage counts input plus cache writes and output once. Cache reads are tracked separately by the provider. Pi already includes reasoning in its output count.
+
+## OpenCode Responses cache
+
+For primary HTTP requests from OpenCode 2.3 to `gproxy/` models, AIP registers a provider-scoped plugin. It moves the complete top-level `instructions` string to the first developer message of a stateless Responses input array.
+This lets compatible providers cache that prefix. Chat Completions, linked responses, conversation requests and auxiliary calls retain their original form. Set `AIP_OPENCODE_CACHE=0` in the runtime environment to disable this optimization.
 
 ## OpenCode model options
 
@@ -246,15 +261,3 @@ A [usage limit](../usage/queue.md#usage-limit) holds the provider of the attempt
 The wait of a group and the stop of the queue then name the provider, for example `zai (Z.ai, opencode)`. Use one provider id for one account: two ids for the same account do not share a limit.
 
 Connecting the hosts themselves is a separate matter: see [hosts/claude-code.md](../hosts/claude-code.md) and [hosts/opencode.md](../hosts/opencode.md).
-
-## Pi
-
-Use the `pi` executable from `@earendil-works/pi-coding-agent` (tested with 1.10.0). Set `runtimes.pi.enabled` to true or supply `AIP_PI_BIN`. Select `runtime: pi` and an explicit model on the specialist.
-For an OpenAI Responses endpoint set `AIP_PI_BASE_URL` including the API root and export the key in `AIP_PI_API_KEY`. To use a built-in provider instead, supply its model and environment credentials. AIP isolates the agent directory, so the user's Pi login and extensions are not loaded.
-
-Each attempt starts with a fresh worker MCP configuration and a tool policy. Pi stores the conversation in a private JSONL file. A resume requires the exact session header and readable message history. Token usage counts input plus cache writes and output once. Cache reads are tracked separately by the provider. Pi already includes reasoning in its output count.
-
-## OpenCode Responses cache
-
-For primary HTTP requests from OpenCode 2.3 to `gproxy/` models, AIP registers a provider-scoped plugin. It moves the complete top-level `instructions` string to the first developer message of a stateless Responses input array.
-This lets compatible providers cache that prefix. Chat Completions, linked responses, conversation requests and auxiliary calls retain their original form. Set `AIP_OPENCODE_CACHE=0` in the runtime environment to disable this optimization.
