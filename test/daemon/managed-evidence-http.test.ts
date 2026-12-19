@@ -31,6 +31,7 @@ it('P10-F04: real HTTP distinguishes saved-output readers, stale CAS and a prote
   const f = await executionFixture(evidenceConfig, null, {
     environment: { AIP_FAKE_CONTROLLED_TREE: '1' },
     now: () => now,
+    output: { stdout: 'café\n', stderr: '' },
   });
   const { h } = f;
   let panel: Awaited<ReturnType<typeof evidencePanel>> | undefined;
@@ -55,10 +56,33 @@ it('P10-F04: real HTTP distinguishes saved-output readers, stale CAS and a prote
     const before = await operatorView(admin, path);
     expect(before.actions).toContain('pause');
     await readerCannotPause(reader, path, before.revision);
-    const uri = `${path}/artifacts/check-output?attempt=${attempt.seq}&receiptId=${receiptId}&stream=stdout&offset=0&limit=16384`;
-    const read = await admin.request(uri);
-    expect(read).toMatchObject({ status: 200, data: { eof: true } });
-    expect(await reader.request(uri)).toEqual(read);
+    const uri = `${path}/artifacts/check-output?attempt=${attempt.seq}&receiptId=${receiptId}`;
+    const stdout = `${uri}&stream=stdout&limit=4`;
+    const first = await admin.request(`${stdout}&offset=0`);
+    expect(first).toMatchObject({
+      status: 200,
+      data: {
+        base64: Buffer.from('café\n').subarray(0, 4).toString('base64'),
+        nextOffset: 4,
+        eof: false,
+      },
+    });
+    const nextOffset = (first.data as { nextOffset: number }).nextOffset;
+    const second = await admin.request(`${stdout}&offset=${nextOffset}`);
+    expect(second).toMatchObject({
+      status: 200,
+      data: {
+        base64: Buffer.from('café\n').subarray(4).toString('base64'),
+        nextOffset: 6,
+        eof: true,
+      },
+    });
+    expect(await reader.request(`${stdout}&offset=${nextOffset}`)).toEqual(second);
+    expect(await reader.request(`${uri}&stream=stderr&offset=0&limit=4`)).toMatchObject({
+      status: 200,
+      data: { base64: '', nextOffset: 0, eof: true, complete: true },
+    });
+    expect(f.starts).toBe(1);
     expect((await operatorView(admin, path)).revision).toBe(before.revision);
     const prior = before.revision;
     now += 1000;
