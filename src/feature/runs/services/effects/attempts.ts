@@ -28,7 +28,7 @@ import type { UsageBuffers } from './usage.ts';
 import { logPath, workspaceOf } from './worktrees.ts';
 import { observeAttempt } from './conversations/observe.ts';
 import { guardProbeInput, readyToLaunch } from './prepare/probe-input.ts';
-import { checkBeforeQa } from './prepare/qa.ts';
+import { checkBeforeReviewOrQa } from './prepare/qa.ts';
 import { loadRevisionChecks } from './prepare/deterministic.ts';
 import { loadContinuationFacts, launchInput } from './prepare/continuation.ts';
 import { claimWriter, watchWriter, writerTimeout } from './unit/runtime.ts';
@@ -99,7 +99,7 @@ export class AttemptStarter {
         lessons,
         directory,
         (skills) =>
-          checkBeforeQa(
+          checkBeforeReviewOrQa(
             this.dependencies,
             this.parts.running,
             prepared,
