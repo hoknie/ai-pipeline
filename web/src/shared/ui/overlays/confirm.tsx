@@ -18,6 +18,7 @@ export interface ConfirmOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
+  signal?: AbortSignal;
 }
 
 type Confirm = (options: ConfirmOptions) => Promise<boolean>;
@@ -30,19 +31,29 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolver = useRef<((answer: boolean) => void) | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const confirm = useCallback<Confirm>((next) => {
-    resolver.current?.(false);
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return new Promise<boolean>((resolve) => {
-      resolver.current = resolve;
-      setOptions(next);
-    });
-  }, []);
-  const settle = (answer: boolean) => {
+  const settle = useCallback((answer: boolean) => {
     resolver.current?.(answer);
     resolver.current = null;
     setOptions(null);
-  };
+  }, []);
+  const confirm = useCallback<Confirm>(
+    (next) => {
+      if (next.signal?.aborted) return Promise.resolve(false);
+      resolver.current?.(false);
+      opener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      return new Promise<boolean>((resolve) => {
+        const abort = () => settle(false);
+        resolver.current = (answer) => {
+          next.signal?.removeEventListener('abort', abort);
+          resolve(answer);
+        };
+        next.signal?.addEventListener('abort', abort, { once: true });
+        setOptions(next);
+      });
+    },
+    [settle],
+  );
   return (
     <ConfirmContext value={confirm}>
       {children}

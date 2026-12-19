@@ -33,7 +33,7 @@ export function report(state: RunState, value: Report): void {
   );
 }
 
-export function complete(state: RunState, value: Report): void {
+export function complete(state: RunState, value: Report, outsideChanges: string[] = []): void {
   const { seq, input, resumeSession } = runningAttempt(state);
   const sessionId = resumeSession ?? `s-${seq}`;
   if (input.singleUnit) {
@@ -52,7 +52,7 @@ export function complete(state: RunState, value: Report): void {
         usage: input.singleUnit ? { inputTokens: 5, outputTokens: 1 } : null,
         ...(input.singleUnit ? { writerTreeExited: true, writerElapsedMs: 10 } : {}),
         failure: null,
-        outsideChanges: [],
+        outsideChanges,
       },
     },
     2000,
@@ -63,30 +63,34 @@ export function complete(state: RunState, value: Report): void {
   }
 }
 
-export function code(state: RunState): void {
+export function code(state: RunState, outsideChanges?: string[]): void {
   const findings = runningAttempt(state).input.review?.findings ?? [];
-  complete(state, {
-    verdict: 'done',
-    summary: 'Implemented preservation invariant',
-    feedback: null,
-    implementation: {
-      files: ['form.ts', 'form.test.ts'],
-      resolutions: findings
-        .filter((item) => item.severity !== 'minor')
-        .map((item) => ({
-          id: item.id,
-          change: 'Preserve raw fields until explicit edit',
-          tests: 'Rename null/blank/number and explicit removal payload tests passed',
-        })),
-      checks: [
-        {
-          command: 'npm run check',
-          result: 'passed',
-          evidence: 'all tests passed after the final edit',
-        },
-      ],
+  complete(
+    state,
+    {
+      verdict: 'done',
+      summary: 'Implemented preservation invariant',
+      feedback: null,
+      implementation: {
+        files: ['form.ts', 'form.test.ts'],
+        resolutions: findings
+          .filter((item) => item.severity !== 'minor')
+          .map((item) => ({
+            id: item.id,
+            change: 'Preserve raw fields until explicit edit',
+            tests: 'Rename null/blank/number and explicit removal payload tests passed',
+          })),
+        checks: [
+          {
+            command: 'npm run check',
+            result: 'passed',
+            evidence: 'all tests passed after the final edit',
+          },
+        ],
+      },
     },
-  });
+    outsideChanges,
+  );
 }
 
 export function review(state: RunState, findings: ReviewFinding[], resolved: string[] = []): void {

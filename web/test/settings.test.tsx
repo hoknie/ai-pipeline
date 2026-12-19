@@ -1450,11 +1450,11 @@ describe('group Runtimes', () => {
       ),
     }) as never;
 
-  it('lists the seven runtimes with their state and dims the disabled ones', async () => {
+  it('lists the eight runtimes with their state and dims the disabled ones', async () => {
     show(queueOf(), overrides(), '#settings/global/runtimes');
     const list = await listOf();
     const records = list.getAllByRole('button');
-    expect(records).toHaveLength(7);
+    expect(records).toHaveLength(8);
     const claude = list.getByRole('button', { name: /Claude/ });
     expect(claude.textContent).toContain('Claude');
     expect(claude.textContent).toContain('claude');
@@ -1524,7 +1524,7 @@ describe('group Runtimes', () => {
       expect.stringContaining('Kilo Code CLI'),
     ]);
     const overview = within(screen.getAllByRole('region', { name: 'Runtimes' })[1] as HTMLElement);
-    expect(overview.getAllByRole('button')).toHaveLength(7);
+    expect(overview.getAllByRole('button')).toHaveLength(8);
   });
 
   it('keeps the page and the draft when the user stays', async () => {

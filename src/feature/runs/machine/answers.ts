@@ -1,3 +1,4 @@
+import { inheritRiskFields } from '../types/review/cases.ts';
 import { AppError, rejected } from '../../../platform/errors/index.ts';
 import {
   type PermissionsRefresh,
@@ -23,6 +24,7 @@ import { questionsText } from './texts.ts';
 import { continuationApplies } from './unit/budget.ts';
 import { stopEscalation } from './unit/escalation.ts';
 import { acceptPlanReport } from './unit-plan/revision.ts';
+import { applyManagedReview, managedReviewAnswer } from './review/human-outcome.ts';
 
 export function wrongStatus(group: Group, action: string, expected: string): AppError {
   return rejected(`group \`${group.slug}\` is ${group.status}; ${action} needs ${expected}`);
@@ -51,9 +53,8 @@ export function answerQuestion(
   if (group.status !== 'needs_human') throw wrongStatus(group, 'answer', 'needs_human');
   if (group.humanOnly !== null && by !== 'human')
     throw rejected(`group \`${slug}\` question is only for a person`);
-  refreshPermissionsOf(m, group, permissions);
   const last = group.attempts.at(-1);
-  const askedBy = group.pending?.askedBy;
+  const askedBy = group.pending?.askedBy ?? group.pending?.deferredVerdict;
   const asking =
     askedBy !== undefined
       ? group.attempts.find((candidate) => candidate.seq === askedBy)
@@ -65,12 +66,15 @@ export function answerQuestion(
     group.attempts.find((candidate) => candidate.stepIndex === group.pending?.stepIndex)?.stepId ??
     last?.stepId ??
     '';
+  const outcome = managedReviewAnswer(m.state.run, group, asking, answer);
+  refreshPermissionsOf(m, group, permissions);
   group.decisions.push({
     stepId,
     question: group.question ?? '',
     answer,
     by,
     ...(asking ? { attemptSeq: asking.seq } : {}),
+    ...(outcome ? { reviewOutcome: outcome.kind } : {}),
   });
   // Acknowledging exhausted final budget is not permission to queue a writer or refill it.
   if (
@@ -83,6 +87,11 @@ export function answerQuestion(
   group.status = 'queued';
   group.question = null;
   group.questions = null;
+  if (outcome) {
+    group.humanOnly = null;
+    applyManagedReview(m, group, asking!, outcome);
+    return;
+  }
   if (group.pending) {
     group.pending.humanAnswer = answer;
     delete group.pending.askedBy;
@@ -161,9 +170,12 @@ export function reportAttempt(m: Ctx, slug: string, seq: number, report: Report)
   if (attempt.reason?.kind === 'message') {
     throw rejected(`attempt ${seq} was interrupted by a message`);
   }
-  if (attempt.input.review && attempt.report !== null) {
+  const stopOnReport = attempt.runtime === 'pi' || attempt.runtime === 'opencode';
+  if ((attempt.input.review || stopOnReport) && attempt.report !== null) {
     throw rejected(`attempt ${seq} already reported`);
   }
+  if (report.implementation)
+    report = { ...report, implementation: inheritRiskFields(attempt, report.implementation) };
   const problem = validateReport(report);
   if (problem !== null) throw rejected(`invalid report: ${problem}`);
   const cycleProblem = validateCycleReport(group, attempt, report, m.verification);
@@ -186,6 +198,15 @@ export function reportAttempt(m: Ctx, slug: string, seq: number, report: Report)
     ...(report.strategy ? { strategy: structuredClone(report.strategy) } : {}),
     ...(report.plan ? { plan: structuredClone(report.plan) } : {}),
   };
+  // Effects run only after persistence. The normal exit path still fences writes and collects usage.
+  if (stopOnReport)
+    m.effects.push({
+      kind: 'stop_attempt',
+      run: m.state.run.id,
+      group: slug,
+      seq,
+      afterReport: true,
+    });
 }
 
 export function proposeSplit(m: Ctx, seq: number, groups: ProposedGroup[]): void {

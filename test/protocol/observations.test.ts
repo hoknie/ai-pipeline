@@ -50,6 +50,7 @@ describe('same read-only IPC/CLI/host-MCP observation projection', () => {
   it('uses run.read, validates exact scope, and all clients return the same off/empty projection', async () => {
     const { state, attempt } = observation();
     const context = {
+      actor: { kind: 'local' },
       services: { runs: { states: { get: () => state } } },
     } as unknown as IpcContext;
     expect(runMethods.run_observations.action).toBe('run.read');
@@ -88,7 +89,7 @@ describe('same read-only IPC/CLI/host-MCP observation projection', () => {
       options: { send },
       server: {
         registerTool(name: string, _schema: unknown, cb: typeof callback) {
-          expect(name).toBe('swarm_run_observations');
+          if (name !== 'swarm_run_observations') return;
           callback = cb;
         },
       },

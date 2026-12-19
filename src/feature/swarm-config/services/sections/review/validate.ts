@@ -3,6 +3,7 @@ import { checkVerificationPolicy } from './verification.ts';
 import {
   addError,
   join,
+  readBoolean,
   readEntries,
   readInteger,
   readMapping,
@@ -18,6 +19,8 @@ export function checkReviewPolicy(
   const mapping = readMapping(ctx, value, path);
   if (!mapping) return undefined;
   readEntries(ctx, mapping, path, [
+    'protocol',
+    'advance_after_fix',
     'stagnant_rounds',
     'recovery_step',
     'escalation_specialist',
@@ -31,6 +34,17 @@ export function checkReviewPolicy(
         : 2,
     requiredChecks: [],
   };
+  if (
+    'advance_after_fix' in mapping &&
+    readBoolean(ctx, mapping.advance_after_fix, join(path, 'advance_after_fix'))
+  )
+    policy.advanceAfterFix = true;
+  if ('protocol' in mapping) {
+    if (mapping.protocol === 'cases' || mapping.protocol === 'plan') {
+      policy.protocol = mapping.protocol;
+      policy.independentAudit = true;
+    } else addError(ctx, join(path, 'protocol'), 'expected cases or plan');
+  }
   for (const [raw, key] of [
     ['recovery_step', 'recoveryStep'],
     ['escalation_specialist', 'escalationSpecialist'],
@@ -76,6 +90,15 @@ export function checkReviewTargets(
     if (!policy) continue;
     const field = `${path}[${index}].on_reject.review`;
     const target = steps.findIndex((item) => item.id === step.onReject?.goto);
+    if (
+      policy.advanceAfterFix &&
+      (target !== index - 1 || step.onReject?.maxRounds !== 1 || step.humanReview)
+    )
+      addError(
+        ctx,
+        field + '.advance_after_fix',
+        'requires the immediately preceding target, max_rounds 1 and no human review on this reviewer',
+      );
     const participants = [step.id, step.onReject!.goto, policy.recoveryStep];
     if (
       steps.some((other) => {

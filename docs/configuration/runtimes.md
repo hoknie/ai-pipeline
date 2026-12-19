@@ -1,6 +1,6 @@
 # Runtimes
 
-A runtime is the agent CLI that executes a step: `claude` (Claude Code), `opencode`, `agy` (Antigravity CLI), or one of four CLIs that can talk to your own LLM endpoint: `codex` (Codex CLI), `kilo` (Kilo Code CLI), `cline` (Cline CLI) and `copilot` (GitHub Copilot CLI).
+A runtime is the agent CLI that executes a step: `claude` (Claude Code), `opencode`, `agy` (Antigravity CLI), or one of five CLIs that can talk to your own LLM endpoint: `codex` (Codex CLI), `kilo` (Kilo Code CLI), `cline` (Cline CLI), `copilot` (GitHub Copilot CLI) and `pi` (Pi).
 A specialist picks one with [`runtime`](specialists.md#fields). This page covers how `aip` finds and starts it, and what a specialist inherits from your own setup.
 
 ## `runtimes`
@@ -93,9 +93,9 @@ OpenCode applies the selected variant after the agent options. A variant that se
 
 ## CLIs with your own LLM endpoint
 
-`codex`, `kilo`, `cline` and `copilot` start only when you switch them on (`enabled: true` or `AIP_<NAME>_BIN`); none of them is a default.
+`codex`, `kilo`, `cline`, `copilot` and `pi` start only when you switch them on (`enabled: true` or `AIP_<NAME>_BIN`); none of them is a default.
 
-**Experimental.** These four runtimes are tested against fake CLIs only, not against the live ones.
+**Experimental.** The automated suite uses fake CLIs.
 What may differ in a real CLI: for `codex`, `kilo` and `cline` the endpoint handling, the permission settings and the resume of a conversation; for `copilot` the JSONL stream and the session id, the hooks read from `COPILOT_HOME`, and the specialist MCP servers.
 Try one on a throwaway profile and repository before you rely on it.
 
@@ -111,6 +111,7 @@ A key is passed to the CLI as the name of a variable, not in an argument or a fi
 | `codex` | `AIP_CODEX_BASE_URL`, key in `AIP_CODEX_API_KEY` or the variable named in `AIP_CODEX_API_KEY_ENV` | Responses API only; an endpoint that answers Chat Completions is refused | typed by hand |
 | `kilo` | `AIP_KILO_BASE_URL`, key as above with `AIP_KILO_` | OpenAI-compatible; the config of the private home holds `{env:KEY}` | typed by hand; `provider/model`, or a bare name for your endpoint |
 | `cline` | `AIP_CLINE_BASE_URL`, key as above with `AIP_CLINE_` | OpenAI-compatible | typed by hand |
+| `pi` | `AIP_PI_BASE_URL`, key in `AIP_PI_API_KEY` or the variable named by `AIP_PI_API_KEY_ENV` | Responses API | explicit model ID |
 | `copilot` | `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_TYPE`, `COPILOT_PROVIDER_API_KEY` | the provider types of the CLI; the model must stream and call tools | `model` of the specialist (`COPILOT_MODEL`) |
 
 Without an endpoint the CLI uses its own login (`codex`: `CODEX_API_KEY`). The endpoint has to support streaming and tool calls; a name that only looks OpenAI-compatible is not enough. The list of models is empty and a model typed by hand stays valid: no CLI of these four has a documented command to list the models of a custom endpoint.
@@ -179,7 +180,7 @@ How the `claude` runtime gets the `edit` level is described in [configuration/pe
 
 ## What differs between runtimes
 
-| | `claude` | `opencode` | `agy` | `codex`, `kilo`, `cline`, `copilot` |
+| | `claude` | `opencode` | `agy` | `codex`, `kilo`, `cline`, `copilot`, `pi` |
 |---|---|---|---|---|
 | Continuing a session | Always | By session id | By `conversation_id` | By id from the private state of the conversation |
 | Reporting denied commands | Yes | No, see [Denied commands](permissions.md#denied-commands) | Shown in the journal | No |
@@ -207,7 +208,7 @@ runtimes:
   - `random`: picks a random enabled runtime from the pool for each step; with a chosen provider, from its items only.
   - `round_robin`: cycles through the enabled runtimes in order across steps; with a chosen provider, through its items only.
   - `by_provider`: a tier, see [Tiers](#tiers-by_provider); with a chosen provider, the tier uses its item.
-- **`runtimes`**: a non-empty list of items. Each item defines `runtime` (`claude`, `opencode`, `agy`, `codex`, `kilo`, `cline` or `copilot`), optional `model`, optional `enabled` (default `true`), optional `provider` (the slug of a [provider](providers.md); it must exist, a disabled one is allowed), and optional `variant` and `reasoning_effort` for OpenCode.
+- **`runtimes`**: a non-empty list of items. Each item defines `runtime` (`claude`, `opencode`, `agy`, `codex`, `kilo`, `cline`, `copilot` or `pi`), optional `model`, optional `enabled` (default `true`), optional `provider` (the slug of a [provider](providers.md); it must exist, a disabled one is allowed), and optional `variant` and `reasoning_effort` for OpenCode.
 - **`enabled`**: optional boolean (default `true`). When a chain or all its runtimes are disabled, specialists bound to it use `defaults.runtime` with no explicit model.
 - **Provider of the run**: a chosen provider keeps every mode above to enabled items of that provider. A chain without such an item fails the group with `provider_missing` before an attempt; the default item and other providers are not used. A missing, disabled or empty chain still gives `defaults.runtime`.
 
@@ -245,3 +246,15 @@ A [usage limit](../usage/queue.md#usage-limit) holds the provider of the attempt
 The wait of a group and the stop of the queue then name the provider, for example `zai (Z.ai, opencode)`. Use one provider id for one account: two ids for the same account do not share a limit.
 
 Connecting the hosts themselves is a separate matter: see [hosts/claude-code.md](../hosts/claude-code.md) and [hosts/opencode.md](../hosts/opencode.md).
+
+## Pi
+
+Use the `pi` executable from `@earendil-works/pi-coding-agent` (tested with 1.10.0). Set `runtimes.pi.enabled` to true or supply `AIP_PI_BIN`. Select `runtime: pi` and an explicit model on the specialist.
+For an OpenAI Responses endpoint set `AIP_PI_BASE_URL` including the API root and export the key in `AIP_PI_API_KEY`. To use a built-in provider instead, supply its model and environment credentials. AIP isolates the agent directory, so the user's Pi login and extensions are not loaded.
+
+Each attempt starts with a fresh worker MCP configuration and a tool policy. Pi stores the conversation in a private JSONL file. A resume requires the exact session header and readable message history. Token usage counts input plus cache writes and output once. Cache reads are tracked separately by the provider. Pi already includes reasoning in its output count.
+
+## OpenCode Responses cache
+
+For primary HTTP requests from OpenCode 2.3 to `gproxy/` models, AIP registers a provider-scoped plugin. It moves the complete top-level `instructions` string to the first developer message of a stateless Responses input array.
+This lets compatible providers cache that prefix. Chat Completions, linked responses, conversation requests and auxiliary calls retain their original form. Set `AIP_OPENCODE_CACHE=0` in the runtime environment to disable this optimization.

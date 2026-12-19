@@ -15,7 +15,7 @@ interface Entry {
   topic: StateTopic;
   actor: string | undefined;
   subscribers: Map<LiveClient, Set<string>>;
-  /** The JSON of the data the subscribers have; null until the first answer. */
+  /** Last successful sample, invalidated by a read error. */
   sent: string | null;
   reading: boolean;
   again: boolean;
@@ -129,6 +129,7 @@ export class StateTopics {
         for (const [client, id] of subscribersOf(entry)) client.send({ event: 'topic', id, data });
       }
     } catch (error) {
+      entry.sent = null;
       for (const [client, id] of subscribersOf(entry)) client.send(topicError(id, error));
     } finally {
       entry.reading = false;

@@ -25,6 +25,7 @@ export async function readAll(state: RunState, seq: number): Promise<Observation
   const params = { runId: state.run.id, group: 'group-1', attempt: seq };
   const read = async () =>
     runHandlers.run_observations(params, {
+      actor: { kind: 'local' },
       services: { runs: { states: { get: () => state } } },
     } as unknown as IpcContext);
   const before = structuredClone(state);
@@ -49,8 +50,8 @@ export async function readAll(state: RunState, seq: number): Promise<Observation
     runId: z.string(),
     options: { send: read },
     server: {
-      registerTool(_name: string, _schema: unknown, cb: typeof callback) {
-        callback = cb;
+      registerTool(name: string, _schema: unknown, cb: typeof callback) {
+        if (name === 'swarm_run_observations') callback = cb;
       },
     },
   } as unknown as HostKit);

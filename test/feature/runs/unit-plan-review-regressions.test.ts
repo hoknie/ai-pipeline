@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dispatch, transition } from '../../../src/feature/runs/machine/index.ts';
 import { createRun } from '../../../src/feature/runs/types/index.ts';
 import { finishFinal } from '../../../src/feature/runs/machine/unit-plan/revision.ts';
+import { managedStep } from '../../../src/feature/runs/services/verification/operator/step.ts';
 import {
   atFinal,
   completeCurrent,
@@ -25,6 +26,11 @@ function rejectedReview() {
   );
   dispatch([f.state], 2700);
   const review = f.group.attempts.at(-1)!;
+  const live = () => managedStep(f.state, f.group, 'code', f.attempt.seq, 2800)!;
+  const historical = () => managedStep(f.state, f.group, 'code', f.attempt.seq, 2800, true)!;
+  const before = live();
+  const history = historical();
+  expect(before).toMatchObject({ phase: 'complete', finalGate: 'passed', planRevision: 'p1' });
   const report = {
     verdict: 'rejected' as const,
     summary: 'Two addressed findings',
@@ -42,10 +48,59 @@ function rejectedReview() {
     },
     2801,
   );
+  expect(live().phase).toBe('complete');
   transition(f.state, { kind: 'commit_succeeded', group: f.group.slug, seq: review.seq }, 2802);
+  expect(live()).toMatchObject({
+    phase: 'active',
+    finalGate: 'passed',
+    planRevision: 'p1',
+    units: before.units,
+  });
+  expect(historical()).toEqual(history);
   dispatch([f.state], 2900);
+  expect(live()).toMatchObject({
+    phase: 'active',
+    finalGate: 'passed',
+    planRevision: 'p1',
+    units: before.units,
+  });
   return { ...f, recovery: f.group.attempts.at(-1)! };
 }
+
+it.each([false, true])(
+  'P9-49: final gate owns wall end unless human review=%s holds it open',
+  (humanReview) => {
+    const f = atFinal();
+    f.state.run.config.pipelines[0]!.steps.find((x) => x.id === 'code')!.humanReview = humanReview;
+    const first = f.group.attempts.find((attempt) => attempt.stepId === 'code')!;
+    const finalAt = 3000;
+    const approveAt = 63_000;
+    transition(
+      f.state,
+      {
+        kind: 'unit_final_finished',
+        group: f.group.slug,
+        seq: f.attempt.seq,
+        receiptIds: ['fresh-receipt'],
+        elapsedMs: 100,
+      },
+      finalAt,
+      verification(f.state),
+    );
+    const view = (now: number) => managedStep(f.state, f.group, 'code', null, now)!;
+    if (humanReview) {
+      expect(view(approveAt)).toMatchObject({
+        phase: 'active',
+        time: { wallMs: approveAt - first.startedAt },
+      });
+      transition(f.state, { kind: 'answer', group: f.group.slug, answer: 'approve' }, approveAt);
+    }
+    expect(view(approveAt + 60_000)).toMatchObject({
+      phase: 'complete',
+      time: { wallMs: (humanReview ? approveAt : finalAt) - first.startedAt },
+    });
+  },
+);
 
 describe('unit-plan review and deferred authorization regressions', () => {
   it('keeps the last initial planner running after an actionable prose-only rejection', () => {
@@ -66,7 +121,7 @@ describe('unit-plan review and deferred authorization regressions', () => {
     expect(attempt.report?.plan).toBeDefined();
   });
 
-  it('requires a replacement revision from recovery and scopes resolutions without losing aggregate obligations', () => {
+  it('P9-38: ordinary review keeps complete; applied reject is active with prior evidence, then recovery installs a replacement revision', () => {
     const f = rejectedReview();
     expect(f.recovery.input.review?.role).toBe('recovery');
     const report = {
@@ -172,16 +227,29 @@ describe('unit-plan review and deferred authorization regressions', () => {
     }
   });
 
-  it('asks for humanReview only after final and consumes approval without another writer or commit', () => {
+  it('C24-H/P9-36: free text does not approve, explicit changes replan and explicit approval advances once', () => {
     const f = atFinal();
     f.state.run.config.pipelines[0]!.steps.find((x) => x.id === 'code')!.humanReview = true;
+    const view = () => managedStep(f.state, f.group, 'code', f.attempt.seq, 2900)!;
     expect(f.group.status).toBe('running');
     const attempts = f.group.attempts.length;
-    const m = context(f.state, verification(f.state));
-    finishFinal(m, f.group.slug, f.attempt.seq, ['fresh-receipt'], 100);
+    transition(
+      f.state,
+      {
+        kind: 'unit_final_finished',
+        group: f.group.slug,
+        seq: f.attempt.seq,
+        receiptIds: ['fresh-receipt'],
+        elapsedMs: 100,
+      },
+      2500,
+      verification(f.state),
+    );
     expect(f.group.unitPlan!.final!.status).toBe('passed');
     expect(f.group.status).toBe('needs_human');
     expect(f.group.humanOnly).toBe('review');
+    expect(view()).toMatchObject({ phase: 'active', finalGate: 'passed', currentUnitId: null });
+    expect(view().units.every((unit) => unit.status === 'accepted' && unit.handoff)).toBe(true);
     expect(dispatch([f.state], 2600)).toEqual([]);
     expect(() =>
       transition(
@@ -190,13 +258,56 @@ describe('unit-plan review and deferred authorization regressions', () => {
         2700,
       ),
     ).toThrow(/only for a person/);
-    const effects = transition(
-      f.state,
-      { kind: 'answer', group: f.group.slug, answer: 'approved', by: 'human' },
-      2800,
+    expect(view().phase).toBe('active');
+    const prose = {
+      kind: 'answer' as const,
+      group: f.group.slug,
+      answer: 'Do not approve; fix the parser',
+    };
+    const parked = structuredClone(f.state);
+    expect(() => transition(f.state, prose, 2701)).toThrow(/request changes/);
+    expect(f.state).toEqual(parked);
+
+    const repair = structuredClone(f.state);
+    const repairGroup = repair.groups[0]!;
+    const changes = transition(
+      repair,
+      { ...prose, answer: 'request changes: Fix the parser' },
+      2750,
     );
+    expect(changes.some((e) => e.kind === 'commit' || e.kind === 'start_attempt')).toBe(false);
+    expect(repairGroup.pending).toMatchObject({
+      stepIndex: 0,
+      feedback: 'Fix the parser',
+      recoveryFor: 'review',
+    });
+    expect(repairGroup.decisions.at(-1)).toMatchObject({
+      reviewOutcome: 'changes',
+      attemptSeq: f.attempt.seq,
+    });
+    expect(managedStep(repair, repairGroup, 'code', null, 2750)).toMatchObject({
+      phase: 'active',
+      finalGate: 'passed',
+      planRevision: 'p1',
+      units: view().units,
+    });
+    dispatch([repair], 2760);
+    expect(repairGroup.attempts.at(-1)).toMatchObject({
+      stepId: 'plan',
+      input: { review: { role: 'recovery' }, feedback: 'Fix the parser' },
+    });
+
+    const approve = {
+      kind: 'answer' as const,
+      group: f.group.slug,
+      answer: 'approved',
+      by: 'human' as const,
+    };
+    const effects = transition(f.state, approve, 2800);
     expect(f.group.pending?.stepIndex).toBe(2);
     expect(f.group.status).toBe('queued');
+    expect(() => transition(f.state, approve, 2801)).toThrow(/needs_human/);
+    expect(view()).toMatchObject({ phase: 'complete', finalGate: 'passed', currentUnitId: null });
     expect(f.group.attempts).toHaveLength(attempts);
     expect(effects.some((e) => e.kind === 'commit' || e.kind === 'start_attempt')).toBe(false);
   });

@@ -22,6 +22,10 @@ import { prepareVerificationReport } from './report-preflight.ts';
 import { approveVerificationInputs, assertVerificationInvocation } from './inputs.ts';
 import { beginVerification } from './begin.ts';
 import { verificationInputRevisions } from '../../types/verification/scope/current.ts';
+import { readOperatorChecks, readOperatorOutput } from './operator/read.ts';
+import { managedStep } from './operator/step.ts';
+import { operatorControls } from '../../machine/operator.ts';
+import { readManagedWorktree } from '../effects/observations/worktree.ts';
 
 export interface VerificationRequest {
   runId: string;
@@ -204,6 +208,48 @@ export class RunVerificationService implements VerificationPreflight {
 
   async prepare(state: RunState, event: Event): ReturnType<VerificationPreflight['prepare']> {
     return prepareVerificationReport(this.dependencies, state, event);
+  }
+
+  operatorChecks(
+    state: RunState,
+    group: Parameters<typeof readOperatorChecks>[2],
+    scope: Parameters<typeof readOperatorChecks>[3],
+    subject: string,
+  ) {
+    return readOperatorChecks(this.dependencies, state, group, scope, subject);
+  }
+
+  operatorOutput(subject: string, scope: Parameters<typeof readOperatorOutput>[3]) {
+    return readOperatorOutput(
+      this.dependencies,
+      this.dependencies.states.get(scope.runId),
+      subject,
+      scope,
+    );
+  }
+
+  operatorStep(
+    state: RunState,
+    group: Parameters<typeof managedStep>[1],
+    step: string,
+    seq: number | null,
+    historical: boolean,
+  ) {
+    const now = this.dependencies.now();
+    const view = managedStep(state, group, step, seq, now, historical);
+    if (!view) return;
+    const controls = historical
+      ? { revision: state.revision ?? 0, actions: [] }
+      : operatorControls(state, group.slug, step, now);
+    return { ...view, ...controls };
+  }
+
+  operatorLiveDiff(
+    state: RunState,
+    group: Parameters<typeof readManagedWorktree>[1],
+    scope: Parameters<typeof readManagedWorktree>[2],
+  ) {
+    return readManagedWorktree(state, group, scope, () => this.dependencies.now());
   }
 
   private attempt(request: VerificationRequest) {

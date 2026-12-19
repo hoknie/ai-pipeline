@@ -15,6 +15,7 @@ import { addAuthorOptions, authorParameter, collect, type AuthorOptions } from '
 import { watch } from '../watch.ts';
 import { addContrast, addContrastShow } from './probe/index.ts';
 import { addStart } from '../run-start/index.ts';
+import { addOperator, addSavedOutput } from './observations/operator.ts';
 import {
   addApply,
   addClean,
@@ -163,4 +164,6 @@ export function registerRun(program: Command, io: CliIo, style: Style): void {
   addProvider(kit);
   addContrast(kit);
   addContrastShow(kit);
+  addOperator(kit);
+  addSavedOutput(kit);
 }

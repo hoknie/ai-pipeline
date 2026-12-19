@@ -4,9 +4,16 @@ import { launchInput } from '../prepare/continuation.ts';
 import { failedPreparation } from './preparation.ts';
 export { prepareObservation, failedPreparation } from './preparation.ts';
 
-export function launchObservations(deps: EffectDependencies, prepared: Prepared) {
+export function launchObservations(
+  deps: EffectDependencies,
+  prepared: Prepared,
+  directory?: string | null,
+) {
   const enabled = prepared.state.run.progressObservations?.v === 1;
-  const parser = prepared.runtime.createParser(enabled);
+  const parser =
+    directory && prepared.runtime.name === 'opencode'
+      ? prepared.runtime.createParser(enabled, directory)
+      : prepared.runtime.createParser(enabled);
   if (!enabled) return { parser };
   const observed = observationEmitter(deps, prepared.state, prepared.key);
   failedPreparation(

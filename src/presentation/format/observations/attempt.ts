@@ -1,4 +1,5 @@
 import type { ObservationsView } from '../../../feature/runs/types/index.ts';
+import { formatManagedStep } from './managed.ts';
 
 export function formatObservations(view: ObservationsView): string {
   const d = view.decision;
@@ -8,6 +9,7 @@ export function formatObservations(view: ObservationsView): string {
     `Clock: monotonic daemon reception time; epochs are not joined.`,
     `Unknown: ${view.unknownFields.join(', ') || 'none'}. Unknown is not zero or lack of progress.`,
     `Process, tool, check and wait durations overlap; do not add them. Activity is not quality or progress.`,
+    ...(view.managed ? formatManagedStep(view.managed) : []),
     ...(d
       ? [
           `Implementation progress (${d.mode}): ${d.class}. ${d.reason}`,

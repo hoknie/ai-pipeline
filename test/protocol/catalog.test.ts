@@ -17,6 +17,7 @@ describe('configCatalogResponseSchema', () => {
         kilo: empty,
         cline: empty,
         copilot: empty,
+        pi: empty,
       },
     };
     expect(configCatalogResponseSchema.parse(value)).toEqual(value);
@@ -34,6 +35,7 @@ describe('configCatalogResponseSchema', () => {
         kilo: empty,
         cline: empty,
         copilot: empty,
+        pi: empty,
       },
     };
     expect(configCatalogResponseSchema.safeParse(value).success).toBe(false);

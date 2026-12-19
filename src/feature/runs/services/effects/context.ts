@@ -137,4 +137,5 @@ export interface Prepared {
   attachments: string | null;
   checkpoint?: StepInput['checkpoint'];
   continuationFacts?: ContinuationFacts;
+  revisionChecks?: string;
 }

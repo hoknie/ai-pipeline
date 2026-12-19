@@ -1,5 +1,6 @@
 import type { Method } from '../../contract/index.ts';
 import type { MethodAccess } from './method-actions.ts';
+import { operatorAction } from '../observations/operator-access.ts';
 import {
   anywhere,
   editedTask,
@@ -28,6 +29,12 @@ export const runMethods = {
   finished_runs: onProject('project.read'),
   run_patch: onRun('run.read'),
   run_observations: onRun('run.read'),
+  run_check_output: onRun('run.read'),
+  run_operator: {
+    action: (params) => operatorAction(params.action),
+    target: run,
+    also: [{ action: 'run.read', target: run }],
+  },
   run_lessons: onRun('run.read'),
   run_contrast: onRun('run.start'),
   contrast_show: { action: 'run.read', target: experiment },

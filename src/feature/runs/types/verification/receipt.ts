@@ -93,6 +93,22 @@ export function sameVerificationScope(a: VerificationScope, b: VerificationScope
   );
 }
 
+export function supersededVerificationReceipt(
+  receipt: VerificationReceiptV1,
+  receipts: readonly VerificationReceiptV1[],
+): boolean {
+  return receipts.some(
+    (other) =>
+      other.id !== receipt.id &&
+      other.checkId === receipt.checkId &&
+      sameVerificationScope(other, receipt) &&
+      (other.managed?.rerun?.previousId === receipt.id ||
+        (receipt.managed !== undefined &&
+          other.managed?.key === receipt.managed.key &&
+          other.managed.ordinal > receipt.managed.ordinal)),
+  );
+}
+
 /** No log text, exit-code default or partial observation can manufacture success. */
 export function classifyVerification(
   receipt: Pick<VerificationReceiptV1, 'startedAt'>,

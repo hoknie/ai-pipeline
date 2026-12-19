@@ -1,3 +1,4 @@
+import { aggregateImplementation } from './aggregate.ts';
 import { rejected } from '../../../../platform/errors/index.ts';
 import {
   freshPending,
@@ -16,31 +17,27 @@ import { validatePlanRevision } from '../../types/unit-plan/validate.ts';
 import type { Ctx } from '../events.ts';
 import { chargeFinalReservation, finalBudgetSpent } from './final-budget.ts';
 import { validateImplementationResolutions } from '../../types/review/reports.ts';
-import { groupPipeline } from '../../../swarm-config/types/index.ts';
+import { groupPipeline, managedReviewOf } from '../../../swarm-config/types/index.ts';
+import { hasPlannerRoute, isPlanRecovery } from './planner-route.ts';
 
 /** Only the configured read-only planning step or normal strategy recovery may propose a plan. */
 export function acceptPlanReport(m: Ctx, group: Group, attempt: Attempt, report: Report): void {
   const opt = m.state.run.unitPlan;
   const steps = stepsOf(m.state.run, group);
+  const implementation = steps.findIndex((step) => step.id === opt?.stepId);
   const recovery = attempt.input.review?.role === 'recovery';
-  const planRecovery =
-    recovery &&
-    steps.some(
-      (step) =>
-        step.id === attempt.input.review?.reviewerStep && step.onReject?.goto === opt?.stepId,
-    );
+  const planRecovery = isPlanRecovery(opt?.stepId, steps, attempt.input.review);
   if (!report.plan) {
     if (opt && report.verdict === 'done') {
-      const implementation = steps.findIndex((s) => s.id === opt.stepId);
-      const readOnly = (s: (typeof steps)[number]) =>
-        specialistOfStep(m.state.run, group, s)?.permissions === 'read';
       if (
         planRecovery ||
         (!recovery &&
           !group.unitPlan &&
           attempt.stepIndex < implementation &&
-          readOnly(steps[attempt.stepIndex]!) &&
-          !steps.slice(attempt.stepIndex + 1, implementation).some(readOnly))
+          specialistOfStep(m.state.run, group, steps[attempt.stepIndex]!)?.permissions === 'read' &&
+          !hasPlannerRoute(m.state.run, steps, attempt.stepIndex + 1, implementation, group, {
+            unavailable: m.unavailableRuntimes,
+          }))
       )
         throw rejected(
           'unitPlan requires a structured plan revision before this planner can finish',
@@ -50,7 +47,6 @@ export function acceptPlanReport(m: Ctx, group: Group, attempt: Attempt, report:
   }
   if (!opt || !m.state.groups.includes(group))
     throw rejected('unitPlan is not enabled for this group');
-  const implementation = steps.findIndex((step) => step.id === opt.stepId);
   const specialist = specialistOfStep(m.state.run, group, steps[attempt.stepIndex]!);
   if (
     report.verdict !== 'done' ||
@@ -78,7 +74,7 @@ export function acceptPlanReport(m: Ctx, group: Group, attempt: Attempt, report:
     throw rejected('unitPlan writer exit is unknown');
   if (group.unitPlan?.history.some((h) => h.revision.revision === report.plan!.revision))
     throw rejected('unitPlan.revision already used');
-  const reviewer = steps.find((step) => step.onReject?.goto === opt.stepId);
+  const reviewer = managedReviewOf(steps, opt.stepId);
   const pipeline = groupPipeline(m.state.run.config, runPipeline(m.state.run));
   const frozen = reviewer && m.state.run.verificationPolicy?.pipelines[pipeline.id]?.[reviewer.id];
   if (!frozen) throw rejected('unitPlan requires the frozen verification catalog');
@@ -236,7 +232,10 @@ export function projectUnitStatus(m: Ctx): void {
       const deferred = group.attempts.find((a) => a.seq === group.pending?.deferredVerdict);
       if (deferred?.report?.handoff === 'accepted' && deferred.status === 'finished') continue;
       unit.status = 'blocked';
-      unit.reason = group.reason ?? group.question ?? 'Execution is blocked';
+      unit.reason =
+        (group.status === 'needs_human' ? group.question : null) ??
+        group.reason ??
+        'Execution is blocked';
     }
   }
 }
@@ -261,23 +260,11 @@ export function finishFinal(
   )
     return;
   plan.final.spentMs += Math.max(0, elapsedMs);
-  const implementation = {
-    files: [
-      ...new Set(
-        plan.units.flatMap(
-          (u) =>
-            group.attempts.find((a) => a.seq === u.handoff?.seq)?.report?.implementation?.files ??
-            [],
-        ),
-      ),
-    ],
-    resolutions: plan.units.flatMap(
-      (u) =>
-        group.attempts.find((a) => a.seq === u.handoff?.seq)?.report?.implementation?.resolutions ??
-        [],
-    ),
-    checks: receiptIds.map((receiptId) => ({ receiptId })),
-  };
+  const implementation = aggregateImplementation(
+    group,
+    receiptIds,
+    !!attempt.input.review?.protocol,
+  );
   const problem =
     error ??
     validateImplementationResolutions(

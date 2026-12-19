@@ -29,6 +29,8 @@ export interface NewGroup {
 
 /** The task a run is created from: what a queue item stands for. */
 export interface RunRequest extends UnitPolicyInput {
+  /** Set internally at enqueue; never accepted from IPC. */
+  managedTemplate?: import('./unit-plan/template.ts').ManagedImplementationSnapshot | undefined;
   repository: string;
   pipeline: string;
   task?: string | undefined;

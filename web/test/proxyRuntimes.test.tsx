@@ -8,9 +8,9 @@ import { SETTINGS_SECTIONS } from '../src/shared/ui/forms/settings/settingFields
 import { selectorProblem } from '../src/shared/ui/forms/settings/poolsDraft.ts';
 import { modelsView } from './fixtures.ts';
 
-const NEW = ['codex', 'kilo', 'cline', 'copilot'] as const;
+const NEW = ['codex', 'kilo', 'cline', 'copilot', 'pi'] as const;
 
-describe('the four CLIs in the panel', () => {
+describe('the optional CLIs in the panel', () => {
   it('offers them after the old three in a specialist form', () => {
     expect(RUNTIMES).toEqual(['claude', 'opencode', 'agy', ...NEW]);
   });

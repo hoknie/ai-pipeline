@@ -93,11 +93,13 @@ function StepsOrFollow({
   nameOf,
   options,
   disabled,
+  view,
 }: {
   editor: Editor;
   nameOf: (pipeline: string) => string;
   options: SpecialistOption[];
   disabled: boolean;
+  view: ConfigEditorResponse;
 }) {
   const { t } = useTranslation();
   const { draft } = editor;
@@ -129,6 +131,8 @@ function StepsOrFollow({
       disabled={disabled}
       errors={editor.errors}
       onDraft={editor.setDraft}
+      view={view}
+      level={editor.level}
     />
   );
 }
@@ -191,7 +195,13 @@ export function FormTab({
         errors={places.split}
         onSplit={(patch) => setDraft((current) => withSplit(current, patch))}
       />
-      <StepsOrFollow editor={editor} nameOf={nameOf} options={options} disabled={disabled} />
+      <StepsOrFollow
+        editor={editor}
+        nameOf={nameOf}
+        options={options}
+        disabled={disabled}
+        view={view}
+      />
       <PointsInput
         view={view}
         hasSplit={draft.split !== null}

@@ -37,6 +37,7 @@ export function syntaxComparisonInputs(
             receipt.inputRev,
             authenticationKey,
             snapshot,
+            state.run,
           );
         },
         release() {},

@@ -10,6 +10,7 @@ import { implementationContinuationSchema } from './unit/continuation.ts';
 import { unitPlanPolicySchema } from './unit/plan.ts';
 import { implementationProgressSchema, progressObservationsSchema } from './unit/observations.ts';
 import { unitEscalationSchema } from './unit/escalation.ts';
+import { checkOutputParams, operatorParams } from './unit/operator.ts';
 
 const repairActionParams = z.discriminatedUnion('action', [
   z.object({
@@ -131,11 +132,15 @@ export const runsRequests = [
     method: z.literal('run_observations'),
     params: z
       .object({
-        ...target,
+        runId: z.string().min(1).max(200),
+        group: z.string().min(1).max(200),
         attempt: z.number().int().positive().optional(),
+        step: z.string().min(1).max(200).optional(),
       })
       .strict(),
   }),
+  z.object({ method: z.literal('run_check_output'), params: checkOutputParams }),
+  z.object({ method: z.literal('run_operator'), params: operatorParams }),
   z.object({ method: z.literal('run'), params: runParams }),
   z.object({
     method: z.literal('status'),
@@ -168,7 +173,11 @@ export const runsRequests = [
   }),
   z.object({
     method: z.literal('cancel'),
-    params: z.object({ runId: z.string().min(1), group: z.string().min(1).optional() }),
+    params: z.object({
+      runId: z.string().min(1),
+      group: z.string().min(1).optional(),
+      legacyGroup: z.literal(true).optional(),
+    }),
   }),
   z.object({
     method: z.literal('retry'),

@@ -184,6 +184,7 @@ export function PageSwitch({ panel, actions }: { panel: PanelData; actions: Repo
           runs={state.runs}
           loaded={state.loaded}
           openedState={state.openedState}
+          connection={state.connection}
           route={route}
           now={chrome.now}
           drafts={chrome.drafts.drafts}

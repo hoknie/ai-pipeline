@@ -281,6 +281,21 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE queue_items ADD COLUMN implementation_progress_json TEXT;`,
   `ALTER TABLE runs ADD COLUMN unit_escalation_json TEXT;
    ALTER TABLE queue_items ADD COLUMN unit_escalation_json TEXT;`,
+  `ALTER TABLE queue_items ADD COLUMN managed_template_json TEXT;`,
+  `CREATE TABLE IF NOT EXISTS operator_revisions (
+     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+     revision INTEGER NOT NULL,
+     operator_paused INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE TABLE IF NOT EXISTS operator_commands (
+     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+     subject TEXT NOT NULL,
+     command_key TEXT NOT NULL,
+     fingerprint TEXT NOT NULL,
+     acknowledgment_json TEXT NOT NULL,
+      PRIMARY KEY (run_id, subject, command_key)
+    );`,
+  `ALTER TABLE groups ADD COLUMN managed_terminal_at INTEGER;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -1,4 +1,6 @@
 import { writerExited } from './unit/runtime-observation.ts';
+import { managedTerminalRecorder } from './unit/terminal-wall.ts';
+import { operatorStrategy } from './operator.ts';
 import { isRejected, rejected } from '../../../platform/errors/index.ts';
 import { expireUnitPreparation } from './unit/preparation.ts';
 import { interruptObservations, recordObservation } from './observations/record.ts';
@@ -66,7 +68,8 @@ import { commitFailed } from './review/handoff.ts';
 import { setProvider } from './provider/index.ts';
 import { setVariant } from './variant/index.ts';
 import { deferAttempt } from './issuance/defer.ts';
-import { finishFinal, projectUnitStatus, resumeUnitFinals } from './unit-plan/revision.ts';
+import { projectUnitStatus, resumeUnitFinals } from './unit-plan/revision.ts';
+import { finishFinalEvent } from './unit-plan/final-event.ts';
 import { retryUnitFinal } from './unit-plan/retry.ts';
 import {
   verificationStarted,
@@ -137,15 +140,12 @@ function commitFailedEvent(m: Ctx, event: Extract<Event, { kind: 'commit_failed'
 
 /** The table of the events: one handler for each kind. */
 const HANDLERS: Handlers = {
+  operator_strategy: (m, e) => operatorStrategy(m, e.group, e.step, e.parentRevision, e.reason),
   attempt_observation: (m, e) => {
     for (const stamp of [e.stamp, ...(e.batch ?? []).slice(0, 130)])
       recordObservation(m, e.group, e.seq, stamp, e.capabilities);
   },
-  unit_final_finished: (m, e) => {
-    const group = findGroup(m.state, e.group);
-    if (e.finalAttempt !== undefined && e.finalAttempt !== group?.unitPlan?.final?.attempt) return;
-    finishFinal(m, e.group, e.seq, e.receiptIds, e.elapsedMs, e.problem);
-  },
+  unit_final_finished: finishFinalEvent,
   unit_prepare_expired: (m, e) => expireUnitPreparation(m, e.scope),
   unit_spawn_claimed: (m, e) => claimUnitSpawn(m.state, e.scope, m.now),
   unit_elapsed: (m, e) => accountUnitElapsed(m.state, e.scope, e.elapsedMs),
@@ -194,7 +194,7 @@ const HANDLERS: Handlers = {
   answer: (m, e) => answerQuestion(m, e.group, e.answer, e.by ?? 'human', e.permissions),
   merge_finished: (m, e) => mergeFinished(m, e.group, e.outcome),
   commit_failed: commitFailedEvent,
-  commit_succeeded: (m, e) => commitSucceeded(m, e.group, e.seq, e.submission),
+  commit_succeeded: (m, e) => commitSucceeded(m, e.group, e.seq, e.submission, e.reviewHead),
   split_committed: (m, e) => splitCommitted(m, e.commit),
   deliver_requested: deliveryRequested,
   delivered_marked: (m, e) => void m.effects.push(...markDelivered(m.state, e.groups, m.now)),
@@ -211,6 +211,8 @@ const HANDLERS: Handlers = {
   provider_set: (m, e) => setProvider(m, e.provider),
   hold: (m, e) => {
     holdRun(m, e.hold);
+    if (e.hold === 'paused' && e.operator) m.state.operatorPaused = true;
+    else delete m.state.operatorPaused;
     resumeUnitFinals(m);
   },
   repair_start: (m, e) => repairStart(m, e.incident, e.specialist, e.pacing),
@@ -263,11 +265,13 @@ export function transition(
   event: Event,
   now: number,
   verification?: VerificationReportContext,
+  unavailableRuntimes?: ReadonlySet<string>,
 ): Effect[] {
   const m: Ctx = {
     state,
     now,
     verification,
+    unavailableRuntimes,
     effects: [],
     checksCancelled: false,
     pausedRepair: false,
@@ -276,6 +280,8 @@ export function transition(
   const wasDone = afterDeliveryDone(state);
   const heldBefore = state.run.hold !== null;
   const edge = decisionEdge(state, event);
+  const recordManagedTerminal =
+    event.kind !== 'attempt_observation' && managedTerminalRecorder(state);
   apply(m, event);
   observeEvidence(m, event);
   applyProgressDecision(m, edge);
@@ -294,6 +300,7 @@ export function transition(
   );
   recoverUnitContinuations(m);
   projectUnitStatus(m);
+  if (recordManagedTerminal) recordManagedTerminal(now);
   if (
     event.kind.startsWith('unit_') &&
     event.kind !== 'unit_writer_exited' &&
@@ -308,16 +315,14 @@ export function transition(
   // stays, or the incident would be taken again at once. A finished task that was held before the
   // event is such a task.
   const keepHold = m.pausedRepair || (wasFinished && heldBefore);
-  if (state.run.finishedAt !== null && retryableGroups(state).length === 0 && !keepHold) {
+  if (state.run.finishedAt !== null && retryableGroups(state).length === 0 && !keepHold)
     state.run.hold = null;
-  }
   if (!wasFinished && state.run.finishedAt !== null && state.run.config.delivery.auto) {
     autoDeliver(m);
     updateFinished(state, now);
   }
-  if (state.run.finishedAt !== null && retryableGroups(state).length === 0 && !keepHold) {
+  if (state.run.finishedAt !== null && retryableGroups(state).length === 0 && !keepHold)
     state.run.hold = null;
-  }
   markCleanedByEffects(m, m.effects);
   return m.effects;
 }

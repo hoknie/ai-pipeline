@@ -1,4 +1,5 @@
 import type { Api } from '../../../../shared/api/api.ts';
+import type { Connection } from '../../../../shared/api/stream.ts';
 import type { GroupRow, RunView, SystemStepRow } from '../../../../shared/api/types.ts';
 import type { RunLinkChoices } from '../../links/RunLinks.tsx';
 
@@ -15,6 +16,10 @@ export type GroupScreenProps = {
   row: GroupRow | SystemStepRow;
   /** Open the last attempt of this step instead of the last attempt of the group. */
   openStep?: string | null;
+  openAttempt?: number | null;
+  receipt?: string;
+  evidenceHref?: (step: string, attempt: number, receipt?: string) => string;
+  connection?: Connection;
   /** Prefix of the keys of the drafts of this group: `<run>/<group>`. */
   draftKey: string;
   drafts: Record<string, string>;

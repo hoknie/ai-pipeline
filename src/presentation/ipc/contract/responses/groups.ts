@@ -85,6 +85,10 @@ export interface ImplementationContinuationView {
 }
 
 export interface GroupView {
+  /** Group cancellation route for frozen managed policies, independent of the evidence address. */
+  cancelRoute?: 'operator' | 'legacy';
+  /** Scope of the operator route, even before the first writer is admitted. */
+  managedCancelStep?: string;
   /** Read-only sequential plan, present only for the creation-time managed step. */
   unitPlan?: {
     stepId: string;

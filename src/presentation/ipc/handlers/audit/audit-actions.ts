@@ -10,6 +10,15 @@ export const runActions: Partial<Record<Method, AuditRow>> = {
       details: pick(params, 'pipeline', 'title', 'deliveryMode', 'postponed'),
     }),
   },
+  run_operator: {
+    action: (params) =>
+      params.action === 'cancel'
+        ? 'run.cancel'
+        : params.action === 'continue' || params.action === 'rerun'
+          ? 'run.retry'
+          : 'run.configure',
+    info: runWith('group', 'step', 'action'),
+  },
   cancel: { action: 'run.cancel', info: runWith('group') },
   run_clean: { action: 'run.clean', info: runWith('all') },
   retry: { action: 'run.retry', info: runWith('group', 'refreshConfig', 'continueImplementation') },

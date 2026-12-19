@@ -81,3 +81,9 @@ export function syntaxVerification(stateDirectory: string): {
     inputs: syntaxComparisonInputs(() => (key ??= syntaxKey(directory))),
   };
 }
+
+export function templateGap(execution?: VerificationExecutionPort) {
+  return execution
+    ? execution.capabilityGap()
+    : 'managed verification capability gap: the built-in syntax backend cannot run the mandatory npm run check final';
+}

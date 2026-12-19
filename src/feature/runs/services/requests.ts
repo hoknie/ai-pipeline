@@ -14,9 +14,8 @@ import {
   type ConfigService,
 } from '../../swarm-config/services/index.ts';
 import type { Event } from '../machine/index.ts';
-import { reserveProbes } from './probes/admission.ts';
+import { reserveProbes, type ProbeAdmissions } from './probes/admission.ts';
 import { probeAdmissionFingerprint } from './probes/fingerprint.ts';
-import type { ProbeAdmissions } from './probes/admission.ts';
 import {
   checkDeliveryBranch,
   createRun,
@@ -56,11 +55,11 @@ export interface RunRequestsDependencies {
 
 /** The changes of runs the clients and the agents ask for. */
 export class RunRequests {
-  private readonly dependencies: RunRequestsDependencies;
+  private readonly dependencies: RunRequestsDependencies & { managedTemplateGap?: string | null };
   private readonly admitted = new Set<Promise<unknown>>();
 
-  constructor(dependencies: RunRequestsDependencies) {
-    this.dependencies = dependencies;
+  constructor(dependencies: RunRequestsDependencies, managedTemplateGap?: string | null) {
+    this.dependencies = { ...dependencies, managedTemplateGap };
   }
 
   /** Applies an event to the run in the queue of the daemon and returns the run. */
@@ -119,7 +118,7 @@ export class RunRequests {
     const { registry, config: configs, now } = this.dependencies;
     const repository = await registry.rootOf(params.repository);
     const config = configs.load(repository);
-    validateRunInput(config, params);
+    const managed = validateRunInput(config, params, this.dependencies.managedTemplateGap);
     const id = runId(now(), randomInt(36 ** 4));
     requireDeliveryMode(configs, params.deliveryMode);
     checkDeliveryBranch(
@@ -152,8 +151,10 @@ export class RunRequests {
       progressObservations: params.progressObservations,
       implementationProgress: params.implementationProgress,
       unitEscalation: params.unitEscalation,
+      ...managed?.policy,
       baseCommit: prepared.baseCommit,
-      config,
+      config: managed?.config ?? config,
+      configIsResolved: managed !== undefined,
       dirtyWarning: prepared.dirty,
       groups: params.groups ?? groupsFromTask(params.task ?? '', params.title),
       split: params.task !== undefined,

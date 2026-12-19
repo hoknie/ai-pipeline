@@ -148,6 +148,10 @@ export interface PendingDelivery {
 }
 
 export interface RunState {
+  /** Durable CAS revision, independent of the plan/config revision and attempt sequence. */
+  revision?: number;
+  /** Only managed operator holds retain their queue place and permit operator resume. */
+  operatorPaused?: boolean;
   /** Absent in legacy snapshots; never synthesized from model reports. */
   verificationReceipts?: VerificationReceiptV1[];
   run: Run;

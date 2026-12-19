@@ -217,9 +217,13 @@ export function commitSucceeded(
   slug: string,
   seq: number,
   submission?: import('../types/unit-plan/model.ts').UnitSubmission,
+  reviewHead?: string,
 ): void {
   acceptHandoff(m, slug, seq, (ctx, group, attempt) => {
-    if (submission && group.unitPlan && attempt.stepId === ctx.state.run.unitPlan?.stepId)
+    if (reviewHead && attempt.input.review?.protocol && attempt.report?.implementation)
+      attempt.report.reviewHead = reviewHead;
+    const managedStep = ctx.state.run.unitPlan?.stepId ?? ctx.state.run.singleUnit?.stepId;
+    if (submission && attempt.stepId === managedStep)
       attempt.report!.submission = structuredClone(submission);
     reported(ctx, group, attempt, attempt.report!, attempt.outsideChanges);
   });

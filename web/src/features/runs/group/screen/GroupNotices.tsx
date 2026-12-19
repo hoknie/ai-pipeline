@@ -149,10 +149,16 @@ export function GroupNotices({ ctx }: { ctx: GroupCtx }) {
           view={ctx.view}
           busy={ctx.busy}
           allowed={ctx.access.can('run.retry', ctx.run?.author?.id)}
-          onContinue={(attemptSeq) =>
-            void ctx.act(() =>
-              ctx.api.retry(ctx.runId, ctx.row.slug, { continueImplementation: true, attemptSeq }),
-            )
+          onContinue={
+            ctx.legacyGroupActions
+              ? (attemptSeq) =>
+                  void ctx.act(() =>
+                    ctx.api.retry(ctx.runId, ctx.row.slug, {
+                      continueImplementation: true,
+                      attemptSeq,
+                    }),
+                  )
+              : undefined
           }
         />
       ) : null}

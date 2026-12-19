@@ -1,6 +1,7 @@
 import type { OutputParser, RunOutcome, Usage } from '../../types/index.ts';
 import { withObservations } from '../policy/observations.ts';
 
+import { withTreeUsage } from './tree-usage.ts';
 import { opencodeErrorText } from './transcript.ts';
 
 function numberAt(value: unknown, ...path: string[]): number | null {
@@ -108,7 +109,11 @@ class OpencodeParser implements OutputParser {
   }
 }
 
-export function createOpencodeParser(observationsEnabled = false): OutputParser {
+export function createOpencodeParser(
+  observationsEnabled = false,
+  directory?: string | null,
+): OutputParser {
   const parser = new OpencodeParser();
-  return observationsEnabled ? withObservations(parser, 'opencode') : parser;
+  const output = observationsEnabled ? withObservations(parser, 'opencode') : parser;
+  return directory ? withTreeUsage(output, directory) : output;
 }

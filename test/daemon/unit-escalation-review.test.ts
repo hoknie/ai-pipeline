@@ -16,6 +16,7 @@ import {
 } from './implementation-continuation-helpers.ts';
 import { controlledLaunch } from './implementation-supervisor.ts';
 import { executionFixture } from './managed-checks-execution.ts';
+import { escalationEnvironment } from './unit-escalation.helpers.ts';
 import { closeChain, current, heldStep } from './unit-plan-chain.helpers.ts';
 
 vi.mock('../../src/feature/agents/services/supervisor.ts', async (original) => {
@@ -90,7 +91,7 @@ describe('P.8 managed reviews across runtimes', () => {
     async (scenario, runtime, pin, denial, admissions) => {
       const model = runtime === 'claude' ? 'strong' : 'openai/strong';
       const f = await executionFixture(config(runtime), null, {
-        environment: { AIP_FAKE_CONTROLLED_TREE: '1' },
+        environment: escalationEnvironment,
         now: () => 1_000_000,
         runtime: {
           entry: [process.execPath, join(import.meta.dirname, '../../src/cli/main.ts')],

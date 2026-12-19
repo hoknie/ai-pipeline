@@ -100,6 +100,8 @@ export interface RunOutcome {
 }
 
 export interface OutputParser {
+  /** Reconcile private runtime telemetry after stdout drains. */
+  finish?(): void;
   /** Both cumulative counters proved by the adapter; null is unknown, absent is unsupported. */
   measuredUsage?(): Usage | null;
   observationCapabilities?: import('./observations/model.ts').ObservationCapabilities;
@@ -122,7 +124,7 @@ export interface Runtime {
   /** A single question to a model without tools or MCP servers; files go to `directory`. */
   buildOneShot(request: OneShotRequest): Launch;
   /** Structured observations are opt-in under the run's frozen policy. */
-  createParser(observationsEnabled?: boolean): OutputParser;
+  createParser(observationsEnabled?: boolean, conversationDirectory?: string | null): OutputParser;
   /** Readable entries of an attempt log written by this runtime. */
   /** `times[i]` is the moment (ms) the daemon received `lines[i]`, when known. */
   transcript(lines: string[], times?: (number | null)[]): TranscriptEntry[];

@@ -26,7 +26,7 @@ import { Snapshots } from '../presentation/ipc/snapshots.ts';
 
 import { createActors, createIpcContext } from './actors.ts';
 import { createProtectedArtifacts } from './verification/logs.ts';
-import { syntaxVerification } from './verification/syntax-backend.ts';
+import { syntaxVerification, templateGap } from './verification/syntax-backend.ts';
 import { continuationReadPort } from './verification/continuation.ts';
 import type { VerificationExecutionPort } from '../feature/runs/ports/index.ts';
 import { wire } from './wire.ts';
@@ -107,6 +107,7 @@ type Lower = ReturnType<typeof createLower>;
 function createRuns(context: ApplicationContext, lower: Lower) {
   const { options, timings, ports } = context;
   const syntax = syntaxVerification(options.stateDirectory);
+
   let runs: RunsServices | null = null;
   const built = (): RunsServices => {
     if (runs === null) throw new Error('the runs are not built yet');
@@ -146,6 +147,7 @@ function createRuns(context: ApplicationContext, lower: Lower) {
     probePolicy: (repository) => probeAdmissionPolicy(lower.config, repository),
     verificationInputs:
       options.verificationInputs ?? (options.verificationExecution ? undefined : syntax.inputs),
+    managedTemplateGap: templateGap(options.verificationExecution),
     verificationExecution: options.verificationExecution ?? syntax.execution,
     ...continuationReadPort(built, options, syntax.inputs, ports.verificationLogs.port),
   });
@@ -189,6 +191,7 @@ function createUpper(
     log: stderr,
   });
   const queue = createQueueServices({
+    managedTemplateGap: templateGap(options.verificationExecution),
     observationClock: context.observationClock,
     ...{ database, runs, tags, registry, config, now, attachments, log: stderr },
     repair: ports.repair.port,

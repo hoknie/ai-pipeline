@@ -394,7 +394,7 @@ describe('run page', () => {
     expect((screen.getByLabelText('answer for Sign-up') as HTMLTextAreaElement).value).toBe(
       'password',
     );
-    fireEvent.click(screen.getByText('Answer'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Answer' }));
     await waitFor(() => expect(api.answer).toHaveBeenCalledWith('run1', 'signup', 'password'));
   });
 

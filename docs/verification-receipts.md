@@ -1,9 +1,71 @@
 # Verification receipts and protected logs
 
+A receipt records the result of one approved catalog check on captured inputs;
+it does not judge code quality, coverage or task completeness. Arbitrary shell
+commands are not intercepted. Freshness is conservative: if the daemon cannot
+prove matching inputs, an earlier pass is not a current pass.
+
+To investigate a failure without starting another check, read each saved stream
+from offset `0`, following **that stream's** `nextOffset` until `eof`:
+
+```sh
+aip run check-output RUN RECEIPT --group GROUP --step STEP --attempt 3 --stream stdout --offset 0 --limit 4096 --json
+aip run check-output RUN RECEIPT --group GROUP --step STEP --attempt 3 --stream stderr --offset 0 --limit 4096 --json
+```
+
+Concatenate the decoded bytes for each stream before decoding UTF-8 (a character
+can straddle pages). An empty complete stream is not a missing or truncated log.
+Reading both streams changes neither the receipt outcome nor the check budget.
+
 Verification receipts distinguish what the daemon observed from whether that observation
 still applies to the current inputs. The opt-in protocol includes a managed check request
 path; it never turns text in an agent report into proof of success or intercepts arbitrary shell.
 Existing runs without the policy retain their previous reporting behavior.
+
+## Deterministic checks between steps
+
+After a completed step in a work group the daemon checks the committed
+revision before launching the next ordinary specialist or managed reviewer.
+The first review compares with the run base. Later reviews use the previous
+accepted implementation when available. Git supplies changed path counts,
+test path hints and `diff --check` diagnostics. A missing comparison is
+reported as unavailable. These checks do not run project scripts. They skip
+the initial design pass and replay probes with frozen inputs.
+
+### Pinned regression tests
+
+Projects using affected Vitest checks can register paths in the root
+`package.json`. The worker reads these rules from the run's base commit.
+The configuration is shared across pipelines.
+
+```json
+{
+  "aip": {
+    "workerChecks": "affected",
+    "regressionTests": [
+      { "when": "src/orders/", "test": "test/orders.test.ts" },
+      { "when": "src/limits.ts", "test": "test/limits.test.ts" }
+    ]
+  }
+}
+```
+
+A trailing slash matches a directory, otherwise the path is exact. Up to
+64 rules are supported. When a worker runs a targeted Vitest command without
+a project or test-name filter, matching regression files are added before
+caching and Vitest selection. The eight-file bound and `--changed` still
+apply. Split an oversized selection. Filtered commands retain their exact
+scope. No command is launched from a model report. A pipeline without a
+worker test command gets no automatic Vitest result.
+
+The worker collects per-test counts and up to twelve failing titles from a
+temporary JSON report. The next specialist gets a bounded summary for matching
+source snapshots, failures first. Older exits are marked historical. Results
+are advisory, including skips, missing reports and targets that select no tests.
+They cannot satisfy a required receipt or replace QA or the delivery gate.
+Write test names that describe the invariant and never include secrets in names.
+For a state transition, include the denied path, success and recovery. Test
+the producer and consumer together wherever a mock could hide a dropped event.
 
 ## Targeted Vitest checks in worker shells
 
@@ -27,8 +89,14 @@ Normal exits, including failures, are recorded atomically in the group's
 the same selection and unchanged inputs reuse the exit code across attempts.
 Task notes, checkpoints and local worker artifacts do not invalidate results.
 
-When a shell filter hides an assertion or stack trace, use
-`npm exec -- vitest --aip-output=latest:0` in the worker shell. The preload reads
+Failed checks print a bounded summary of test names, assertions and source locations.
+OpenCode v2 workers also receive recent failures with the target and exit code in
+the Vitest tool result, even when a shell filter shortens the output. Successful
+tool calls carry the remaining work and report time. Group independent reads in
+one model turn. Do not poll the clock or repeat denied commands.
+
+If more context is needed and the command is permitted, use
+`npx vitest --aip-output=latest:0` in the worker shell. The preload reads
 the latest failed targeted check in this group and exits before Vitest starts.
 Check the target and original exit in the header. For another page, replace the
 last argument with the value of `next`. The log retains the last 4 MiB of
@@ -36,6 +104,12 @@ stdout and stderr and marks truncated output. Reading a page does not verify
 the current tree. Older records without captured output cannot be replayed.
 Input changes during execution, interrupted checks and budget cutoffs cannot produce
 a reusable success. The next specialist sees recent historical exits with its prompt.
+
+For OpenCode v2 with a private conversation database, attempt usage includes
+descendant messages and history compactions recorded after launch. A resume
+excludes prior messages. Cache reads are excluded. The runtime reconciles the
+ledger on completed steps and at exit. Without a private ledger the JSON stream
+alone can undercount nested work.
 
 These local records are advisory. They do not establish immutable inputs, cover
 external services or replace authenticated verification receipts. Enforcement

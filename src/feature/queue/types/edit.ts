@@ -91,6 +91,7 @@ export function addItem(
     ...(fields.singleUnit ? { singleUnit: structuredClone(fields.singleUnit) } : {}),
     ...(fields.unitPlan ? { unitPlan: structuredClone(fields.unitPlan) } : {}),
     ...(fields.unitEscalation ? { unitEscalation: structuredClone(fields.unitEscalation) } : {}),
+    ...(fields.managedTemplate ? { managedTemplate: structuredClone(fields.managedTemplate) } : {}),
     ...(fields.implementationProgress
       ? { implementationProgress: { ...fields.implementationProgress } }
       : {}),

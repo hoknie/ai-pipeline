@@ -1,3 +1,5 @@
+import { checkDesign, checkAudit, checkStrategy } from './audit.ts';
+import { checkRepairs, checkCases } from './cases.ts';
 import { blocksReview } from '../../../agents/types/index.ts';
 import type { ImplementationReport, ReviewFinding } from '../../../agents/types/index.ts';
 import type { Attempt, Report } from '../attempt.ts';
@@ -28,15 +30,27 @@ export function validateCycleReport(
   if (assignment.role === 'review') {
     if (!report.review || report.implementation || report.strategy)
       return 'managed reviewer must supply review';
+    if (assignment.audit?.stage === 'design')
+      return report.verdict === 'done' ? checkDesign(report.review) : 'design must be done';
     return validateFindings(group, attempt, report);
   }
   if (report.verdict !== 'done')
     return 'continue your own work; use needs_human for a concrete external blocker';
   if (assignment.role === 'recovery') {
     return report.strategy && !report.review && !report.implementation
-      ? null
+      ? checkStrategy(assignment, report.strategy)
       : 'recovery must supply strategy with testable slices';
   }
+  return validateImplementation(group, attempt, report, verification);
+}
+
+function validateImplementation(
+  group: Group,
+  attempt: Attempt,
+  report: Report,
+  verification?: VerificationReportContext,
+) {
+  const assignment = attempt.input.review!;
   const implementation = report.implementation;
   if (!implementation || report.review || report.strategy)
     return 'managed implementer must supply implementation';
@@ -44,7 +58,15 @@ export function validateCycleReport(
   const findings = planned
     ? assignment.findings.filter((f) => planned.findingRefs.includes(f.id))
     : assignment.findings;
-  const resolutionsProblem = validateImplementationResolutions(findings, implementation);
+  const resolutionsProblem = validateImplementationResolutions(
+    findings,
+    implementation,
+    assignment.protocol === 'plan',
+  );
+  if (assignment.protocol) {
+    const problem = checkRepairs(assignment, findings, implementation, !!planned);
+    if (problem) return problem;
+  }
   if (resolutionsProblem) return resolutionsProblem;
   if (assignment.verification) {
     const unit = singleUnitView(group);
@@ -89,9 +111,10 @@ export function validateCycleReport(
 export function validateImplementationResolutions(
   findings: readonly ReviewFinding[],
   implementation: ImplementationReport,
+  planOnly = false,
 ): string | null {
   const blocking = findings.filter(blocksReview);
-  if (blocking.length && !implementation.files.length)
+  if (!planOnly && blocking.length && !implementation.files.length)
     return 'no changed files: continue implementation or describe a concrete blocker';
   for (const finding of blocking)
     if (!implementation.resolutions.some((item) => item.id === finding.id))
@@ -114,6 +137,12 @@ function validateRevision(group: Group, attempt: Attempt): string | null {
   if (revision.round !== (group.rejections[assignment.reviewerStep] ?? 0) + 1)
     return 'stale review round';
   if (assignment.role === 'recovery') return null;
+  if (assignment.audit?.stage === 'design')
+    return assignment.role === 'review' &&
+      attempt.stepId === revision.reviewerStep &&
+      revision.implementationSeq === undefined
+      ? null
+      : 'invalid design assignment';
   if (assignment.role === 'implementation')
     return revision.implementationSeq === attempt.seq &&
       revision.implementationStep === attempt.stepId
@@ -151,6 +180,14 @@ function validateFindings(group: Group, attempt: Attempt, report: Report): strin
   const current = report.review;
   if (!current) return 'missing review';
   const history = reviewHistory(group, attempt.stepId, attempt.seq);
+  if (attempt.input.review?.protocol) {
+    if (attempt.input.review.audit) {
+      const issue = checkAudit(attempt.input.review, current, report.verdict === 'done');
+      if (issue) return issue;
+    }
+    const problem = checkCases(history, attempt.input.review, current);
+    if (problem) return problem;
+  }
   const previous = history.at(-1)?.report?.review?.findings ?? [];
   for (const finding of previous) {
     const next = current.findings.find((item) => item.id === finding.id);

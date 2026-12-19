@@ -999,6 +999,7 @@ describe('runtimes settings', () => {
       kilo: { command: 'kilo', enabled: null, args: [], env: {} },
       cline: { command: 'cline', enabled: null, args: [], env: {} },
       copilot: { command: 'copilot', enabled: null, args: [], env: {} },
+      pi: { command: 'pi', enabled: null, args: [], env: {} },
     });
   });
 

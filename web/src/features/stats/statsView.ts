@@ -179,7 +179,17 @@ export function projectValue(
 export type BreakdownTab = 'specialist' | 'model' | 'pipeline' | 'runtime';
 
 const UNKNOWN_MODEL = 'unknown';
-const RUNTIMES = ['claude', 'opencode', 'agy', 'codex', 'kilo', 'cline', 'copilot', 'command'];
+const RUNTIMES = [
+  'claude',
+  'opencode',
+  'agy',
+  'codex',
+  'kilo',
+  'cline',
+  'copilot',
+  'pi',
+  'command',
+];
 
 /** The label of a model: the id, «unknown» in words of the panel. */
 export function modelLabel(model: string, t: TFunction): string {

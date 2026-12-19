@@ -27,6 +27,8 @@ export interface HumanQuestion {
 }
 
 export interface Report {
+  /** Accepted worktree HEAD, never supplied by a worker. */
+  reviewHead?: string;
   /** Daemon-authenticated git acknowledgement, not accepted from the worker. */
   submission?: import('./unit-plan/model.ts').UnitSubmission;
   finalImplementation?: ImplementationReport;
@@ -35,6 +37,8 @@ export interface Report {
   rejection?: { reason: 'review_return' | 'rejection'; at: number; attemptLimit: boolean };
   /** Daemon-owned commit barrier; never copied from a worker report. */
   handoff?: 'committing' | 'accepted';
+  /** When the daemon advanced past this managed step, not when its writer exited. */
+  managedStepCompletedAt?: number;
   review?: ReviewReport;
   implementation?: ImplementationReport;
   strategy?: StrategyReport;

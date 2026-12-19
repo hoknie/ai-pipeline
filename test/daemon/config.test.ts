@@ -482,7 +482,7 @@ describe('general setting', () => {
     expect(readFileSync(globalFile(h), 'utf8')).toContain('API_KEY: topsecret');
   });
 
-  it('writes the variables of the four CLIs on the global level only, and lists their catalog and models', async () => {
+  it('writes the variables of the optional CLIs on the global level only, and lists their catalog and models', async () => {
     const h = await start();
     const result = await settings(
       h,
@@ -506,7 +506,7 @@ describe('general setting', () => {
     const models = (await h.call('config_models', { repository: h.repo })) as {
       runtimes: Record<string, { models: unknown[]; error: string | null }>;
     };
-    for (const name of ['codex', 'kilo', 'cline', 'copilot']) {
+    for (const name of ['codex', 'kilo', 'cline', 'copilot', 'pi']) {
       expect(catalog.runtimes[name]).toBeDefined();
       expect(models.runtimes[name]).toEqual({ models: [], error: null });
     }

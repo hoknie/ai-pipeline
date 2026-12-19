@@ -9,6 +9,7 @@ import { createClaudeRuntime } from '../../../src/feature/agents/clients/claude/
 import { createClineRuntime } from '../../../src/feature/agents/clients/cline/index.ts';
 import { createCodexRuntime } from '../../../src/feature/agents/clients/codex/index.ts';
 import { createCopilotRuntime } from '../../../src/feature/agents/clients/copilot/index.ts';
+import { createPiRuntime } from '../../../src/feature/agents/clients/pi/index.ts';
 import { createKiloRuntime } from '../../../src/feature/agents/clients/kilo/index.ts';
 import { createOpencodeRuntime } from '../../../src/feature/agents/clients/opencode/index.ts';
 import type { CommandRunner } from '../../../src/feature/agents/ports/index.ts';
@@ -133,6 +134,7 @@ function services(
       kilo: createKiloRuntime,
       cline: createClineRuntime,
       copilot: createCopilotRuntime,
+      pi: createPiRuntime,
     },
     naming: { parse: () => null },
     commands,

@@ -7,6 +7,7 @@ export const readingMethods: readonly Method[] = [
   'run_patch',
   'run_lessons',
   'run_observations',
+  'run_check_output',
   'contrast_show',
   'group',
   'group_spec',

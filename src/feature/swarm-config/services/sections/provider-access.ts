@@ -37,7 +37,7 @@ const API_KEYS = ['kind', 'enabled', 'endpoint', 'models'];
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Runtimes that take a base URL and a key from the route. */
-const ENDPOINT_RUNTIMES: readonly Runtime[] = ['claude', 'codex', 'kilo', 'cline', 'copilot'];
+const ENDPOINT_RUNTIMES: readonly Runtime[] = ['claude', 'codex', 'kilo', 'cline', 'copilot', 'pi'];
 
 /** Runtimes that name the provider of a model by a prefix. */
 const PREFIX_RUNTIMES: readonly Runtime[] = ['opencode', 'kilo'];

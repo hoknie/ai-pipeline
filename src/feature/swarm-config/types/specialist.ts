@@ -1,9 +1,24 @@
-export const RUNTIMES = ['claude', 'opencode', 'agy', 'codex', 'kilo', 'cline', 'copilot'] as const;
+export const RUNTIMES = [
+  'claude',
+  'opencode',
+  'agy',
+  'codex',
+  'kilo',
+  'cline',
+  'copilot',
+  'pi',
+] as const;
 
 export type Runtime = (typeof RUNTIMES)[number];
 
 /** CLIs that keep a conversation in their own private state: it outlives an attempt. */
-export const CONVERSATION_RUNTIMES: readonly Runtime[] = ['codex', 'kilo', 'cline', 'copilot'];
+export const CONVERSATION_RUNTIMES: readonly Runtime[] = [
+  'codex',
+  'kilo',
+  'cline',
+  'copilot',
+  'pi',
+];
 
 export function keepsConversation(runtime: string): boolean {
   return (CONVERSATION_RUNTIMES as readonly string[]).includes(runtime);

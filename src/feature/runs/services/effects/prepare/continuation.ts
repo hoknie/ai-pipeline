@@ -11,12 +11,16 @@ export async function loadContinuationFacts(deps: EffectDependencies, prepared: 
 
 /** Derived facts and advisory notes never enter the persisted attempt input. */
 export function launchInput(
-  prepared: Pick<Prepared, 'state' | 'group' | 'attempt' | 'checkpoint' | 'continuationFacts'>,
+  prepared: Pick<
+    Prepared,
+    'state' | 'group' | 'attempt' | 'checkpoint' | 'continuationFacts' | 'revisionChecks'
+  >,
 ): StepInput {
   const { input } = prepared.attempt;
   const envelope = continuationForAttempt(prepared.state, prepared.group, prepared.attempt);
   return {
     ...input,
+    ...(prepared.revisionChecks ? { checkObservations: [prepared.revisionChecks] } : {}),
     ...(prepared.checkpoint ? { checkpoint: prepared.checkpoint } : {}),
     ...(envelope
       ? {

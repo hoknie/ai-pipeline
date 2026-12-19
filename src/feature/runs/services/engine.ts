@@ -23,24 +23,21 @@ import {
 } from '../types/index.ts';
 
 import type { RunStates } from './states.ts';
-import { restoreState, saveScheduled } from './unit/rollback.ts';
-import type { VerificationReportContext } from '../types/verification/reports.ts';
+import { restoreState, saveScheduled, terminalRollbackSnapshot } from './unit/rollback.ts';
+import type { VerificationPreflight } from './engine/verification.ts';
 import { publishDurable } from './engine/publication.ts';
 import { observationRollback, publishObservation } from './engine/observations.ts';
+import {
+  admitOperator,
+  needsRuntimeCheck,
+  type OperatorAuthority,
+  type OperatorEngineCommit,
+} from './engine/operator.ts';
+import type { OperatorCommand } from '../types/operator/command.ts';
+import { rejected } from '../../../platform/errors/index.ts';
+import { selectedProbeHolds } from './engine/probe-holds.ts';
 
-/** Computes per-use facts, never a persisted permission to reuse old evidence. */
-export interface VerificationPreflight {
-  prepare(
-    state: RunState,
-    event: Event,
-  ): Promise<
-    | {
-        context: VerificationReportContext;
-        release(): void | Promise<void>;
-      }
-    | undefined
-  >;
-}
+export type { VerificationPreflight } from './engine/verification.ts';
 
 /** The longest delay `setTimeout` keeps. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -63,6 +60,7 @@ export interface EffectRunner {
 
 export interface RunEngineDependencies {
   verification?: VerificationPreflight;
+  unavailableRuntimes?: (state: RunState) => ReadonlySet<string>;
   states: RunStates;
   now: () => number;
   /** A timer fires this long after a usage limit resets. */
@@ -122,15 +120,21 @@ export class RunEngine {
     return next;
   }
 
-  async apply(state: RunState, event: Event): Promise<void> {
-    const previousTerminal =
-      (state.run.singleUnit || state.run.unitPlan) &&
-      (event.kind === 'unit_writer_exited' ||
-        event.kind === 'attempt_exited' ||
-        (event.kind === 'verification_finished' &&
-          state.run.implementationProgress?.mode === 'enforce'))
-        ? structuredClone(state)
-        : undefined;
+  /** Caller holds the serial queue. A replay remains available while the daemon drains. */
+  readonly admitOperator = (request: OperatorCommand, authority: OperatorAuthority) => {
+    const admission = admitOperator(
+      this.dependencies.states,
+      request,
+      authority,
+      this.dependencies.now(),
+    );
+    if (!('replay' in admission) && (this.halted || this.reconciling))
+      throw rejected('daemon is stopping or reconciling');
+    return admission;
+  };
+
+  async apply(state: RunState, event: Event, operator?: OperatorEngineCommit): Promise<void> {
+    const previousTerminal = terminalRollbackSnapshot(state, event, operator !== undefined);
     const prepared = this.dependencies.verification
       ? await this.dependencies.verification.prepare(state, event)
       : undefined;
@@ -142,8 +146,15 @@ export class RunEngine {
         : [];
     let effects: Effect[];
     try {
-      effects = transition(state, event, this.dependencies.now(), prepared?.context);
-      this.dependencies.states.write(state);
+      if (operator) {
+        operator.authorize();
+        if (this.halted || this.reconciling) throw rejected('daemon is stopping or reconciling');
+      }
+      const unavailable = needsRuntimeCheck(state, event)
+        ? this.dependencies.unavailableRuntimes?.(state)
+        : undefined;
+      effects = transition(state, event, this.dependencies.now(), prepared?.context, unavailable);
+      this.dependencies.states.write(state, operator?.record);
     } catch (error) {
       rollbackObservations();
       if (previousTerminal) restoreState(state, previousTerminal);
@@ -206,7 +217,8 @@ export class RunEngine {
         this.dependencies.limit?.(),
         this.probeHolds(all),
       );
-      const { saved, failure } = saveScheduled(before, effects.length > 0, this.save.bind(this));
+      const owners = new Set(effects.map((effect) => effect.run));
+      const { saved, failure } = saveScheduled(before, owners, this.save.bind(this));
       this.armWake();
       // A later run's failed write cannot strand an already durable admission.
       // Unacknowledged runs were rolled back and must not execute their effects.
@@ -342,32 +354,16 @@ export class RunEngine {
   }
 
   private probeHolds(states: RunState[]): Set<string> {
-    const blocked = new Set<string>();
-    // Only selected, dispatchable work takes virtual queue slots. Removing a held
-    // candidate can expose another candidate previously hidden by runtime capacity.
-    while (true) {
-      const issuing: string[] = [];
-      const plan = planDispatch(
-        states,
-        this.dependencies.now(),
-        this.dependencies.network(),
-        this.dependencies.limit?.(),
-        blocked,
-      );
-      let retry = false;
-      for (const { state } of plan.start) {
-        if (state.run.probeOf === null || issuing.includes(state.run.id)) continue;
-        const hold = this.probes?.issuanceHold
-          ? this.probes.issuanceHold(state, issuing)
-          : 'probe policy unavailable';
-        if (hold !== null) {
-          blocked.add(state.run.id);
-          retry = true;
-          break;
-        }
-        issuing.push(state.run.id);
-      }
-      if (!retry) return blocked;
-    }
+    return selectedProbeHolds(
+      (blocked) =>
+        planDispatch(
+          states,
+          this.dependencies.now(),
+          this.dependencies.network(),
+          this.dependencies.limit?.(),
+          blocked,
+        ),
+      this.probes?.issuanceHold?.bind(this.probes),
+    );
   }
 }

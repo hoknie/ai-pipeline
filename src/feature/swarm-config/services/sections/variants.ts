@@ -25,6 +25,7 @@ import {
   variantProblem,
 } from '../../types/specialist.ts';
 import { skipProblem, stepSpecialist } from '../../types/variants/index.ts';
+import { checkManagedImplementation } from './review/managed-implementation.ts';
 
 const VARIANT_KEYS = ['name', 'skip', 'split', 'steps'];
 
@@ -120,7 +121,7 @@ function checkStepOverrides(
       addError(ctx, stepPath, `unknown step \`${stepId}\`; steps: ${ids.join(', ')}`);
       continue;
     }
-    result[stepId] = checkOverride(ctx, field, stepPath, known);
+    result[stepId] = checkOverride(ctx, field, stepPath, known, true);
   }
   return result;
 }
@@ -130,12 +131,14 @@ function checkOverride(
   value: unknown,
   path: string,
   known: string[],
+  ownStep = false,
 ): StepOverride {
   const override: StepOverride = {};
   const mapping = readMapping(ctx, value, path);
   if (!mapping) return override;
   const agent: StepAgent = {};
-  for (const [key, field] of readEntries(ctx, mapping, path, OVERRIDE_KEYS)) {
+  const keys = ownStep ? [...OVERRIDE_KEYS, 'managed_implementation'] : OVERRIDE_KEYS;
+  for (const [key, field] of readEntries(ctx, mapping, path, keys)) {
     const fieldPath = join(path, key);
     if (key === 'specialist')
       override.specialist = readKnown(ctx, field, fieldPath, known) ?? undefined;
@@ -151,6 +154,10 @@ function checkOverride(
       agent.runtimeChain = readString(ctx, field, fieldPath) ?? undefined;
     if (key === 'additional_prompt') {
       override.additionalPrompt = field === null ? null : readString(ctx, field, fieldPath);
+    }
+    if (key === 'managed_implementation') {
+      const policy = checkManagedImplementation(ctx, field, fieldPath, known);
+      if (policy !== undefined) override.managedImplementation = policy;
     }
   }
   if ('runtime_chain' in mapping) {

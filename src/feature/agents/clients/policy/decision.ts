@@ -6,6 +6,7 @@ import { insideWorktree } from '../agy/guard-paths.ts';
 /** What one attempt of a CLI may do; written next to the gate and read back by it. */
 export const toolPolicySchema = z.object({
   worktree: z.string(),
+  checksOnly: z.boolean().optional(),
   permissions: z.enum(['read', 'edit', 'full', 'none']),
   allowCommands: z.array(z.string()),
   /** The exact name of the worker server of this attempt. */
@@ -67,7 +68,7 @@ export function decideToolCall(policy: ToolPolicy, call: ToolCall): ToolDecision
         ? allow()
         : deny('reading outside the worktree');
     case 'write':
-      if (permissions === 'read') return deny('this attempt may not write');
+      if (permissions === 'read' || policy.checksOnly) return deny('this attempt may not write');
       return insideWorktree(policy.worktree, absolute(policy, call.path))
         ? allow()
         : deny('writing outside the worktree');

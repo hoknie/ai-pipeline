@@ -12,7 +12,13 @@ import {
 } from '../../../src/feature/runs/machine/unit-plan/revision.ts';
 import { validatePlanRevision } from '../../../src/feature/runs/types/unit-plan/validate.ts';
 import { unitDescriptor } from '../../../src/feature/runs/types/unit-plan/current.ts';
+import { unitPlanInput } from '../../../src/feature/runs/types/unit-plan/input.ts';
+import {
+  captureManagedImplementation,
+  restoreManagedImplementation,
+} from '../../../src/feature/runs/types/unit-plan/template.ts';
 import type { PlanRevision } from '../../../src/feature/runs/types/unit-plan/model.ts';
+import { managedTemplate } from '../../fixtures/managed-template.ts';
 import { temporaryStorage } from '../storage.ts';
 import {
   acceptCurrent,
@@ -41,6 +47,34 @@ function validate(plan: PlanRevision, parent?: PlanRevision, findings: string[] 
 }
 
 describe('creation-only sequential unit plans', () => {
+  it('P9-10: uses the managed reviewer catalog despite a preceding legacy goto', () => {
+    const request = input();
+    const { config, pipeline } = request;
+    const steps = config.pipelines[0]!.steps;
+    const writer = steps.find((step) => step.id === 'code')!;
+    const reviewer = steps.find((step) => step.id === 'review')!;
+    writer.managedImplementation = { ...managedTemplate, v: 1, mode: 'units' };
+    steps.splice(steps.indexOf(reviewer), 0, {
+      ...reviewer,
+      id: 'decoy',
+      onReject: { goto: writer.id, maxRounds: 1 },
+    });
+    const snapshot = captureManagedImplementation({ pipeline }, config, config, 'default')!;
+    expect(snapshot.reviewer).toBe('review');
+    const restored = restoreManagedImplementation({ pipeline }, config, snapshot, 'default');
+    const { state, group, attempt, plan } = planned({
+      ...request,
+      ...restored.policy,
+      config: restored.config,
+    });
+    const catalog = unitPlanInput(state.run, group).split('\n')[3];
+    expect(JSON.parse(catalog!)).toMatchObject({
+      targetCheckIds: ['target'],
+      finalCheckIds: ['gate'],
+    });
+    expect(attempt.report?.plan).toEqual(plan);
+  });
+
   it('requires explicit opt-in and preserves legacy and explicit single-unit assignments', () => {
     const legacy = createRun(input({ unitPlan: undefined, implementationContinuation: undefined }));
     expect(legacy.run.unitPlan).toBeNull();

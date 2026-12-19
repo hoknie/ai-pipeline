@@ -1,18 +1,35 @@
 import { findExecutable } from '../../../../platform/process/index.ts';
-import type { Runtime as RuntimeName, RuntimeSettings } from '../../../swarm-config/types/index.ts';
+import {
+  RUNTIMES,
+  type Runtime as RuntimeName,
+  type RuntimeSettings,
+} from '../../../swarm-config/types/index.ts';
 import type { ProcessExit } from '../../../agents/services/index.ts';
 import type { NetworkMonitor } from '../../../network/services/index.ts';
 import { findGroup, type FailReason, type RunState } from '../../types/index.ts';
 
 import type { AttemptKey, EffectDependencies } from './context.ts';
 
+function launchSettings(config: EffectDependencies['config'], state: RunState) {
+  return state.run.origin === 'experiment'
+    ? state.run.config.runtimes
+    : config.runtimeSettings(state.run.repository);
+}
+
+/** The same start-time facts, sampled before a managed route is accepted. */
+export function unavailableRuntimes(
+  deps: Pick<EffectDependencies, 'config' | 'agents' | 'environment'>,
+  state: RunState,
+): ReadonlySet<string> {
+  const settings = launchSettings(deps.config, state);
+  return new Set(
+    RUNTIMES.filter((name) => runtimeProblem(deps, state.run.repository, name, settings)),
+  );
+}
+
 /** Validation and adapter construction share the same frozen settings. */
 export function runtimeSnapshot(deps: EffectDependencies, state: RunState, name: string) {
-  const settings = structuredClone(
-    state.run.origin === 'experiment'
-      ? state.run.config.runtimes
-      : deps.config.runtimeSettings(state.run.repository),
-  );
+  const settings = structuredClone(launchSettings(deps.config, state));
   if (typeof settings === 'string')
     return { failure: { kind: 'spawn' as const, message: settings } };
   const failure = runtimeProblem(deps, state.run.repository, name, settings);

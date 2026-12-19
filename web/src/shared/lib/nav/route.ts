@@ -1,4 +1,5 @@
 import { queueRoute } from './queueRoute.ts';
+import { formatRunRoute, runEvidence } from './runRoute.ts';
 import { parseImprovementsRoute, formatImprovementsRoute } from './improvementsRoute.ts';
 import {
   agentTabOf,
@@ -36,6 +37,10 @@ export interface Route {
   step: string | null;
   /** Tab of the group screen; null for the default log tab. */
   tab: string | null;
+  /** Exact timeline row; null denotes a malformed address, absence keeps the old default. */
+  attempt?: number | null;
+  /** Receipt in the addressed attempt and step. */
+  receipt?: string;
   /** The section of a pipeline entry on the settings tab «Swarm» (`actions`, `system`, `topology`). */
   section?: string | null;
   /** The variant of the topology section on the settings tab «Swarm». */
@@ -243,6 +248,7 @@ function parseBase(hash: string): Route {
       group: decode(rest[1]),
       step: decode(rest[2]),
       tab,
+      ...runEvidence(params),
     };
   }
   return { view: 'runs', run: decode(head), group: decode(rest[0]), step: null, tab };
@@ -338,10 +344,5 @@ function formatBase(route: Route): string {
       ? `#pipelines/${route.group}/${enc(route.run)}`
       : `#pipelines/${enc(route.run)}`;
   }
-  if (!route.run) return '#runs';
-  const parts = [route.run, route.group, route.group ? route.step : null].filter(
-    (part): part is string => part !== null,
-  );
-  const tab = route.group && route.tab && route.tab !== 'log' ? `?tab=${enc(route.tab)}` : '';
-  return `#runs/${parts.map(enc).join('/')}${tab}`;
+  return formatRunRoute(route);
 }

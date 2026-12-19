@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { executionFixture } from './managed-checks-execution.ts';
-import { heldImplementation, managedConfig, value, worker } from './managed-checks-helpers.ts';
+import {
+  heldImplementation,
+  managedConfig,
+  progressConfig,
+  value,
+  worker,
+} from './managed-checks-helpers.ts';
 import { until } from './harness.ts';
 import type { ObservationsView } from '../../src/feature/runs/types/index.ts';
 import { singleUnitScope } from '../../src/feature/runs/types/index.ts';
@@ -66,17 +72,17 @@ describe('managed check observations with a trusted controlled executor and fake
   }, 30000);
 
   it.each([true, false])(
-    'long correct check reports only direct capabilities (telemetry=%s)',
+    'P10-R06: long correct check does not trigger enforce recovery (telemetry=%s)',
     async (telemetry) => {
       let time = 100;
-      const f = await executionFixture(managedConfig, null, {
+      const f = await executionFixture(progressConfig, null, {
         telemetry,
         observationClock: { epoch: 'check-clock', now: () => time },
       });
       const { h } = f;
       let client: Awaited<ReturnType<typeof worker>> | undefined;
       try {
-        const { state, group, attempt, token } = await heldImplementation(h, 1, true);
+        const { state, group, attempt, token } = await heldImplementation(h, 1, true, 'enforce');
         client = await worker(h, token);
         const request = { checkId: 'gate', singleUnit: singleUnitScope(state, group, attempt) };
         const first = value<{ receiptId: string }>(await client.call('request', request));
@@ -84,13 +90,16 @@ describe('managed check observations with a trusted controlled executor and fake
         const same = value<{ receiptId: string }>(await client.call('request', request));
         expect(same.receiptId).toBe(first.receiptId);
         expect(f.starts).toBe(1);
+        const args = { runId: state.run.id, group: group.slug, attempt: attempt.seq };
         time += 600000;
+        expect(
+          ((await h.call('run_observations', args)) as ObservationsView).decision,
+        ).toBeUndefined();
         await f.finish(0, 0);
         await until(
           'successful check receipt',
           () => state.verificationReceipts?.[0]?.status === 'passed',
         );
-        const args = { runId: state.run.id, group: group.slug, attempt: attempt.seq };
         const view = (await h.call('run_observations', args)) as ObservationsView;
         if (telemetry) expect(view.observations!.durations.check).toBe(600000);
         else {
@@ -101,6 +110,15 @@ describe('managed check observations with a trusted controlled executor and fake
         expect(view.observations!.durations.inference).toBeUndefined();
         expect(view.unknownFields).toContain('network');
         expect(view.observations!.progress).toContainEqual({ kind: 'receipt', ref: 'receipt:0' });
+        expect(view.decision).toMatchObject({
+          class: 'progress',
+          action: 'continue',
+          disposition: 'unchanged',
+          refs: ['receipt:0'],
+        });
+        expect(group.status).toBe('running');
+        expect(group.singleUnit?.admissions).toHaveLength(1);
+        expect(group.singleUnit?.continuation?.continuations ?? 0).toBe(0);
         expect(view.references[0]).toMatchObject({ ref: 'receipt:0', log: 'available' });
         expect(JSON.stringify(view)).not.toContain(f.stdout);
         expect(JSON.stringify(view)).not.toContain(f.stderr);

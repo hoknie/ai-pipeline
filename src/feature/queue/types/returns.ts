@@ -112,7 +112,8 @@ export function dismissRun(queue: Queue, state: RunState, now: number): void {
 
 /** A run keeps its place until it is finished and, with auto delivery, delivered. */
 export function occupiesSlot(state: RunState): boolean {
-  if (state.run.hold !== null) return false;
+  if (state.run.hold !== null && !(state.run.hold === 'paused' && state.operatorPaused))
+    return false;
   if (!finishedApartFromRepair(state)) return true;
   if (!state.run.config.delivery.auto) return false;
   // The delivery a repair started is the observer's, not the place's.

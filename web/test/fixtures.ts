@@ -677,6 +677,10 @@ const SETTING_SPECS: SettingSpec[] = [
   ['runtimes.copilot.command', 'string', 'copilot', { globalOnly: true }],
   ['runtimes.copilot.args', 'strings', [], { globalOnly: true }],
   ['runtimes.copilot.env', 'env', [], { globalOnly: true }],
+  ['runtimes.pi.enabled', 'boolean', false, { globalOnly: true }],
+  ['runtimes.pi.command', 'string', 'pi', { globalOnly: true }],
+  ['runtimes.pi.args', 'strings', [], { globalOnly: true }],
+  ['runtimes.pi.env', 'env', [], { globalOnly: true }],
 ];
 
 /**
@@ -767,6 +771,7 @@ export function modelsView(overrides: Partial<ConfigModelsResponse> = {}): Confi
       kilo: { models: [], error: null },
       cline: { models: [], error: null },
       copilot: { models: [], error: null },
+      pi: { models: [], error: null },
     },
     ...overrides,
   };
@@ -795,6 +800,7 @@ export function catalogView(overrides: Partial<ConfigCatalogResponse> = {}): Con
       kilo: { tools: [], skills: [] },
       cline: { tools: [], skills: [] },
       copilot: { tools: [], skills: [] },
+      pi: { tools: [], skills: [] },
     },
     ...overrides,
   };
@@ -1091,6 +1097,26 @@ export function fakeApi(overrides: Partial<Api> = {}): Api & { calls: [string, s
     })),
     pipelines: vi.fn(async () => pipelinesView()),
     group: vi.fn(async () => groupView()),
+    runObservations: vi.fn(async ({ runId, group, attempt }) => ({
+      v: 1 as const,
+      runId,
+      group,
+      attempt: attempt ?? null,
+      status: 'off' as const,
+      observations: null,
+      unknownFields: [],
+      references: [],
+    })),
+    runCheckOutput: vi.fn(async () => {
+      throw new ApiError(404, 'unknown receipt');
+    }),
+    runOperator: vi.fn(async ({ runId, group, step, action, expectedRevision }) => ({
+      runId,
+      group,
+      step,
+      action,
+      revision: expectedRevision + 1,
+    })),
     groupSpec: vi.fn(async () => null),
     groupArtifacts: vi.fn(async () => []),
     artifactUrl: vi.fn(

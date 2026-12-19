@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { harness, startRun, until } from './harness.ts';
 import { CONFIG } from '../feature/runs/review/helpers.ts';
 import type { ObservationsView } from '../../src/feature/runs/types/index.ts';
+import { agentCalls, policy } from './implementation-continuation-helpers.ts';
 
 const config = CONFIG.replace(
   'runtime: opencode, model: anthropic/sonnet',
@@ -79,8 +80,16 @@ describe('synthetic 487-like CLI journal through a physical fake runtime', () =>
     }
   }, 30000);
 
-  it('retains 426 tool activities, bounded references, unknown inference and the same assignment across restart', async () => {
-    const h = await harness(config);
+  it('P10-R06: 426 tool activities do not cause a false stall in enforce, even with unknown usage', async () => {
+    let time = 100;
+    const h = await harness(
+      config.replace(
+        '    feature:\n',
+        '    feature:\n      continuation_envelope: { version: 1 }\n',
+      ),
+      {},
+      { observationClock: { epoch: 'research', now: () => time } },
+    );
     try {
       const cliEvents = [
         ...Array.from({ length: 426 }, (_, id) => [
@@ -109,6 +118,8 @@ describe('synthetic 487-like CLI journal through a physical fake runtime', () =>
         task: 'Synthetic 426 CLI calls',
         singleUnit: assignment,
         progressObservations: { v: 1 },
+        implementationProgress: { v: 1, mode: 'enforce' },
+        implementationContinuation: { ...policy, attemptTimeoutMs: policy.stepAgentMs },
       });
       const state = h.running.application.services.runs.states.get(created.runId);
       const g = state.groups[0]!;
@@ -138,6 +149,7 @@ describe('synthetic 487-like CLI journal through a physical fake runtime', () =>
       expect(view.unknownFields).toEqual(expect.arrayContaining(['input_tokens', 'output_tokens']));
       expect(view.observations!.events).toHaveLength(128);
       expect(view.observations!.progress).toEqual([]);
+      expect(view.decision).toBeUndefined();
       expect(view.observations!.durations.wait).toBeGreaterThanOrEqual(0);
       expect(view.unknownFields).toContain('inference');
       expect(view.unknownFields).toContain('compaction_advisory');
@@ -149,6 +161,7 @@ describe('synthetic 487-like CLI journal through a physical fake runtime', () =>
       const count = g.attempts.length;
       expect(await h.call('run_observations', args)).toEqual(view);
       expect(g.attempts).toHaveLength(count);
+      time += 1_800_000;
       h.open('totals');
       await until(
         'direct final usage restores cumulative proof',
@@ -165,6 +178,10 @@ describe('synthetic 487-like CLI journal through a physical fake runtime', () =>
       });
       expect(confirmed.unknownFields).not.toContain('input_tokens');
       expect(confirmed.unknownFields).not.toContain('output_tokens');
+      expect(confirmed.decision).toBeUndefined();
+      expect(g.status).toBe('running');
+      expect(g.singleUnit?.admissions).toHaveLength(1);
+      expect(agentCalls(h).map((call) => call.step)).toEqual(['plan', 'code']);
       await h.restart();
       const reopened = (await h.call('run_observations', args)) as ObservationsView;
       expect(reopened.observations!.activity).toMatchObject(confirmed.observations!.activity);

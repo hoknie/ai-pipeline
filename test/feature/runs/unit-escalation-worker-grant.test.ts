@@ -4,7 +4,7 @@ import {
   type WorkerTasksDependencies,
 } from '../../../src/feature/queue/services/worker/tasks.ts';
 import { transition } from '../../../src/feature/runs/machine/index.ts';
-import { authorizeCheck } from '../../../src/feature/runs/services/verification/authorization.ts';
+import { authorizeCheck } from '../../../src/feature/runs/services/index.ts';
 import { captureUnitEscalation } from '../../../src/feature/runs/types/unit/escalation.ts';
 import { group, runningAttempt, step } from './helpers.ts';
 import { failures, setup } from './progress-recovery-helpers.ts';

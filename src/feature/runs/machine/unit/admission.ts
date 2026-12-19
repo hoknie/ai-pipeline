@@ -35,7 +35,6 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
     delete unit.continuation;
     delete unit.resumeFallbackUsed;
   }
-  if (group.unitPlan && !recovery) group.unitPlan.units[group.unitPlan.cursor]!.status = 'active';
   if (
     state.run.implementationContinuation &&
     unit.admissions.some((item) => item.spawned && !item.runtimeExited)
@@ -61,6 +60,7 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
     )
       unit.continuation.continuations += 1;
     delete unit.continuation.intentSeq;
+    delete unit.continuation.reason;
     reservation = {
       reservedMs: budget.reserveMs,
       deadlineAt: attempt.startedAt + budget.reserveMs,
@@ -80,6 +80,11 @@ export function admitUnit(state: RunState, group: Group, attempt: Attempt): void
     ...reservation,
   });
   group.singleUnit = unit;
+  if (group.unitPlan && !recovery) {
+    const current = group.unitPlan.units[group.unitPlan.cursor]!;
+    current.status = 'active';
+    delete current.reason;
+  }
   refreshUnitInput(state, group, attempt);
 }
 

@@ -120,7 +120,7 @@ function Actions({ ctx }: { ctx: GroupCtx }) {
           {t('runs.group.skipStep')}
         </Button>
       ) : null}
-      {caps.cancel ? (
+      {ctx.legacyCancel ? (
         <Button
           variant="destructive"
           size="sm"
@@ -133,6 +133,11 @@ function Actions({ ctx }: { ctx: GroupCtx }) {
         </Button>
       ) : null}
       {caps.retry ? <RetryMenu ctx={ctx} /> : null}
+      {ctx.access.retryRead ? (
+        <Button variant="outline" size="sm" onClick={ctx.access.retryRead}>
+          {t('access.retryRead')}
+        </Button>
+      ) : null}
     </>
   );
 }

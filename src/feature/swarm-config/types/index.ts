@@ -7,6 +7,7 @@ export * from './levels.ts';
 export * from './lookups.ts';
 export * from './mcp/reference.ts';
 export * from './merge.ts';
+export * from './managed/implementation.ts';
 export * from './pipeline.ts';
 export * from './prompt.ts';
 export * from './providers/provider.ts';

@@ -11,6 +11,12 @@ import {
 
 import { hydrateRun } from './rows.ts';
 import { writeRunRows } from './write.ts';
+import {
+  readOperatorRevision,
+  writeOperatorAcknowledgment,
+  writeOperatorRevision,
+} from './operator.ts';
+import { operatorConflict, type OperatorCommit } from '../types/operator/command.ts';
 
 export class RunRepository {
   private readonly database: Database;
@@ -20,13 +26,29 @@ export class RunRepository {
   }
 
   /** Writes the run with its groups and attempts in one transaction. */
-  saveRun(state: RunState): void {
-    this.database.transaction(() => this.writeRun(state));
+  saveRun(state: RunState, command?: OperatorCommit): void {
+    const revision = this.database.transaction(() => {
+      if (command) {
+        const current = readOperatorRevision(this.database, state.run.id)?.revision;
+        if (Number(current ?? 0) !== command.expectedRevision)
+          throw operatorConflict('operator.stale', 'operator revision is stale; reread the step');
+      }
+      const revision = this.writeRun(state);
+      if (command) writeOperatorAcknowledgment(this.database, state.run.id, command, revision);
+      return revision;
+    });
+    state.revision = revision;
+    if (command) command.acknowledgment.revision = revision;
   }
 
   /** The same write without a transaction of its own, for a scenario that opened one. */
-  writeRun(state: RunState): void {
+  writeRun(state: RunState): number {
     writeRunRows(this.database, state);
+    return writeOperatorRevision(
+      this.database,
+      state.run.id,
+      state.run.hold === 'paused' && !!state.operatorPaused,
+    );
   }
 
   loadRun(id: string): RunState | null {

@@ -342,6 +342,7 @@ describe('AIP improvement settings', () => {
       'kilo',
       'cline',
       'copilot',
+      'pi',
     ]);
   });
 

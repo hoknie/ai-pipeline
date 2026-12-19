@@ -140,6 +140,10 @@ export const SETTINGS_SECTIONS: Partial<Record<SettingsGroup, SettingsSection[]>
         'runtimes.copilot.env',
       ],
     },
+    {
+      key: 'pi',
+      paths: ['runtimes.pi.enabled', 'runtimes.pi.command', 'runtimes.pi.args', 'runtimes.pi.env'],
+    },
   ],
   system: [
     { key: 'panel', paths: ['web.autostart', 'web.auth', 'web.host', 'web.port'] },

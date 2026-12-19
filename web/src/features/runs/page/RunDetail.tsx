@@ -6,6 +6,8 @@ import { modLabel } from '../../../shared/lib/browser/hotkeys.ts';
 import { useOutOfView } from '../../../shared/lib/browser/useOutOfView.ts';
 import { defaultEntry, orderEntries } from '../../../shared/lib/order.ts';
 import type { RunView } from '../../../shared/api/types.ts';
+import { formatRoute } from '../../../shared/lib/nav/route.ts';
+import { hasRunEvidence } from '../../../shared/lib/nav/runRoute.ts';
 import { Empty } from '../../../shared/ui/feedback/empty.tsx';
 import { Kbd } from '../../../shared/ui/feedback/kbd.tsx';
 import { Skeleton } from '../../../shared/ui/feedback/skeleton.tsx';
@@ -22,6 +24,7 @@ export type DetailProps = Pick<
   | 'loaded'
   | 'openedState'
   | 'route'
+  | 'connection'
   | 'now'
   | 'drafts'
   | 'onDraft'
@@ -67,6 +70,20 @@ function Placeholder({ props }: { props: DetailProps }) {
   );
 }
 
+function evidenceLinks(run: string, group: string, author: DetailProps['route']['author']) {
+  return (step: string, attempt: number, receipt?: string) =>
+    formatRoute({
+      view: 'runs',
+      run,
+      group,
+      step,
+      attempt,
+      author,
+      receipt,
+      tab: receipt !== undefined ? 'artifacts' : null,
+    });
+}
+
 /** The open run: its header and the screen of the open group or step. */
 export function RunDetail(props: DetailProps) {
   const { t } = useTranslation();
@@ -75,8 +92,10 @@ export function RunDetail(props: DetailProps) {
   const headerOut = useOutOfView(headerElement);
   const deliver = useDeliveryOutcome(api, runs);
   if (!run) return <Placeholder props={props} />;
-  const group =
-    orderEntries(run).find((candidate) => candidate.slug === route.group) ?? defaultEntry(run);
+  const addressed = hasRunEvidence(route);
+  const exactGroup = orderEntries(run).find((candidate) => candidate.slug === route.group);
+  const group = addressed ? exactGroup : (exactGroup ?? defaultEntry(run));
+  const tab = route.receipt !== undefined ? 'artifacts' : route.tab;
   return (
     <>
       <RunHeader
@@ -92,15 +111,31 @@ export function RunDetail(props: DetailProps) {
         headerRef={setHeaderElement}
         entry={group}
       />
-      {group ? (
+      {addressed && (!group || !route.step || !route.attempt || route.receipt === '') ? (
+        <p role="alert" className="p-4 text-sm">
+          {t('managedRun.invalidAddress')}
+        </p>
+      ) : group ? (
         <GroupScreen
           key={`${run.id}/${group.slug}/${route.step ?? ''}`}
           api={api}
           runId={run.id}
           row={group}
           openStep={route.group === group.slug ? route.step : null}
-          tab={route.group === null || route.group === group.slug ? route.tab : null}
-          onTab={(tab) => onRoute({ ...route, group: group.slug, tab: tab === 'log' ? null : tab })}
+          {...(route.attempt !== undefined ? { openAttempt: route.attempt } : {})}
+          {...(route.receipt !== undefined ? { receipt: route.receipt } : {})}
+          {...(props.connection !== undefined ? { connection: props.connection } : {})}
+          tab={route.group === null || route.group === group.slug ? tab : null}
+          onTab={(next) => {
+            const { receipt, ...place } = route;
+            onRoute({
+              ...place,
+              ...(next === 'artifacts' && receipt !== undefined ? { receipt } : {}),
+              group: group.slug,
+              tab: next === 'log' ? null : next,
+            });
+          }}
+          evidenceHref={evidenceLinks(run.id, group.slug, route.author)}
           draftKey={`${run.id}/${group.slug}`}
           drafts={props.drafts}
           onDraft={props.onDraft}

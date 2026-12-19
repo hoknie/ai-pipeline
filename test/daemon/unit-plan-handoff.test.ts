@@ -28,7 +28,14 @@ const config = planConfig
   );
 
 describe('unit plan saved CLI exit through daemon verification preflight', () => {
-  it.each(['fresh', 'boundary-identities', 'edited-after-cli-exit', 'lost-ack'] as const)(
+  it.each([
+    'fresh',
+    'boundary-identities',
+    'edited-after-cli-exit',
+    'lost-ack',
+    'cancel-before-publication',
+    'cancel-after-publication',
+  ] as const)(
     'binds a separate exact tree proof to fresh target facts: %s',
     async (mode) => {
       const fixture = await executionFixture(config, null, {
@@ -115,13 +122,24 @@ describe('unit plan saved CLI exit through daemon verification preflight', () =>
         expect(group.unitPlan!.cursor).toBe(0);
         expect(attempt.report!.handoff).toBeUndefined();
         expect(codeCalls(h)).toHaveLength(1);
+        const refName = groupRef(state.run, group.slug);
+        const beforeRef = await git(tree, 'rev-parse', refName);
+        const cancel = { kind: 'cancel', group: group.slug } as const;
+        let publishedRef: string | undefined;
         const nativeApply = runs.engine.apply.bind(runs.engine);
         const apply = vi.spyOn(runs.engine, 'apply').mockImplementation(async (target, event) => {
-          if (mode === 'lost-ack' && event.kind === 'commit_succeeded' && event.seq === attempt.seq)
-            throw new Error('simulated durable ack loss after ref publication');
+          if (event.kind === 'commit_succeeded' && event.seq === attempt.seq) {
+            if (mode === 'lost-ack')
+              throw new Error('simulated durable ack loss after ref publication');
+            if (mode === 'cancel-after-publication') {
+              // Schedule the real cancel transition in the engine's serial section,
+              // before the delayed ack; do not invent a submitted ref or ack.
+              publishedRef = git(tree, 'rev-parse', refName);
+              await nativeApply(target, cancel);
+            }
+          }
           return nativeApply(target, event);
         });
-        const beforeRef = await git(tree, 'rev-parse', groupRef(state.run, group.slug));
         const proof = {
           kind: 'unit_writer_exited' as const,
           scope,
@@ -148,10 +166,16 @@ describe('unit plan saved CLI exit through daemon verification preflight', () =>
         }
         if (mode === 'edited-after-cli-exit')
           writeFileSync(join(tree, 'lib.ts'), 'changed after target\n');
+        if (mode === 'cancel-before-publication')
+          await h.call('cancel', { runId: state.run.id, group: group.slug });
         await writerFor(h, 0).proveExit();
         await until(
           'physical proof handoff settled',
-          () => attempt.report?.handoff === 'accepted' || attempt.status === 'failed',
+          () =>
+            attempt.report?.handoff === 'accepted' ||
+            attempt.status === 'failed' ||
+            (group.status === 'cancelled' &&
+              group.singleUnit!.admissions.every((one) => one.runtimeExited)),
         );
         const acks = () =>
           apply.mock.calls.filter(
@@ -168,6 +192,44 @@ describe('unit plan saved CLI exit through daemon verification preflight', () =>
           expect(acks()).toBe(1);
           expect(group.unitPlan!.cursor).toBe(1);
           expect(codeCalls(h)).toHaveLength(2);
+        } else if (mode === 'cancel-before-publication' || mode === 'cancel-after-publication') {
+          await settle(h);
+          expect(group).toMatchObject({ status: 'cancelled', mergeCommit: null });
+          expect(group.unitPlan!.cursor).toBe(0);
+          expect(attempt.report?.handoff).not.toBe('accepted');
+          expect(codeCalls(h)).toHaveLength(1);
+          expect(fixture.starts).toBe(1);
+          await expect(h.call('apply', { runId: state.run.id })).rejects.toThrow();
+          const retainedRef = await git(tree, 'rev-parse', refName);
+          if (mode === 'cancel-before-publication') {
+            expect(acks()).toBe(0);
+            expect(retainedRef).toBe(beforeRef);
+          } else {
+            expect(acks()).toBe(1);
+            expect(publishedRef).toBeDefined();
+            expect(publishedRef).not.toBe(beforeRef);
+            expect(retainedRef).toBe(publishedRef);
+          }
+          const savedPlan = structuredClone(group.unitPlan);
+          apply.mockRestore();
+          await h.restart();
+          const reopened = h.running.application.services.runs;
+          const saved = reopened.states.get(state.run.id);
+          const cancelled = saved.groups.find((item) => item.slug === group.slug)!;
+          const ack = { kind: 'commit_succeeded', group: group.slug, seq: attempt.seq } as const;
+          for (const event of [proof, ack, ack]) {
+            await reopened.engine.serial(() => reopened.engine.apply(saved, event));
+            expect(cancelled).toMatchObject({ status: 'cancelled', mergeCommit: null });
+            expect(cancelled.unitPlan).toEqual(savedPlan);
+          }
+          await settle(h);
+          expect(
+            cancelled.attempts.find((item) => item.seq === attempt.seq)?.report?.handoff,
+          ).not.toBe('accepted');
+          expect(await git(tree, 'rev-parse', refName)).toBe(retainedRef);
+          expect(codeCalls(h)).toHaveLength(1);
+          expect(fixture.starts).toBe(1);
+          await expect(h.call('apply', { runId: state.run.id })).rejects.toThrow();
         } else if (mode === 'edited-after-cli-exit') {
           expect(group.unitPlan!.cursor).toBe(0);
           expect(acks()).toBe(0);

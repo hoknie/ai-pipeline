@@ -13,6 +13,7 @@ export function registerObservations(program: Command, io: CliIo, style: Style):
     .description('Read measured attempt time, activity and evidence (no execution)')
     .argument('<run>', 'run id')
     .requiredOption('--group <slug>', 'group to inspect (required)')
+    .option('--step <id>', 'include the managed implementation view for this step')
     .option('--attempt <seq>', 'attempt number (default: latest in the group)')
     .option('--json', 'print JSON')
     .addHelpText(
@@ -25,12 +26,18 @@ export function registerObservations(program: Command, io: CliIo, style: Style):
         style,
       ),
     )
-    .action(async (runId: string, options: { group: string; attempt?: string; json?: boolean }) => {
-      const view = (await call(context(), 'run_observations', {
-        runId,
-        group: options.group,
-        ...(options.attempt === undefined ? {} : { attempt: Number(options.attempt) }),
-      })) as ObservationsView;
-      output(options.json, formatObservations(view), view);
-    });
+    .action(
+      async (
+        runId: string,
+        options: { group: string; step?: string; attempt?: string; json?: boolean },
+      ) => {
+        const view = (await call(context(), 'run_observations', {
+          runId,
+          group: options.group,
+          ...(options.step === undefined ? {} : { step: options.step }),
+          ...(options.attempt === undefined ? {} : { attempt: Number(options.attempt) }),
+        })) as ObservationsView;
+        output(options.json, formatObservations(view), view);
+      },
+    );
 }

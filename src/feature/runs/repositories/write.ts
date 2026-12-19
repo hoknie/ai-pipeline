@@ -61,8 +61,8 @@ function writeRunRow(database: Database, { run }: RunState): void {
 function writeGroup(database: Database, runId: string, group: Group): void {
   database
     .prepare(
-      `INSERT OR REPLACE INTO groups (run_id, slug, position, title, task, status, pending_json, rejections_json, question, reason, warnings_json, decisions_json, conflict_files_json, merge_seq, merge_in_flight, update_on_conflict, merge_commit, delivery_json, questions_json, human_only, single_unit_json, unit_plan_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO groups (run_id, slug, position, title, task, status, pending_json, rejections_json, question, reason, warnings_json, decisions_json, conflict_files_json, merge_seq, merge_in_flight, update_on_conflict, merge_commit, delivery_json, questions_json, human_only, single_unit_json, unit_plan_json, managed_terminal_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       runId,
@@ -87,6 +87,7 @@ function writeGroup(database: Database, runId: string, group: Group): void {
       group.humanOnly,
       json(group.singleUnit ?? null),
       json(group.unitPlan ?? null),
+      group.managedTerminalAt ?? null,
     );
 }
 

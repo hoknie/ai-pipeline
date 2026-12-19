@@ -1,9 +1,11 @@
-import { matchesPattern } from '../../../agents/types/index.ts';
-import type { VerificationPolicyV1 } from '../../../swarm-config/types/index.ts';
-import { rejected } from '../../../../platform/errors/index.ts';
-import { finalUnitContext } from '../../types/unit-plan/final.ts';
-import { type Attempt, type Group, type RunState } from '../../types/index.ts';
-import { attemptProfile } from '../../types/unit/attempt-profile.ts';
+import { matchesPattern } from '../../../../agents/types/index.ts';
+import type { VerificationPolicyV1 } from '../../../../swarm-config/types/index.ts';
+import { rejected } from '../../../../../platform/errors/index.ts';
+import { finalUnitContext } from '../../unit-plan/final.ts';
+import type { Attempt } from '../../attempt.ts';
+import type { Group } from '../../group.ts';
+import type { RunState } from '../../run.ts';
+import { attemptProfile } from '../../unit/attempt-profile.ts';
 
 export function authorizeCheck(
   state: RunState,

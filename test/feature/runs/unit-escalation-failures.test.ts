@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dispatch, transition } from '../../../src/feature/runs/machine/index.ts';
+import { managedStep } from '../../../src/feature/runs/services/verification/operator/step.ts';
 import {
   limitHolds,
   networkRetryAt,
@@ -160,6 +161,40 @@ describe('bounded repair terminal routes', () => {
       expect(g.singleUnit?.admissions).toHaveLength(2);
     },
   );
+
+  it('C31-F: projects an escalation exit code as a diagnostic and keeps the actual failed attempt', () => {
+    const { state, source, g, effects } = startedRepair();
+    expect(effects).toHaveLength(1);
+    const target = runningAttempt(state);
+    const scope = target.input.singleUnit!;
+    transition(state, { kind: 'unit_spawn_claimed', scope }, 1921);
+    transition(
+      state,
+      {
+        kind: 'attempt_exited',
+        group: g.slug,
+        seq: target.seq,
+        exit: {
+          sessionId: null,
+          usage: { inputTokens: 3, outputTokens: 1 },
+          outsideChanges: [],
+          failure: { kind: 'exit_code', code: 7 },
+          writerTreeExited: true,
+        },
+      },
+      2000,
+    );
+    const live = managedStep(state, g, 'code', source.seq, 2100)!;
+    expect(live).toMatchObject({
+      status: 'needs_human',
+      reason: 'Implementation continuation stopped: exit code 7. Budget is not reset by retry.',
+      previousFailure: { seq: target.seq, reason: 'exit code 7' },
+    });
+    expect(live).not.toHaveProperty('reasonCode');
+    const historical = managedStep(state, g, 'code', target.seq, 2100, true)!;
+    expect(historical).toMatchObject({ historical: true, status: 'failed', reason: 'exit code 7' });
+    expect(historical).not.toHaveProperty('previousFailure');
+  });
 
   it.each(['paused', 'frozen'] as const)(
     'revokes an active repair on %s without queuing a replacement',

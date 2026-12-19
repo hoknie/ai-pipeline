@@ -71,6 +71,16 @@ function repairReviewTarget(state: RunState, group: Group): void {
   const pending = group.pending;
   if (group.status !== 'queued' || !pending) return;
   const assignment = reviewAssignment(state.run, group, pending);
+  if (assignment?.audit?.stage === 'design') {
+    if (assignment.role === 'implementation') {
+      const stepIndex = stepsOf(state.run, group).findIndex(
+        (s) => s.id === assignment.reviewerStep,
+      );
+      if (stepIndex >= 0)
+        group.pending = { ...pending, stepIndex, resume: false, managedResume: false };
+    }
+    return;
+  }
   if (assignment?.role !== 'review' || assignment.revision?.implementationSeq !== undefined) return;
   const stepIndex = stepsOf(state.run, group).findIndex(
     (step) => step.id === assignment.revision?.implementationStep,
@@ -129,6 +139,28 @@ function startCommand(state: RunState, group: Group, now: number): Attempt {
 }
 
 /** Starts the attempt on the runtime and model the plan chose, so the pool it counted is the pool it takes. */
+function canResume(managed: boolean | undefined, last?: Attempt) {
+  return managed === true && last?.input.review?.audit?.stage !== 'design';
+}
+
+function runtimeFields({
+  runtime,
+  model,
+  variant,
+  reasoningEffort,
+  chainIndex,
+  provider,
+}: SelectedRuntime) {
+  return {
+    runtime,
+    model,
+    ...(variant !== undefined ? { variant } : {}),
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+    ...(chainIndex != null ? { chainIndex } : {}),
+    ...(provider !== undefined ? { provider } : {}),
+  };
+}
+
 function startAttempt(
   state: RunState,
   group: Group,
@@ -146,13 +178,19 @@ function startAttempt(
   const previousOfStep = group.attempts.filter((attempt) => attempt.stepId === step.id);
   if (!selected) throw new Error(`group ${group.slug} has no runtime chosen`);
   const seq = (group.attempts.at(-1)?.seq ?? 0) + 1;
+  const review = reviewAssignment(state.run, group, pending);
+  const repair =
+    review?.role === 'implementation' &&
+    review.findings.length > 0 &&
+    (selected.runtime === 'pi' || !!review.protocol);
   const { generation, resumeSession } = conversationOf(
     previousOfStep,
-    !grant && (pending.resume || pending.managedResume === true),
+    !grant &&
+      (pending.resume || (!repair && canResume(pending.managedResume, previousOfStep.at(-1)))),
     selected,
     seq,
     specialist.slug,
-    reviewAssignment(state.run, group, pending) !== undefined || continuationApplies(state, group),
+    review !== undefined || continuationApplies(state, group),
   );
   explainFreshUnitConversation(
     state,
@@ -168,7 +206,7 @@ function startAttempt(
     group,
     pending,
     resumeSession ? previousOfStep.at(-1) : undefined,
-    { originalTask: state.split?.task ?? group.task, generation, specialist },
+    { originalTask: state.split?.task ?? group.task, generation, specialist, review },
   );
   const attempt: Attempt = {
     unspawnedPending: { ...pending },
@@ -177,17 +215,8 @@ function startAttempt(
     stepIndex: pending.stepIndex,
     round: previousOfStep.length + 1,
     specialist: specialist.slug,
-    runtime: selected.runtime,
-    model: selected.model,
+    ...runtimeFields(selected),
     generation,
-    ...(selected.variant !== undefined ? { variant: selected.variant } : {}),
-    ...(selected.reasoningEffort !== undefined
-      ? { reasoningEffort: selected.reasoningEffort }
-      : {}),
-    ...(selected.chainIndex !== undefined && selected.chainIndex !== null
-      ? { chainIndex: selected.chainIndex }
-      : {}),
-    ...(selected.provider !== undefined ? { provider: selected.provider } : {}),
     status: 'running',
     input,
     ...(input.review ? { awaitingExit: true } : {}),

@@ -3,6 +3,11 @@ export * from './unit-plan/model.ts';
 export * from './unit-plan/validate.ts';
 export { captureUnitPolicies } from './unit/snapshot.ts';
 export {
+  captureManagedImplementation,
+  restoreManagedImplementation,
+  type ManagedImplementationSnapshot,
+} from './unit-plan/template.ts';
+export {
   readFrozenUnitEscalation,
   type UnitEscalationInput,
   type FrozenUnitEscalation,
@@ -50,4 +55,7 @@ export {
 } from './verification/projection.ts';
 export * from './unit/index.ts';
 export * from './observations/model.ts';
+export type * from './observations/managed.ts';
 export * from './observations/policy.ts';
+export type { OperatorAcknowledgment } from './operator/command.ts';
+export { activeManagedStep } from './operator/active-step.ts';

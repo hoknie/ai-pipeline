@@ -8,6 +8,7 @@ import {
 import { providerRoutes } from '../providers/providers.ts';
 import { artifactRoute, attachmentRoute, patchRoute } from '../downloads.ts';
 import { groupsRoutes } from '../groups.ts';
+import { managedStepRoutes } from '../managed/steps.ts';
 import { processesRoutes } from '../processes.ts';
 import { queueRoutes } from '../queue.ts';
 import { directoriesRoute, repositoriesRoute } from '../repositories.ts';
@@ -42,6 +43,7 @@ export function routeTable(kit: RouteKit): { raw: RawRoute[]; table: Route[] } {
     table: [
       runsRoutes,
       groupsRoutes,
+      managedStepRoutes,
       queueRoutes,
       configRoutes,
       improvementRoutes,

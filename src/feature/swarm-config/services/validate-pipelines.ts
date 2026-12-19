@@ -11,6 +11,7 @@ import {
   readString,
 } from './validate-context.ts';
 import { checkVariants } from './sections/variants.ts';
+import { checkManagedImplementation } from './sections/review/managed-implementation.ts';
 import { checkReviewPolicy, checkReviewTargets } from './sections/review/validate.ts';
 import { isValidSlug, SLUG_PATTERN_TEXT } from '../types/lookups.ts';
 import {
@@ -35,7 +36,14 @@ const PIPELINE_KEYS = [
   'continuation_envelope',
 ];
 
-const STEP_KEYS = ['id', 'specialist', 'on_reject', 'additional_prompt', 'human_review'];
+const STEP_KEYS = [
+  'id',
+  'specialist',
+  'on_reject',
+  'additional_prompt',
+  'human_review',
+  'managed_implementation',
+];
 
 const ON_REJECT_KEYS = ['goto', 'max_rounds', 'review'];
 
@@ -242,6 +250,10 @@ export function checkStep(
     if (key === 'on_reject') step.onReject = checkOnReject(ctx, field, fieldPath);
     if (key === 'additional_prompt') step.additionalPrompt = readString(ctx, field, fieldPath);
     if (key === 'human_review') step.humanReview = readBoolean(ctx, field, fieldPath) ?? false;
+    if (key === 'managed_implementation') {
+      const policy = checkManagedImplementation(ctx, field, fieldPath, known);
+      if (policy !== undefined) step.managedImplementation = policy;
+    }
   }
   if (!('id' in mapping)) addError(ctx, join(path, 'id'), 'is required');
   if (!('specialist' in mapping)) addError(ctx, join(path, 'specialist'), 'is required');
